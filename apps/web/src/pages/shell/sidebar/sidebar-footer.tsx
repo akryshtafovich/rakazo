@@ -46,7 +46,10 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { CLIENT_BUILD } from "../../../lib/platform/client-build";
 import type { Organization } from "../../../lib/spaces/organizations";
+
+const version = import.meta.env.RAKAZO_REVISION || CLIENT_BUILD;
 
 type Props = {
   mini?: boolean;
@@ -160,10 +163,15 @@ export function SidebarFooter({
     measure();
     return () => observer.disconnect();
   }, [mini]);
+  const versionLabel = version ? (
+    <div className="w-full text-center text-caption text-muted-foreground select-text" dir="ltr">
+      Rakazo · {version}
+    </div>
+  ) : null;
   return (
     <div
       data-testid="sidebar-footer"
-      className={`flex shrink-0 items-center bg-transparent ${mini ? "flex-col gap-2 px-1 py-2" : "gap-3 px-2.5 py-3"}`}
+      className={`flex shrink-0 items-center bg-transparent ${mini ? "flex-col gap-2 px-1 py-2" : "flex-wrap gap-x-3 gap-y-2 px-2.5 py-3"}`}
     >
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger
@@ -402,6 +410,7 @@ export function SidebarFooter({
                 </Button>
               </>
             ) : null}
+            {mini ? versionLabel : null}
           </PopoverContent>
         ) : null}
       </Popover>
@@ -440,6 +449,7 @@ export function SidebarFooter({
           </Button>
         </IconTooltip>
       ) : null}
+      {!mini ? versionLabel : null}
     </div>
   );
 }
