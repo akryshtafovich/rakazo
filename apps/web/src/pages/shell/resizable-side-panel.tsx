@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useEventListener } from "../../lib/use-event-listener";
+import { useAppRailWidth } from "./app-rail";
 import { shouldIgnoreDismissEscape } from "./shell-shortcuts";
 import { useBotsSidebarWidth } from "./sidebar/sidebar-layout";
 
@@ -49,7 +50,7 @@ export function ResizableSidePanel({
   onEscape?: () => void;
   children: ReactNode;
 }) {
-  const reservedLeadingPx = useBotsSidebarWidth();
+  const reservedLeadingPx = useAppRailWidth() + useBotsSidebarWidth();
   const [preferredWidth, setPreferredWidth] = useState(readPreferredWidth);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const maxWidth = maximumWidth(reservedLeadingPx, viewportWidth);

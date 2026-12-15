@@ -158,7 +158,9 @@ test("sidebar resize follows RTL and reduced motion", async ({ page }, testInfo)
   await handle.press("ArrowLeft");
   await expect(sidebar).toHaveCSS("width", "256px");
   const box = (await sidebar.boundingBox())!;
-  expect(Math.round(box.x + box.width)).toBe(1300);
+  const rail = (await page.getByTestId("app-rail").boundingBox())!;
+  expect(Math.round(rail.x + rail.width)).toBe(1300);
+  expect(Math.round(box.x + box.width)).toBe(Math.round(rail.x));
   await expect(sidebar.getByTestId("minimize-bots-sidebar").locator("svg")).toHaveCSS(
     "rotate",
     "180deg",
@@ -168,7 +170,7 @@ test("sidebar resize follows RTL and reduced motion", async ({ page }, testInfo)
 test("narrow desktop keeps the chat width when both panels are open", async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 800, height: 900 });
+  await page.setViewportSize({ width: 852, height: 900 });
   await signup(page, `sidebar-panels-${Date.now()}@rakazo.test`, "password12", "Sidebar Sample");
   await completeOnboarding(page);
   const sidebar = page.getByTestId("bots-sidebar");

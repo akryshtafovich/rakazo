@@ -21,7 +21,7 @@ import {
 import { MarkdownMemoryStore } from "@rakazo/memory";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { listSpaceArtifacts } from "../content/artifact-list.js";
+import { listArtifactFolders, listSpaceArtifacts } from "../content/artifact-list.js";
 import {
   deleteArtifactFamily,
   findClientArtifact,
@@ -490,6 +490,10 @@ describe.skipIf(!enabled)("per-bot access control & edit roles (PostgreSQL)", ()
     );
     expect(carolArtifacts.items.map((i) => i.id)).not.toContain(artifact.id);
     expect(carolArtifacts.items.map((i) => i.id)).toContain(botlessArtifact.id);
+    const foldersOf = (userId: string) =>
+      runAsTenant(actor(userId), () => listArtifactFolders({ prisma: db }, actor(userId)));
+    expect((await foldersOf(carol)).map((folder) => folder.botId)).toEqual([null]);
+    expect((await foldersOf(bob)).map((folder) => folder.botId)).toContain(restrictedA);
     await expect(
       runAsTenant(actor(carol), () =>
         findClientArtifact(db, actor(carol), { artifactId: artifact.id }),

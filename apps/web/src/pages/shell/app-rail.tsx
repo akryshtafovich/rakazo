@@ -75,6 +75,13 @@ export function isWideAppRail(desktop = desktopBridge()) {
   return windowChromeKind(desktop) === "controls";
 }
 
+/** The width the rail takes beside the sidebar from md up; 0 where a page renders without it. */
+export function useAppRailWidth(): number {
+  const rail = useAppRail();
+  if (!rail) return 0;
+  return isWideAppRail() ? 72 : 52;
+}
+
 /** Narrow icon rail; on macOS the native traffic lights span past its border, while frameless controls widen it to fit. */
 function AppRail({
   apps,
