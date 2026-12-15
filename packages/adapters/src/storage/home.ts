@@ -203,9 +203,18 @@ export class LocalAgentHomeStore implements AgentHomeStore {
   async readFile(
     botId: string,
     filePath: string,
-    _context: AdapterContext,
+    context: AdapterContext,
     options?: { maxBytes?: number },
   ): Promise<string> {
+    return Buffer.from(await this.readBytes(botId, filePath, context, options)).toString("utf8");
+  }
+
+  async readBytes(
+    botId: string,
+    filePath: string,
+    _context: AdapterContext,
+    options?: { maxBytes?: number },
+  ): Promise<Uint8Array> {
     await this.waitForBotWrite(botId);
     await this.recoverInterruptedCommit(botId);
     const { root, full } = await containedExistingPath(this.botDir(botId), filePath);
@@ -218,7 +227,7 @@ export class LocalAgentHomeStore implements AgentHomeStore {
           throw new SandboxFileTooLargeError(options.maxBytes);
         }
       }
-      return await handle.readFile("utf8");
+      return await handle.readFile();
     } finally {
       await handle.close();
     }
@@ -250,12 +259,17 @@ export class LocalAgentHomeStore implements AgentHomeStore {
     await this.waitForBotWrite(botId);
     await this.recoverInterruptedCommit(botId);
     const root = this.botDir(botId);
-    const candidate = safeJoin(root, dirPath);
-    const full = await ensureContainedDirectory(root, candidate);
-    const entries = await readdir(full, { withFileTypes: true });
+    const found = await containedExistingPath(root, dirPath).catch((error: unknown) => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    if (!found) return [];
+    const entries = await readdir(found.full, { withFileTypes: true });
     const listed = await Promise.all(
       entries.map(async (entry) => {
-        const child = await containedTarget(root, path.join(full, entry.name)).catch(() => null);
+        const child = await containedTarget(root, path.join(found.full, entry.name)).catch(
+          () => null,
+        );
         if (!child) return null;
         const info = await stat(child);
         return {

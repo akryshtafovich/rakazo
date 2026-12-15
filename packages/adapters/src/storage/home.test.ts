@@ -513,7 +513,7 @@ describe("LocalAgentHomeStore path containment", () => {
     await expect(exported(store)).rejects.toBe(error);
   });
 
-  it("lists a folder another request creates at the same moment", async () => {
+  it("writes into a folder another request creates at the same moment", async () => {
     const { store, home } = await fixture();
     hooks.beforeMkdir = async (target) => {
       if (target === path.join(await realpath(home), "shared")) {
@@ -522,16 +522,23 @@ describe("LocalAgentHomeStore path containment", () => {
       }
     };
 
-    expect(await store.list("bot-1", "shared", context)).toEqual([]);
+    await store.writeFile("bot-1", "shared/notes.txt", "mine", context);
+    expect(await store.readFile("bot-1", "shared/notes.txt", context)).toBe("mine");
+  });
+
+  it("lists nothing for a missing folder, without making it", async () => {
+    const { store, home } = await fixture();
+    expect(await store.list("bot-1", "gone", context)).toEqual([]);
+    await expect(stat(path.join(home, "gone"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("still refuses a dangling link where a folder would be made", async () => {
     const { root, store, home } = await fixture();
     await symlink(path.join(root, "outside"), path.join(home, "shared"));
 
-    await expect(store.list("bot-1", "shared", context)).rejects.toMatchObject({
-      code: "ENOENT",
-    });
+    await expect(
+      store.writeFile("bot-1", "shared/notes.txt", "mine", context),
+    ).rejects.toMatchObject({ code: "ENOENT" });
     await expect(stat(path.join(root, "outside"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 

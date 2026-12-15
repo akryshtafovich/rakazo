@@ -22,10 +22,11 @@ test("opens Drive from the rail and keeps created files in the bot's folder", as
   await expect(sidebar.getByRole("button", { name: "Connect apps" })).toBeVisible();
   await page.getByTestId("app-rail").getByRole("link", { name: "Drive" }).click();
   await expect(page).toHaveURL(/\/app\/artifacts$/);
-  await expect(page.getByRole("heading", { name: "Drive", exact: true })).toBeVisible();
-  await expect(page.getByText("No files yet")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Search files" })).toBeHidden();
-  await captureScreenshot(page, testInfo, "artifacts-empty");
+  await expect(page.getByRole("heading", { level: 1, name: "Drive" })).toBeVisible();
+  const main = page.getByRole("main");
+  const folder = main.locator(`a[href$="folder=bot-${chiefId}"]`);
+  await expect(folder).toBeVisible();
+  await captureScreenshot(page, testInfo, "drive-no-sent-files");
 
   await rpc(page, "artifacts/create", {
     botId: chiefId,
@@ -58,7 +59,6 @@ test("opens Drive from the rail and keeps created files in the bot's folder", as
   ).toBe(true);
   await preview.getByRole("button", { name: "Close preview" }).click();
   await page.goto("/app/artifacts");
-  const folder = page.getByRole("link", { name: /2 files/ });
   await folder.click();
   await expect(page.getByRole("complementary", { name: "Details" })).toContainText("weekly.md");
   for (const theme of ["dark", "light"]) {
@@ -69,7 +69,20 @@ test("opens Drive from the rail and keeps created files in the bot's folder", as
   }
   await folder.dblclick();
   await expect(page).toHaveURL(/\/app\/artifacts\?folder=bot-/);
-  const files = page.getByRole("main");
+  // The file the bot wrote is on its computer too, in the folder it chose.
+  await main.getByRole("link", { name: "reports" }).dblclick();
+  await expect(page).toHaveURL(/folder=bot-[^&]+&path=reports$/);
+  await main.getByRole("link", { name: /weekly\.md/ }).click();
+  await expect(page.getByRole("button", { name: "Download weekly.md" })).toBeVisible();
+  await captureScreenshot(page, testInfo, "drive-computer-folder");
+  await main.getByRole("link", { name: /weekly\.md/ }).click();
+  await expect(page).toHaveURL(/&file=reports%2Fweekly\.md$/);
+  await expect(page.getByRole("heading", { name: "Weekly report" })).toBeVisible();
+  await captureScreenshot(page, testInfo, "drive-computer-file");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/&path=reports$/);
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  const files = main.getByRole("region", { name: "Sent in chat" });
   await expect(files.getByText("notes/artifacts-tab.md")).toBeVisible();
   await files.getByRole("link", { name: /weekly\.md/ }).click();
   await expect(page.getByRole("button", { name: "Download weekly.md" })).toBeVisible();

@@ -546,37 +546,6 @@ export interface HomeExportOptions {
   onOversizedFile?: (sizeAtLeast: number) => void;
 }
 
-export interface AgentHomeStore {
-  describe(): AdapterDescriptor<{ revisions: boolean }>;
-  /** The most one computer save copies; unset means the default of 5 GiB and a million files. */
-  readonly saveLimits?: WorkspaceExportLimits;
-  checkout(botId: string, dest: string, context: AdapterContext): Promise<string>;
-  commit(botId: string, src: string, context: AdapterContext): Promise<string>;
-  restore(botId: string, revision: string, dest: string, context: AdapterContext): Promise<void>;
-  /**
-   * Paths are relative to `directory`; a missing or linked directory exports nothing.
-   * `skipHidden` leaves out hidden entries at the top of the directory, also behind links.
-   */
-  exportHome(
-    botId: string,
-    context: AdapterContext,
-    options?: HomeExportOptions,
-  ): AsyncIterable<PortableFile>;
-  /** Throws `SandboxFileTooLargeError` for a file over `maxBytes`. */
-  readFile(
-    botId: string,
-    path: string,
-    context: AdapterContext,
-    options?: { maxBytes?: number },
-  ): Promise<string>;
-  writeFile(botId: string, path: string, content: string, context: AdapterContext): Promise<void>;
-  list(
-    botId: string,
-    path: string,
-    context: AdapterContext,
-  ): Promise<Array<{ path: string; kind: "file" | "dir"; size: number }>>;
-}
-
 /**
  * Provider-neutral durable remote disk for bot computer homes (e.g. Archil).
  * Compatible Linux sandboxes mount the disk directly at their workspace root so files persist

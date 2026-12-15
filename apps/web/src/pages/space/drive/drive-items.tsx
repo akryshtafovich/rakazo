@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 export type DriveItem = {
   id: string;
   name: string;
-  detail: string;
+  detail?: string;
   to: string;
   icon: (view: DriveView) => ReactNode;
 };
@@ -73,7 +73,9 @@ export function DriveItems({
             >
               {item.name}
             </span>
-            <span className="shrink-0 text-label text-muted-foreground">{item.detail}</span>
+            {item.detail ? (
+              <span className="shrink-0 text-label text-muted-foreground">{item.detail}</span>
+            ) : null}
           </Link>
         );
       })}

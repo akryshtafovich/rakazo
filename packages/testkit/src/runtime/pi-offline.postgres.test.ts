@@ -133,6 +133,27 @@ describe.skipIf(!databaseAvailable)("offline Pi product journey", () => {
         path: "notes/result.txt",
       });
       expect(file.content).toBe("hello");
+
+      // Drive keeps showing and downloading the files of a computer that is off.
+      await rpc(handles.app, cookie, "computer/stop", { botId: bot.id });
+      const listed = await rpc<Array<{ path: string }>>(handles.app, cookie, "computer/files", {
+        botId: bot.id,
+        path: "notes",
+      });
+      expect(listed).toEqual([{ path: "notes/result.txt", kind: "file", size: 5 }]);
+      const top = await rpc<Array<{ path: string }>>(handles.app, cookie, "computer/files", {
+        botId: bot.id,
+        path: "",
+      });
+      // The bot's own folder and the shared one, never the other bots' folders.
+      expect(top.map((entry) => entry.path).sort()).toEqual(["notes", "shared"]);
+      const downloaded = await rpc<{ contentBase64: string }>(
+        handles.app,
+        cookie,
+        "computer/downloadFile",
+        { botId: bot.id, path: "notes/result.txt" },
+      );
+      expect(Buffer.from(downloaded.contentBase64, "base64").toString()).toBe("hello");
       const thread = await rpc<{ messages: Array<{ role: string; blocks: unknown[] }> }>(
         handles.app,
         cookie,

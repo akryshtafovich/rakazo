@@ -1,8 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { ChatMarkdown } from "@rakazo/chat-ui/web";
-import type { Artifact, ArtifactFolderSummary, Bot } from "@rakazo/contracts";
-import { artifactPreviewKind } from "@rakazo/contracts";
+import type { Artifact, Bot } from "@rakazo/contracts";
 import type { ArtifactDateFilter } from "@rakazo/core";
 import {
   artifactTypeLabel,
@@ -17,7 +15,6 @@ import {
   BotAvatar,
   Button,
   buttonVariants,
-  CopyTextFallback,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -32,19 +29,14 @@ import {
 } from "@rakazo/ui-web";
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Download,
   FileCode2,
   FileText,
   ImageIcon,
   LayoutGrid,
   List,
-  Lock,
-  Maximize2,
-  Minimize2,
   SearchX,
   Trash2,
 } from "lucide-react";
@@ -53,19 +45,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { IconTooltip } from "../../components/IconTooltip";
-import { VideoPreview } from "../../components/messages/ArtifactFileCard";
-import { PdfViewer } from "../../components/messages/PdfViewer";
-import { SandboxedHtmlViewer } from "../../components/messages/SandboxedHtmlViewer";
-import { TextArtifactPreview } from "../../components/messages/TextArtifactPreview";
 import { Notice } from "../../components/Notice";
 import { WindowChrome } from "../../components/WindowChrome";
 import { takeInitialBootstrap } from "../../lib/bootstrap";
-import { useCopyText } from "../../lib/copy-text";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { decodeArtifactBase64, downloadArtifactBytes } from "../../lib/pages/artifact-open";
-import { selectFilePreviewContents } from "../../lib/pages/file-preview-selection";
 import { useMedia } from "../../lib/pages/pages";
-import { useObjectUrl } from "../../lib/pages/use-object-url";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { createStoredPreference } from "../../lib/preferences/stored-preference";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
@@ -78,10 +63,27 @@ import {
   isComposingKey,
   shouldIgnoreDismissEscape,
 } from "../shell/shell-shortcuts";
+import {
+  ComputerFileDetails,
+  ComputerFilePane,
+  computerItem,
+  useComputerFiles,
+} from "./drive/computer-files";
+import { DetailsHeading, Facts, FileIcon, FileSheet } from "./drive/details";
 import type { DriveItem, DriveView } from "./drive/drive-items";
 import { DriveItems } from "./drive/drive-items";
+import type { FilePreviewState } from "./drive/file-preview";
+import { FilePreviewPane, FileThumbnail, hasThumbnail } from "./drive/file-preview";
 import { FolderIcon } from "./drive/folder-icon";
-import { drivePath, folderParam, parseFolderParam } from "./drive/folders";
+import type { DriveFolder } from "./drive/folders";
+import {
+  computerPath,
+  drivePath,
+  folderParam,
+  parentPath,
+  parseFolderParam,
+  withBotFolders,
+} from "./drive/folders";
 
 const viewModePreference = createStoredPreference<DriveView>({
   key: "rakazo:artifacts-view-mode",
@@ -125,10 +127,19 @@ export function ArtifactsPage() {
       select: (bootstrap) => bootstrap.bots,
     }).data ?? NO_BOTS;
   const foldersQuery = useQuery(queries.artifacts.folders.queryOptions());
-  const folders = foldersQuery.data ?? null;
+  // Every bot has a folder: what it keeps on its computer shows there before it sends anything.
+  const folders = useMemo(
+    () => (foldersQuery.data ? withBotFolders(foldersQuery.data, bots) : null),
+    [foldersQuery.data, bots],
+  );
   const currentFolder = folders?.find((entry) => folderParam(entry) === folderKey);
   const searching = searchQuery.trim().length > 0;
+  const botId = artifactId ? null : (folder?.botId ?? null);
+  const openFile = botId ? params.get("file") : null;
+  const computerFolder = (botId && params.get("path")) || "";
   const atRoot = !folder && !searching && !artifactId;
+  // Below the top of a bot's folder is only its computer.
+  const listsSent = !atRoot && (searching || !computerFolder) && !openFile;
   const listingOptions = queries.artifacts.listSpace.infiniteOptions({
     input: (cursor: string | undefined) => ({
       // A search looks in every folder.
@@ -140,7 +151,8 @@ export function ArtifactsPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
-  const listing = useInfiniteQuery({ ...listingOptions, enabled: !atRoot });
+  const listing = useInfiniteQuery({ ...listingOptions, enabled: listsSent });
+  const computer = useComputerFiles(openFile ? null : botId, computerFolder);
   const items = useMemo(
     () => listing.data?.pages.flatMap((page) => page.items) ?? null,
     [listing.data],
@@ -169,18 +181,29 @@ export function ArtifactsPage() {
 
   useEffect(() => {
     setSelectedId(null);
-  }, [folderKey, searching]);
+  }, [folderKey, computerFolder, searching]);
+
+  // One level up: from an open file to its folder, from a folder to the one holding it.
+  const parent =
+    folderKey && (openFile || computerFolder)
+      ? computerPath(folderKey, "dir", parentPath(openFile ?? computerFolder))
+      : artifactId
+        ? drivePath(folderKey)
+        : folder
+          ? drivePath(null)
+          : "/app";
+  const leavesFolder = folder && parent === drivePath(null);
 
   function dismissOpenArtifact() {
-    if (!artifactId || pendingDelete || hasOpenDismissOverlay(document)) return;
+    if (!(artifactId || openFile) || pendingDelete || hasOpenDismissOverlay(document)) return;
     if (maximized) {
       setMaximized(false);
       return;
     }
-    navigate(drivePath(folderKey));
+    navigate(parent);
   }
 
-  useEventListener(artifactId ? document : null, "keydown", (event) => {
+  useEventListener(artifactId || openFile ? document : null, "keydown", (event) => {
     if (pendingDelete || shouldIgnoreDismissEscape(event)) return;
     event.preventDefault();
     dismissOpenArtifact();
@@ -215,12 +238,12 @@ export function ArtifactsPage() {
 
   // Search and date filters only see loaded pages, so keep paging until something matches.
   useEffect(() => {
-    if (atRoot || !clientFilterActive || !nextCursor || loadingMore || items === null) return;
+    if (!listsSent || !clientFilterActive || !nextCursor || loadingMore || items === null) return;
     if (filteredItems && filteredItems.length > 0) return;
     if (autoFetchedCursorRef.current === nextCursor) return;
     autoFetchedCursorRef.current = nextCursor;
     void loadMore();
-  }, [atRoot, clientFilterActive, nextCursor, loadingMore, items, filteredItems]);
+  }, [listsSent, clientFilterActive, nextCursor, loadingMore, items, filteredItems]);
 
   const remove = useSave({
     save: async (artifact: ArtifactSummary, rpc) => {
@@ -261,18 +284,31 @@ export function ArtifactsPage() {
     />
   );
 
-  const folderName = (entry: ArtifactFolderSummary) => entry.name ?? t`Other files`;
+  const folderName = (entry: DriveFolder) => entry.name ?? t`Other files`;
   const fileCount = (count: number) => plural(count, { one: "# file", other: "# files" });
+  const shownFolder = openFile ? parentPath(openFile) : computerFolder;
   const title = searching
     ? t`Search results`
-    : currentFolder
-      ? folderName(currentFolder)
-      : t`Drive`;
+    : shownFolder
+      ? shownFolder.slice(shownFolder.lastIndexOf("/") + 1)
+      : currentFolder
+        ? folderName(currentFolder)
+        : t`Drive`;
+  // Files on a computer carry no date, so a date filter leaves them out.
+  const query = searchQuery.trim().toLowerCase();
+  const computerFiles =
+    dateFilter === "all" || computerFolder
+      ? computer.files.filter((file) => file.name.toLowerCase().includes(query))
+      : [];
+  const computerItems = folderKey
+    ? computerFiles.map((file) =>
+        computerItem(file, folderKey, currentFolder?.color ?? null, locale),
+      )
+    : [];
   const driveItems: DriveItem[] | null = atRoot
     ? (folders?.map((entry) => ({
         id: folderParam(entry),
         name: folderName(entry),
-        detail: fileCount(entry.fileCount),
         to: drivePath(folderParam(entry)),
         icon: (view) => (
           <FolderIcon color={entry.color} className={view === "grid" ? "w-23" : "w-7.5"} />
@@ -285,12 +321,17 @@ export function ArtifactsPage() {
         to: drivePath(folderKey, item.id),
         icon: (view) =>
           view === "grid" ? (
-            <FileSheet mimeType={item.mimeType} />
+            <FileSheet label={artifactTypeLabel(item.mimeType)} />
           ) : (
-            <ArtifactMimeIcon mimeType={item.mimeType} />
+            <FileIcon mimeType={item.mimeType} />
           ),
       })) ?? null);
+  const sentItems = atRoot || listsSent ? driveItems : [];
+  const bothPlaces = computerItems.length > 0 && !!sentItems?.length;
+  const loading = sentItems === null ? !loadError : computer.loading;
+  const isEmpty = !loading && !loadError && !computerItems.length && !sentItems?.length;
   const selectedFile = atRoot ? undefined : filteredItems?.find((item) => item.id === selectedId);
+  const selectedComputerFile = computerFiles.find((file) => `computer:${file.path}` === selectedId);
   const detailsFolder = atRoot
     ? folders?.find((entry) => folderParam(entry) === selectedId)
     : searching
@@ -309,10 +350,10 @@ export function ArtifactsPage() {
         <div className="flex min-w-fit flex-1 items-center gap-1">
           <IconTooltip label={t`Back`}>
             <Link
-              to={artifactId ? drivePath(folderKey) : folder ? drivePath(null) : "/app"}
+              to={parent}
               aria-label={t`Back`}
               onClick={() => {
-                if (artifactId || !folder) return;
+                if (!leavesFolder) return;
                 setLeftFolder(folderKey);
                 setSearchQuery("");
               }}
@@ -335,9 +376,9 @@ export function ArtifactsPage() {
           ) : null}
           <h1 className="max-w-60 truncate font-medium text-foreground">{title}</h1>
         </div>
-        {folders?.length ? (
+        {folders?.length && !openFile ? (
           <div className="app-no-drag flex flex-wrap items-center gap-2">
-            {atRoot ? null : (
+            {listsSent && (searching || currentFolder?.fileCount) ? (
               <>
                 <OptionSelect
                   aria-label={t`Filter by date`}
@@ -362,7 +403,7 @@ export function ArtifactsPage() {
                   ]}
                 />
               </>
-            )}
+            ) : null}
             {!artifactId ? (
               <ToggleGroup
                 value={[viewMode]}
@@ -403,8 +444,8 @@ export function ArtifactsPage() {
               <ListSearchInput
                 query={searchQuery}
                 setQuery={setSearchQuery}
-                label={t`Search files`}
-                placeholder={t`Search files…`}
+                label={folder ? t`Search files` : t`Search sent files`}
+                placeholder={folder ? t`Search files…` : t`Search sent files…`}
               />
             </search>
           </div>
@@ -441,28 +482,52 @@ export function ArtifactsPage() {
               onEscape={dismissOpenArtifact}
             />
           </>
+        ) : botId && openFile ? (
+          <ComputerFilePane
+            key={openFile}
+            botId={botId}
+            path={openFile}
+            onEscape={dismissOpenArtifact}
+          />
         ) : (
           <>
             <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              {driveItems === null ? (
-                <div className="grid h-full place-items-center text-body text-muted-foreground/80">
-                  {loadError ?? <Spinner aria-label={t`Loading…`} />}
+              {computer.error ? (
+                <Notice tone="error" className="mb-4">
+                  {errorText(computer.error, t`Could not load the files on this bot's computer.`)}
+                </Notice>
+              ) : null}
+              {isEmpty && !computer.error ? emptyState : null}
+              <div className="flex flex-col gap-6">
+                {[
+                  { name: t`On the computer`, items: computerItems },
+                  { name: t`Sent in chat`, items: sentItems ?? [] },
+                ].map(({ name, items: shown }) =>
+                  shown.length ? (
+                    <section key={name} aria-label={atRoot ? undefined : name}>
+                      {bothPlaces ? (
+                        <SectionHeading as="h2" variant="title" className="mb-2">
+                          {name}
+                        </SectionHeading>
+                      ) : null}
+                      <DriveItems
+                        items={shown}
+                        view={viewMode}
+                        selectedId={selectedId}
+                        onSelect={showsDetails ? setSelectedId : null}
+                      />
+                    </section>
+                  ) : null,
+                )}
+              </div>
+              {sentItems?.length && listsSent && nextCursor ? (
+                <LoadMoreButton loading={loadingMore} onClick={loadMore} />
+              ) : null}
+              {loading || (sentItems === null && loadError) ? (
+                <div className="grid min-h-40 place-items-center text-body text-muted-foreground/80">
+                  {loading ? <Spinner aria-label={t`Loading…`} /> : loadError}
                 </div>
-              ) : driveItems.length === 0 ? (
-                emptyState
-              ) : (
-                <>
-                  <DriveItems
-                    items={driveItems}
-                    view={viewMode}
-                    selectedId={selectedId}
-                    onSelect={showsDetails ? setSelectedId : null}
-                  />
-                  {!atRoot && nextCursor ? (
-                    <LoadMoreButton loading={loadingMore} onClick={loadMore} />
-                  ) : null}
-                </>
-              )}
+              ) : null}
             </main>
             {showsDetails && folders?.length ? (
               <aside
@@ -477,19 +542,49 @@ export function ArtifactsPage() {
                     to={drivePath(folderKey, selectedFile.id)}
                     onRequestDelete={setPendingDelete}
                   />
+                ) : selectedComputerFile?.kind === "file" && botId && folderKey ? (
+                  <ComputerFileDetails
+                    key={selectedComputerFile.path}
+                    botId={botId}
+                    file={selectedComputerFile}
+                    to={computerPath(folderKey, "file", selectedComputerFile.path)}
+                  />
+                ) : selectedComputerFile && folderKey ? (
+                  <>
+                    <DetailsHeading
+                      icon={
+                        <FolderIcon color={currentFolder?.color ?? null} plain className="w-33" />
+                      }
+                      name={selectedComputerFile.name}
+                    />
+                    <Link
+                      to={computerPath(folderKey, "dir", selectedComputerFile.path)}
+                      className={buttonVariants({})}
+                    >
+                      <Trans>Open</Trans>
+                    </Link>
+                  </>
                 ) : detailsFolder ? (
                   <>
                     <DetailsHeading
-                      icon={<FolderIcon color={detailsFolder.color} className="w-33" />}
-                      name={folderName(detailsFolder)}
-                      detail={fileCount(detailsFolder.fileCount)}
+                      icon={
+                        <FolderIcon
+                          color={detailsFolder.color}
+                          plain={!!computerFolder}
+                          className="w-33"
+                        />
+                      }
+                      name={computerFolder ? title : folderName(detailsFolder)}
                     />
-                    <Facts
-                      facts={[
-                        [t`Latest`, detailsFolder.latestName],
-                        [t`Updated`, formatRelativeTime(detailsFolder.latestAt)],
-                      ]}
-                    />
+                    {detailsFolder.latest && !computerFolder ? (
+                      <Facts
+                        facts={[
+                          [t`Sent in chat`, fileCount(detailsFolder.fileCount)],
+                          [t`Latest`, detailsFolder.latest.name],
+                          [t`Updated`, formatRelativeTime(detailsFolder.latest.at)],
+                        ]}
+                      />
+                    ) : null}
                     {atRoot ? (
                       <Link
                         to={drivePath(folderParam(detailsFolder))}
@@ -503,7 +598,6 @@ export function ArtifactsPage() {
                   <DetailsHeading
                     icon={<FolderIcon color={null} className="w-33" />}
                     name={t`Drive`}
-                    detail={fileCount(folders.reduce((sum, entry) => sum + entry.fileCount, 0))}
                   />
                 ) : null}
               </aside>
@@ -511,17 +605,23 @@ export function ArtifactsPage() {
           </>
         )}
       </div>
-      {!artifactId && !searching && folders?.length ? (
+      {!artifactId && !openFile && !searching && folders?.length ? (
         <footer className="hidden justify-between gap-3 border-t border-border px-4 py-2 text-label text-muted-foreground md:flex">
           <span className="truncate">
-            {currentFolder ? `${t`Drive`} / ${folderName(currentFolder)}` : t`Drive`}
+            {[t`Drive`, currentFolder && folderName(currentFolder), ...computerFolder.split("/")]
+              .filter(Boolean)
+              .join(" / ")}
           </span>
           <span className="shrink-0">
             {atRoot ? (
               <Plural value={folders.length} one="# folder" other="# folders" />
-            ) : currentFolder ? (
-              fileCount(currentFolder.fileCount)
-            ) : null}
+            ) : loading ? null : (
+              <Plural
+                value={computer.files.length + (listsSent ? (currentFolder?.fileCount ?? 0) : 0)}
+                one="# item"
+                other="# items"
+              />
+            )}
           </span>
         </footer>
       ) : null}
@@ -711,46 +811,6 @@ function IndexPane({
   );
 }
 
-function FileSheet({ mimeType, large }: { mimeType: string; large?: boolean }) {
-  return (
-    <span
-      className={`grid place-items-end justify-center rounded-md border border-(--page-icon-edge) bg-(--page-icon-sheet) pb-2 text-caption font-semibold text-muted-foreground ${large ? "h-28 w-21" : "h-19 w-14.5"}`}
-    >
-      {artifactTypeLabel(mimeType)}
-    </span>
-  );
-}
-
-function DetailsHeading({ icon, name, detail }: { icon: ReactNode; name: string; detail: string }) {
-  return (
-    <div className="flex flex-col items-center text-center">
-      {icon}
-      <SectionHeading as="h2" variant="heading" className="mt-5 max-w-full wrap-anywhere">
-        {name}
-      </SectionHeading>
-      <p className="text-body-sm text-muted-foreground">{detail}</p>
-    </div>
-  );
-}
-
-function Facts({ facts }: { facts: [label: string, value: string][] }) {
-  return (
-    <dl className="divide-y divide-border border-y border-border text-body-sm">
-      {facts.map(([label, value]) => (
-        <div key={label} className="flex justify-between gap-4 py-2">
-          <dt className="shrink-0 text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 truncate text-foreground" title={value}>
-            {value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** Larger files show their type instead, so selecting one never downloads it. */
-const INLINE_PREVIEW_MAX_BYTES = 1024 * 1024;
-
 function FileDetails({
   file,
   bot,
@@ -764,9 +824,7 @@ function FileDetails({
 }) {
   const { t, i18n } = useLingui();
   const queries = useSpaceQueries();
-  const previews =
-    file.size <= INLINE_PREVIEW_MAX_BYTES &&
-    ["image", "markdown", "text"].includes(artifactPreviewKind(file.mimeType));
+  const previews = hasThumbnail(file);
   // A listed id names the file's first version, so the newest one is looked up before it is read.
   const latestId = useQuery({
     ...queries.artifacts.listVersions.queryOptions({ input: { familyId: file.id } }),
@@ -801,14 +859,9 @@ function FileDetails({
       <DetailsHeading
         icon={
           content && bytes ? (
-            <div
-              inert
-              className="h-44 w-full overflow-hidden rounded-lg border border-border text-start [zoom:0.6]"
-            >
-              <ArtifactPreview artifact={content} bytes={bytes} />
-            </div>
+            <FileThumbnail file={content} bytes={bytes} />
           ) : (
-            <FileSheet mimeType={file.mimeType} large />
+            <FileSheet label={artifactTypeLabel(file.mimeType)} large />
           )
         }
         name={file.name}
@@ -864,7 +917,7 @@ function ArtifactRow({
       <Link to={to} className="flex flex-col gap-1 px-4 py-3 pe-10">
         <div className="flex items-center gap-2">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-[7px] bg-accent text-accent-foreground">
-            <ArtifactMimeIcon mimeType={artifact.mimeType} small />
+            <FileIcon mimeType={artifact.mimeType} small />
           </span>
           <span className="min-w-0 flex-1 truncate text-body font-medium">{artifact.name}</span>
           {artifact.versionCount > 1 ? (
@@ -913,34 +966,6 @@ function ArtifactRow({
   );
 }
 
-function ArtifactMimeIcon({ mimeType, small }: { mimeType: string; small?: boolean }) {
-  const size = small ? 12 : 16;
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {mimeType === "text/html" ? (
-        <>
-          <polyline points="8 6 2 12 8 18" />
-          <polyline points="16 6 22 12 16 18" />
-        </>
-      ) : (
-        <>
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-        </>
-      )}
-    </svg>
-  );
-}
-
 function PreviewPane({
   artifactId,
   maximized,
@@ -953,7 +978,6 @@ function PreviewPane({
   onEscape: () => void;
 }) {
   const { t } = useLingui();
-  const [copied, copy, copyFailed, resetCopy, copyFailedText] = useCopyText();
   const queries = useSpaceQueries();
   const versionsQuery = useQuery(
     queries.artifacts.listVersions.queryOptions({
@@ -974,12 +998,9 @@ function PreviewPane({
     () => (artifactQuery.data ? decodeArtifactBase64(artifactQuery.data.contentBase64) : null),
     [artifactQuery.data],
   );
-  const state:
-    | { status: "loading" }
-    | { status: "ready"; artifact: Artifact; bytes: Uint8Array }
-    | { status: "error"; message: string } =
+  const state: FilePreviewState =
     artifactQuery.data && bytes
-      ? { status: "ready", artifact: artifactQuery.data, bytes }
+      ? { status: "ready", file: artifactQuery.data, bytes }
       : artifactQuery.error
         ? {
             status: "error",
@@ -988,184 +1009,24 @@ function PreviewPane({
         : { status: "loading" };
 
   return (
-    <section
-      aria-label={state.status === "ready" ? state.artifact.name : t`Preview`}
-      onKeyDown={(event) =>
-        selectFilePreviewContents(
-          event,
-          event.currentTarget.querySelector("[data-file-preview-body]"),
-        )
-      }
-      className="flex min-w-0 flex-1 flex-col"
+    <FilePreviewPane
+      state={state}
+      maximized={maximized}
+      onToggleMaximize={onToggleMaximize}
+      onEscape={onEscape}
     >
-      <header className="flex items-center gap-3 border-b border-border px-6 py-3">
-        <div className="min-w-0 flex-1">
-          <SectionHeading as="h2" variant="title" className="truncate">
-            {state.status === "ready" ? state.artifact.name : null}
-          </SectionHeading>
-          {state.status === "ready" && state.artifact.description ? (
-            <p className="truncate text-body-sm text-muted-foreground">
-              {state.artifact.description}
-            </p>
-          ) : null}
-        </div>
-        {versions && versions.length > 1 && selectedVersionId ? (
-          <OptionSelect
-            aria-label={t`Version`}
-            className="w-auto shrink-0 text-body-sm"
-            value={selectedVersionId}
-            options={versions.map((entry) => ({
-              value: entry.id,
-              label: `v${entry.version} (${formatRelativeTime(entry.createdAt)})`,
-            }))}
-            onValueChange={setSelectedVersionId}
-          />
-        ) : null}
-        {state.status === "ready" ? (
-          <>
-            {["markdown", "text"].includes(artifactPreviewKind(state.artifact.mimeType)) ? (
-              <IconTooltip label={copied ? t`Copied` : t`Copy ${state.artifact.name}`}>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="text-muted-foreground"
-                  aria-label={copied ? t`Copied` : t`Copy ${state.artifact.name}`}
-                  onClick={() => void copy(new TextDecoder("utf-8").decode(state.bytes))}
-                >
-                  {copied ? (
-                    <Check size={15} strokeWidth={1.9} />
-                  ) : (
-                    <Copy size={15} strokeWidth={1.9} />
-                  )}
-                </Button>
-              </IconTooltip>
-            ) : null}
-            <CopyTextFallback
-              open={copyFailed}
-              onOpenChange={resetCopy}
-              text={copyFailedText}
-              label={t`Copy ${state.artifact.name}`}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                downloadArtifactBytes(state.artifact.name, state.artifact.mimeType, state.bytes)
-              }
-            >
-              <Download className="me-1.5" size={15} strokeWidth={1.9} />
-              <Trans>Download</Trans>
-            </Button>
-            <IconTooltip label={maximized ? t`Show list` : t`Maximize`}>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label={maximized ? t`Show list` : t`Maximize`}
-                onClick={onToggleMaximize}
-                className="text-muted-foreground"
-              >
-                {maximized ? (
-                  <Minimize2 size={15} strokeWidth={1.9} />
-                ) : (
-                  <Maximize2 size={15} strokeWidth={1.9} />
-                )}
-              </Button>
-            </IconTooltip>
-          </>
-        ) : null}
-      </header>
-
-      <div className="min-h-0 flex-1 p-5">
-        {state.status === "loading" ? (
-          <div className="grid h-full place-items-center text-body text-muted-foreground/80">
-            <Spinner aria-label={t`Loading…`} />
-          </div>
-        ) : state.status === "error" ? (
-          <Notice tone="error">{state.message}</Notice>
-        ) : (
-          <div className="relative h-full overflow-hidden rounded-2xl border border-border">
-            <ArtifactPreview artifact={state.artifact} bytes={state.bytes} onEscape={onEscape} />
-            {state.artifact.mimeType === "text/html" ? (
-              <div className="absolute bottom-3 end-3 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1.5 text-caption text-white">
-                <Lock size={12} strokeWidth={2} />
-                <span>
-                  <Trans>Isolated preview: no access to your account</Trans>
-                </span>
-              </div>
-            ) : null}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function ArtifactPreview({
-  artifact,
-  bytes,
-  onEscape,
-}: {
-  artifact: Artifact;
-  bytes: Uint8Array;
-  onEscape?: () => void;
-}) {
-  switch (artifactPreviewKind(artifact.mimeType)) {
-    case "html":
-      return (
-        <SandboxedHtmlViewer
-          html={new TextDecoder("utf-8").decode(bytes)}
-          title={artifact.name}
-          onEscape={onEscape}
+      {versions && versions.length > 1 && selectedVersionId ? (
+        <OptionSelect
+          aria-label={t`Version`}
+          className="w-auto shrink-0 text-body-sm"
+          value={selectedVersionId}
+          options={versions.map((entry) => ({
+            value: entry.id,
+            label: `v${entry.version} (${formatRelativeTime(entry.createdAt)})`,
+          }))}
+          onValueChange={setSelectedVersionId}
         />
-      );
-    case "markdown":
-      return (
-        <div className="h-full overflow-y-auto bg-background">
-          <article
-            data-file-preview-body
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: Focus the file body for keyboard selection.
-            tabIndex={0}
-            className="mx-auto w-full max-w-[760px] px-8 py-10 text-body-lg leading-7 text-foreground"
-          >
-            <ChatMarkdown>{new TextDecoder("utf-8").decode(bytes)}</ChatMarkdown>
-          </article>
-        </div>
-      );
-    case "text":
-      return (
-        <div className="h-full overflow-auto bg-background">
-          <TextArtifactPreview text={new TextDecoder("utf-8").decode(bytes)} name={artifact.name} />
-        </div>
-      );
-    case "pdf":
-      return <PdfViewer bytes={bytes} title={artifact.name} />;
-    case "video":
-      return <VideoPreview bytes={bytes} name={artifact.name} />;
-    case "image":
-      return <ImagePreview bytes={bytes} mimeType={artifact.mimeType} name={artifact.name} />;
-    case "none":
-      return (
-        <div className="grid h-full place-items-center px-6 text-center text-body text-muted-foreground/80">
-          <Trans>Preview isn't available for this file type. Download it to view it.</Trans>
-        </div>
-      );
-  }
-}
-
-function ImagePreview({
-  bytes,
-  mimeType,
-  name,
-}: {
-  bytes: Uint8Array;
-  mimeType: string;
-  name: string;
-}) {
-  const url = useObjectUrl(bytes, mimeType);
-  if (!url) return null;
-  return (
-    <div className="grid h-full place-items-center overflow-auto bg-muted/40 p-4">
-      <img src={url} alt={name} className="max-h-full max-w-full rounded-lg shadow-sm" />
-    </div>
+      ) : null}
+    </FilePreviewPane>
   );
 }

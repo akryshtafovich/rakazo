@@ -123,6 +123,14 @@ function callerWorkspacePath(resolve: () => string): string {
   }
 }
 
+/** The file browser can ask for a file deleted since it last listed, or a folder path. */
+function storedFileError(error: unknown): unknown {
+  if (!(error instanceof Error && "code" in error)) return error;
+  if (error.code === "ENOENT") return new ClientError("NOT_FOUND", "file not found");
+  if (error.code === "EISDIR") return new ClientError("BAD_REQUEST", "path is a directory");
+  return error;
+}
+
 /** The server's file limit, lowered to what the computer's own transport can carry. */
 function transferMaxBytes(deps: RouterContext["deps"], kind: string) {
   return Math.min(
@@ -610,10 +618,17 @@ export function computerRoutes(ctx: RouterContext) {
         } else {
           entries = await deps.home.list(computer.homeKey, storedPath, ctx);
         }
-        return entries.map((entry) => ({
+        const listed = entries.map((entry) => ({
           ...entry,
           path: displayBotWorkspacePath(computerMode, bot.id, input.path, entry.path),
         }));
+        // On a Team Computer the bots' shared folder sits beside this bot's own files.
+        return computerMode === "team" && storedPath === resolveBotWorkspacePath("team", bot.id, "")
+          ? [
+              ...listed.filter((entry) => entry.path !== "shared"),
+              { path: "shared", kind: "dir" as const, size: 0 },
+            ]
+          : listed;
       }),
       readFile: authed.computer.readFile.handler(async ({ context, input }) => {
         const bot = await getComputerBot(deps, context.actor, input.botId);
@@ -647,23 +662,16 @@ export function computerRoutes(ctx: RouterContext) {
             throw new ClientError("BAD_REQUEST", "file is not a text file");
           }
         } else {
-          try {
-            content = await deps.home.readFile(bot.computer.homeKey, storedPath, ctx, {
+          content = await deps.home
+            .readFile(bot.computer.homeKey, storedPath, ctx, {
               maxBytes: MAX_COMPUTER_TEXT_FILE_BYTES,
-            });
-          } catch (error) {
-            if (error instanceof SandboxFileTooLargeError) {
-              throw new ClientError("BAD_REQUEST", "file is too large to preview");
-            }
-            // The file browser can ask for a file deleted since it last listed, or a folder path.
-            if (error instanceof Error && "code" in error) {
-              if (error.code === "ENOENT") throw new ClientError("NOT_FOUND", "file not found");
-              if (error.code === "EISDIR") {
-                throw new ClientError("BAD_REQUEST", "path is a directory");
+            })
+            .catch((error: unknown) => {
+              if (error instanceof SandboxFileTooLargeError) {
+                throw new ClientError("BAD_REQUEST", "file is too large to preview");
               }
-            }
-            throw error;
-          }
+              throw storedFileError(error);
+            });
         }
         return { path: input.path, content };
       }),
@@ -671,30 +679,32 @@ export function computerRoutes(ctx: RouterContext) {
         const bot = await getComputerBot(deps, context.actor, input.botId);
         const computer = bot.computer;
         if (!computer) throw new IsolationError();
-        // The stopped-computer home store is text-only; binary transfer needs the live machine.
-        if (computer.state !== "running" || !computer.providerRef) {
-          throw new ORPCError("CONFLICT", { message: "Start the computer first." });
-        }
-        await keepComputerAwake(deps, computer.id);
         const storedPath = callerWorkspacePath(() =>
           resolveBotWorkspacePath(parseComputerMode(computer.scope), bot.id, input.path),
         );
-        const bytes = await deps.sandbox
-          .readFile(
-            await wakeableComputerRef(deps.prisma, computer),
-            storedPath,
-            computerContext(context.actor, bot.id, "download"),
-            { maxBytes: transferMaxBytes(deps, computer.kind) },
-          )
-          .catch((error: unknown) => {
-            if (error instanceof SandboxFileTooLargeError) {
-              throw new ClientError(
-                "BAD_REQUEST",
-                `File exceeds the ${attachmentSizeLabel(error.maxBytes)} download limit.`,
-              );
-            }
-            throw error;
-          });
+        const ctx = computerContext(context.actor, bot.id, "download");
+        const limit = { maxBytes: transferMaxBytes(deps, computer.kind) };
+        const read = async () => {
+          if (computer.state !== "running" || !computer.providerRef) {
+            return deps.home
+              .readBytes(computer.homeKey, storedPath, ctx, limit)
+              .catch((error: unknown) => {
+                throw storedFileError(error);
+              });
+          }
+          await keepComputerAwake(deps, computer.id);
+          const ref = await wakeableComputerRef(deps.prisma, computer);
+          return deps.sandbox.readFile(ref, storedPath, ctx, limit);
+        };
+        const bytes = await read().catch((error: unknown) => {
+          if (error instanceof SandboxFileTooLargeError) {
+            throw new ClientError(
+              "BAD_REQUEST",
+              `File exceeds the ${attachmentSizeLabel(error.maxBytes)} download limit.`,
+            );
+          }
+          throw error;
+        });
         return { path: input.path, contentBase64: Buffer.from(bytes).toString("base64") };
       }),
       uploadFile: authed.computer.uploadFile.handler(async ({ context, input }) => {
