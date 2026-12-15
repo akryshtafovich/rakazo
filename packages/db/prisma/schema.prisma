@@ -73,6 +73,7 @@ model User {
   /// Null lets each client keep its previous device preference.
   composerModelPicker          Boolean?
   streamReplies                Boolean?
+  unifiedInbox                 Boolean                       @default(true)
   notificationSounds           Boolean                       @default(false)
   /// IANA timezone such as "Pacific/Auckland". Null until set; bots then get UTC only.
   timezone                    String?
@@ -81,6 +82,7 @@ model User {
   locale                      String?
   labs                        String[]                     @default([])
   hiddenBuiltinSkills         String[]                     @default([])
+  dismissedChangelogIds       String[]                     @default([])
   marketingEmailOptOutAt      DateTime?
   homeNoticeRetryAfter        DateTime?
   modelConnectStarts          Int                          @default(0)
@@ -143,6 +145,7 @@ model User {
   pushRegistrations           PushRegistration[]
   callPushDevices             CallPushDevice[]
   workActivityTokens          WorkActivityToken[]
+  desktopPushDevices          DesktopPushDevice[]
   workActivityStartTokens     WorkActivityStartToken[]
   trustedLinkSites            TrustedLinkSite[]
   feedbackReports             FeedbackReport[]
@@ -240,6 +243,24 @@ model WorkActivityToken {
   @@map("work_activity_tokens")
 }
 
+/// Desktop notification registrations, one per token; the id is the token's digest.
+/// `liveUntil` is set while the app's own alert stream is open for `liveSpaceId`. The app shows
+/// those alerts itself, so a push for that Space would show the same alert twice.
+model DesktopPushDevice {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String
+  ciphertext String
+  liveSpaceId String?
+  liveSince DateTime?
+  liveUntil DateTime?
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, sessionId])
+  @@map("desktop_push_devices")
+}
+
 model WorkActivityStartToken {
   tokenDigest String @id
   userId String
@@ -249,6 +270,9 @@ model WorkActivityStartToken {
   ciphertext String
   /// The last card started on this phone, so each stretch of work starts at most one.
   startedAt DateTime?
+  /// A card started here by push whose token has not come back, so the server can neither update
+  /// nor end it; no other is started while it may still show.
+  unfollowedStartAt DateTime?
   createdAt DateTime @default(now())
 
   @@index([userId])
@@ -990,6 +1014,7 @@ model Space {
   pausedAt                    DateTime?
   /// The size this Space's computers start at, over their owners' own size. Null follows them.
   computerSize                String?
+  computerBrowser             String?
   memberships                 SpaceMember[]
   invites                     SpaceInvite[]
   bots                        Bot[]
@@ -2512,6 +2537,8 @@ model ComputerUpdate {
 }
 
 model Computer {
+  /// Set before an optional install so even an interrupted boot can switch back to Default.
+  hasOptionalBrowser Boolean @default(false)
   screenGeneration Int @default(0)
   id                      String                   @id @default(cuid())
   spaceId                 String
@@ -2534,6 +2561,8 @@ model Computer {
   homeStorageId           String?                  @unique
   homeStorageKey          String?
   homeStorageRevision     String?
+  /// Changes on each restore, even when the restored revision was previously current.
+  homeRestoreId           String?
   /// Remote disk storage (e.g. Archil): provider id, durable disk id, and the active mount
   /// session's revocation handle (never the mount secret itself).
   homeDiskProvider        String?
@@ -4076,6 +4105,14 @@ model PhoneCall {
   facts           Json      @default("[]")
   language        String?
   status          String
+  /// A user requested termination and the provider has yet to confirm it.
+  userHangupPending Boolean @default(false)
+  /// The media holder still owes the bot its final transcript before waking it.
+  wakePending     Boolean   @default(false)
+  /// A replacement may be buffering speech before it acquires the media lease.
+  handoverUntil   DateTime?
+  /// The media lease serializes batches. Older guidance writers replace the transcript JSON.
+  lastBatchId     String?   @db.Uuid
   endReason       String?
   outcome         String?   @db.Text
   /// `PhoneCallLine` entries.
@@ -4114,6 +4151,8 @@ model MeetingCalendarConnection {
   disconnecting      Boolean                 @default(false)
   createdAt          DateTime                @default(now())
   eventsDigest       String?
+  /// Sealed account details for password sign-in calendars (CalDAV); null for OAuth providers.
+  accountCiphertext  String?
   rules              MeetingCalendarRule[]
   bookings           MeetingCalendarBooking[]
 
@@ -4152,6 +4191,8 @@ model MeetingCalendarBooking {
   connectionId String
   connection   MeetingCalendarConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   eventId      String
+  seriesId     String?
+  withdrawn    Boolean                   @default(false)
   sessionId    String
   startsAt     DateTime
   linked       Boolean                   @default(false)
