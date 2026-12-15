@@ -8,16 +8,15 @@ import { describe, expect, it, vi } from "vitest";
 import { InboundAttachmentUnavailableError } from "../messaging/inbound-attachments.js";
 import type { DownloadBudget } from "../messaging/intake/download-budget.js";
 import { createDownloadBudget } from "../messaging/intake/download-budget.js";
+import { ArtifactListCursorError, listSpaceArtifacts } from "./artifact-list.js";
 import { markUpArtifact, withMarkupRenderSlot } from "./artifact-markup.js";
 import {
-  ArtifactListCursorError,
   createOwnedArtifact,
   deleteArtifactFamily,
   getOwnedArtifact,
   getSpaceArtifact,
   getSpaceArtifactById,
   listArtifactVersions,
-  listSpaceArtifacts,
   resolveGroupSendAttachments,
   resolveSendAttachments,
   storeInboundAttachment,

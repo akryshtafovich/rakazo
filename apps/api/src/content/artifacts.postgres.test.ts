@@ -4,7 +4,12 @@ import { MCP_APP_MIME_TYPE } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { asSystem, createDb, IsolationError, runAsTenant } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createOwnedArtifact, listSpaceArtifacts } from "./artifacts.js";
+import {
+  ArtifactListCursorError,
+  listArtifactFolders,
+  listSpaceArtifacts,
+} from "./artifact-list.js";
+import { createOwnedArtifact } from "./artifacts.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -141,5 +146,38 @@ describePostgres("artifact upload nonce (PostgreSQL)", () => {
   it("refuses a nonce reused for another chat", async () => {
     await upload("send-3:0", { botId });
     await expect(upload("send-3:0", { botId: otherBotId })).rejects.toBeInstanceOf(IsolationError);
+  });
+
+  it("keeps every file in exactly one folder, counting a file's versions once", async () => {
+    const bot = await system.bot.create({
+      data: { spaceId, userId, name: "Writer", color: "orange" },
+    });
+    const group = await system.chatGroup.create({ data: { spaceId, userId, name: "Launch" } });
+    await upload(undefined, { botId: bot.id });
+    await upload(undefined, { botId: bot.id });
+    await upload(undefined, { botId: bot.id, groupId: group.id });
+
+    const folders = await runAsTenant(actor, () => listArtifactFolders({ prisma }, actor));
+    const mine = folders.filter((row) => row.botId === bot.id || row.groupId === group.id);
+    expect(mine).toMatchObject([
+      { botId: null, groupId: group.id, name: "Launch", color: null, fileCount: 1 },
+      { botId: bot.id, groupId: null, name: "Writer", color: "orange", fileCount: 1 },
+    ]);
+    for (const { botId, groupId, fileCount } of folders) {
+      const listed = await runAsTenant(actor, () =>
+        listSpaceArtifacts({ prisma }, actor, { folder: { botId, groupId } }),
+      );
+      expect(listed.items).toHaveLength(fileCount);
+    }
+  });
+
+  it("refuses a cursor from another folder", async () => {
+    const list = (folder: { botId: string; groupId: null }, cursor?: string) =>
+      runAsTenant(actor, () => listSpaceArtifacts({ prisma }, actor, { folder, limit: 1, cursor }));
+    const first = await list({ botId, groupId: null });
+    expect(first.nextCursor).not.toBeNull();
+    await expect(
+      list({ botId: otherBotId, groupId: null }, first.nextCursor!),
+    ).rejects.toBeInstanceOf(ArtifactListCursorError);
   });
 });

@@ -50,9 +50,9 @@ test("a bot joins a meeting and saves its transcript as an artifact", async ({
   await captureScreenshot(page, testInfo, "meeting-transcript");
 
   await page.keyboard.press("Escape");
-  await page.getByTestId("user-menu-trigger").click();
-  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
-  await page.getByText(/^Meeting transcript .* UTC\.txt$/).click();
+  await page.getByTestId("app-rail").getByRole("link", { name: "Drive" }).click();
+  await page.getByRole("link", { name: /1 file/ }).dblclick();
+  await page.getByRole("link", { name: /^Meeting transcript .* UTC\.txt/ }).dblclick();
   await expect(page.getByText(launchDecision, { exact: false })).toBeVisible();
   await captureScreenshot(page, testInfo, "meeting-transcript-artifact");
 

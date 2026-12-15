@@ -270,14 +270,15 @@ export function SidebarFooter({
                 <Trans>Bot templates</Trans>
               </Button>
             ) : null}
+            {/* From md up the rail opens Drive and the workspace apps; the phone drawer lists them. */}
             <Button
               variant="ghost"
               size="lg"
-              className="w-full justify-start gap-2.5 font-normal"
+              className="w-full justify-start gap-2.5 font-normal md:hidden"
               onClick={onArtifacts}
             >
               <FolderOpen className="text-muted-foreground" strokeWidth={1.75} />
-              <Trans>Artifacts</Trans>
+              <Trans>Drive</Trans>
             </Button>
             {onSharedPages ? (
               <Button
@@ -290,7 +291,6 @@ export function SidebarFooter({
                 <Trans>Pages shared with you</Trans>
               </Button>
             ) : null}
-            {/* From md up the rail opens workspace apps, so only the phone drawer lists them here. */}
             {onWorkspaceApp
               ? workspaceApps.map((app) => {
                   const id = app.id as WorkspaceAppId;

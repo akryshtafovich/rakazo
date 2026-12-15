@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
+import type { ArtifactFolderSummary } from "@rakazo/contracts";
 import { deferred, flush } from "@rakazo/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
@@ -10,6 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
+  folders: vi.fn(),
   listSpace: vi.fn(),
   remove: vi.fn(),
   listVersions: vi.fn(),
@@ -56,6 +58,9 @@ vi.mock("@rakazo/ui-web", () => {
     Spinner: (props: ComponentProps<"svg">) => <svg role="status" {...props} />,
     Button: (props: ComponentProps<"button">) => <button {...props} />,
     buttonVariants: () => "",
+    cn: () => "",
+    eyeFill: () => "",
+    parseBotAvatar: () => ({ color: "#F5A03C" }),
     Empty: Container,
     EmptyDescription: Container,
     EmptyHeader: Container,
@@ -100,12 +105,6 @@ vi.mock("@rakazo/ui-web", () => {
       variant: _variant,
       ...props
     }: ComponentProps<"h3"> & { as?: "h2" | "h3" | "h4"; variant?: string }) => <Tag {...props} />,
-    Select: Container,
-    SelectContent: Container,
-    SelectGroup: Container,
-    SelectItem: Container,
-    SelectTrigger: Container,
-    SelectValue: () => null,
     ToggleGroup: Container,
     ToggleGroupItem: Container,
     Tooltip: Container,
@@ -133,20 +132,34 @@ function artifact(name: string, id: string, createdAt = new Date().toISOString()
 }
 
 function typeSearch(container: HTMLElement, value: string) {
-  const input = container.querySelector("input[aria-label='Search artifacts']");
+  const input = container.querySelector("input[aria-label='Search files']");
   if (!(input instanceof HTMLInputElement)) throw new Error("missing search input");
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   setter?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const OTHER_FILES: ArtifactFolderSummary = {
+  botId: null,
+  groupId: null,
+  name: null,
+  color: null,
+  fileCount: 1,
+  latestName: "notes.md",
+  latestAt: "2026-11-15T10:00:00.000Z",
+};
+
 let queryClient: QueryClient;
 beforeEach(() => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
+  window.matchMedia = (() =>
+    Object.assign(new EventTarget(), { matches: true })) as unknown as typeof window.matchMedia;
+  api.listVersions.mockReset().mockResolvedValue([]);
+  api.folders.mockReset().mockResolvedValue([OTHER_FILES]);
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 
-async function renderArtifacts(entry = "/app/artifacts") {
+async function renderArtifacts(entry = "/app/artifacts?folder=other") {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -179,7 +192,7 @@ async function renderArtifacts(entry = "/app/artifacts") {
   };
 }
 
-it("opens the Artifacts screen and lists what listSpace returns", async () => {
+it("lists what listSpace returns for the open folder", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   api.listSpace.mockResolvedValue({
     items: [artifact("Q3 Content Calendar", "artifact-1")],
@@ -187,10 +200,13 @@ it("opens the Artifacts screen and lists what listSpace returns", async () => {
   });
   const page = await renderArtifacts();
   try {
-    expect(page.container.textContent).toContain("Artifacts");
+    expect(page.container.querySelector("h1")?.textContent).toBe("Other files");
+    expect(api.listSpace.mock.lastCall?.[0]).toMatchObject({
+      folder: { botId: null, groupId: null },
+    });
     expect(page.container.textContent).toContain("Q3 Content Calendar");
-    expect(page.container.querySelector("a[href='/app']")?.getAttribute("aria-label")).toBe("Back");
-    expect(page.container.querySelector("[data-testid='app-rail']")).toBeNull();
+    const back = page.container.querySelector("a[aria-label='Back']");
+    expect(back?.getAttribute("href")).toBe("/app/artifacts");
   } finally {
     await page.cleanup();
     vi.unstubAllGlobals();
@@ -208,11 +224,6 @@ it("keeps loading later pages when search hides the current snapshot", async () 
   const page = await renderArtifacts();
   try {
     expect(page.container.textContent).toContain("Alpha notes");
-    const search = page.container.querySelector<HTMLButtonElement>('button[aria-label="Search"]');
-    expect(search).toBeTruthy();
-    await act(async () => {
-      search?.click();
-    });
     await act(async () => {
       typeSearch(page.container, "Beta");
     });
@@ -240,13 +251,10 @@ it("finds an accented name typed in the other normalization form", async () => {
   });
   const page = await renderArtifacts();
   try {
-    const search = page.container.querySelector<HTMLButtonElement>('button[aria-label="Search"]');
-    await act(async () => {
-      search?.click();
-    });
     await act(async () => {
       typeSearch(page.container, "JOSÉ");
     });
+    await act(flush);
     expect(page.container.textContent).toContain("José notes");
   } finally {
     await page.cleanup();
@@ -272,9 +280,6 @@ it("still offers Load more when filters match nothing on the loaded page", async
   });
   const page = await renderArtifacts();
   try {
-    await act(async () => {
-      page.container.querySelector<HTMLButtonElement>('button[aria-label="Search"]')?.click();
-    });
     await act(async () => {
       typeSearch(page.container, "Beta");
     });
@@ -433,6 +438,11 @@ it.each([
 
 async function askToDelete(page: { container: HTMLElement }) {
   await act(async () =>
+    page.container
+      .querySelector<HTMLAnchorElement>('main a[href^="/app/artifacts/artifact-1"]')
+      ?.click(),
+  );
+  await act(async () =>
     page.container.querySelector<HTMLButtonElement>('button[aria-label^="Delete"]')!.click(),
   );
   const dialog = () => page.container.querySelector('[role="alertdialog"]');
@@ -465,7 +475,7 @@ it("deletes an artifact once, holds the confirmation meanwhile, then reads the l
     await act(async () => removing.resolve());
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(api.listSpace).toHaveBeenCalledTimes(2);
-    expect(page.container.textContent).not.toContain("notes.md");
+    expect(page.container.querySelector("main")!.textContent).not.toContain("notes.md");
     expect(page.container.textContent).toContain("plan.md");
   } finally {
     await page.cleanup();
@@ -486,7 +496,7 @@ it("drops a deleted artifact from the list even when the list cannot be read aga
     api.listSpace.mockRejectedValue(new TypeError("Failed to fetch"));
     await act(async () => confirm()!.click());
     await vi.waitFor(() => expect(dialog()).toBeNull());
-    expect(page.container.textContent).not.toContain("notes.md");
+    expect(page.container.querySelector("main")!.textContent).not.toContain("notes.md");
     expect(page.container.textContent).toContain("plan.md");
   } finally {
     await page.cleanup();
@@ -529,7 +539,7 @@ it.each(["text/markdown", "text/plain"])(
     api.listVersions.mockResolvedValue([file]);
     api.getById.mockResolvedValue(file);
     api.copy.mockReset();
-    const page = await renderArtifacts("/app/artifacts/artifact-1");
+    const page = await renderArtifacts("/app/artifacts/artifact-1?folder=other");
     try {
       await act(async () =>
         vi.waitFor(() =>
@@ -571,7 +581,7 @@ it("closes an open artifact on Escape, restoring a maximized preview first", asy
   api.listSpace.mockResolvedValue({ items: [file], nextCursor: null });
   api.listVersions.mockResolvedValue([file]);
   api.getById.mockResolvedValue(file);
-  const page = await renderArtifacts("/app/artifacts/artifact-1");
+  const page = await renderArtifacts("/app/artifacts/artifact-1?folder=other");
   try {
     await act(async () =>
       vi.waitFor(() =>
@@ -632,7 +642,7 @@ it("keeps an open artifact when Escape belongs to search, IME composition, delet
   api.listSpace.mockResolvedValue({ items: [file], nextCursor: null });
   api.listVersions.mockResolvedValue([file]);
   api.getById.mockResolvedValue(file);
-  const page = await renderArtifacts("/app/artifacts/artifact-1");
+  const page = await renderArtifacts("/app/artifacts/artifact-1?folder=other");
   try {
     await act(async () =>
       vi.waitFor(() =>
@@ -640,21 +650,18 @@ it("keeps an open artifact when Escape belongs to search, IME composition, delet
       ),
     );
 
-    // Search box Escape closes only the search box.
-    const searchButton = page.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Search"]',
-    )!;
-    await act(async () => searchButton.click());
+    // Search box Escape clears only the search.
     const searchInput = page.container.querySelector<HTMLInputElement>(
-      'input[aria-label="Search artifacts"]',
+      'input[aria-label="Search files"]',
     )!;
+    await act(async () => typeSearch(page.container, "notes"));
     searchInput.focus();
     await act(async () =>
       searchInput.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
       ),
     );
-    expect(page.container.querySelector('input[aria-label="Search artifacts"]')).toBeNull();
+    expect(searchInput.value).toBe("");
     expect(page.container.querySelector("[data-file-preview-body]")).not.toBeNull();
 
     // IME composing Escape is ignored.
@@ -746,6 +753,45 @@ it("closes an HTML artifact when Escape arrives from its focused sandboxed ifram
       ),
     );
     expect(page.container.querySelector('iframe[title="report.html"]')).toBeNull();
+  } finally {
+    await page.cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("selects a folder on the first click and opens it on the second", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const writer = {
+    ...OTHER_FILES,
+    botId: "bot-1",
+    name: "Writer",
+    color: "#F5A03C",
+    fileCount: 4,
+    latestName: "plan.md",
+  };
+  api.folders.mockResolvedValue([writer, OTHER_FILES]);
+  api.listSpace.mockReset().mockResolvedValue({
+    items: [artifact("plan.md", "artifact-1")],
+    nextCursor: null,
+  });
+  const page = await renderArtifacts("/app/artifacts");
+  try {
+    const details = () => page.container.querySelector("aside")!.textContent;
+    const folder = page.container.querySelector<HTMLAnchorElement>('main a[href$="bot-bot-1"]')!;
+    expect(details()).toContain("5 files");
+    await act(async () => folder.click());
+    expect(details()).toContain("plan.md");
+    expect(api.listSpace).not.toHaveBeenCalled();
+    await act(async () => folder.click());
+    await act(flush);
+    expect(page.container.querySelector("h1")?.textContent).toBe("Writer");
+    expect(api.listSpace.mock.lastCall?.[0]).toMatchObject({
+      folder: { botId: "bot-1", groupId: null },
+    });
+
+    // A search covers every folder.
+    await act(async () => typeSearch(page.container, "plan"));
+    expect(api.listSpace.mock.lastCall?.[0].folder).toBeUndefined();
   } finally {
     await page.cleanup();
     vi.unstubAllGlobals();

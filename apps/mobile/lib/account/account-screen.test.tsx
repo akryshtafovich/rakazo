@@ -1086,7 +1086,7 @@ it.each([false, true])(
         "Integrations",
         "Skills",
         "Bot templates",
-        "Artifacts",
+        "Drive",
         "Pages shared with you",
       ];
       expect(titles).toEqual([
@@ -1097,11 +1097,11 @@ it.each([false, true])(
         "Changelog",
         "Send feedback",
       ]);
-      const artifacts = view.button("Artifacts")!;
+      const artifacts = view.button("Drive")!;
       expect(artifacts.getAttribute("role")).toBe("button");
       expect(artifacts.dataset.chevron).toBe("right");
 
-      await view.press("Artifacts");
+      await view.press("Drive");
       expect(events).toEqual([
         "close",
         { pathname: "/artifacts", params: { fromSettings: "/account" } },
@@ -1132,7 +1132,7 @@ it.each([false, true])(
       // The links wait while signing out.
       vi.mocked(signOut).mockReturnValueOnce(new Promise(() => undefined));
       await view.press("Sign out");
-      expect(view.button("Artifacts")!.disabled).toBe(true);
+      expect(view.button("Drive")!.disabled).toBe(true);
     } finally {
       unregister();
     }

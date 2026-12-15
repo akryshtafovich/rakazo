@@ -16,10 +16,9 @@ test("an ongoing call stays in reach on a page outside the shell", async ({ page
   const call = page.getByTestId("call-view");
   await expect(call).toBeVisible();
 
-  await page.getByTestId("user-menu-trigger").click();
-  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await page.getByTestId("app-rail").getByRole("link", { name: "Drive" }).click();
   await expect(page).toHaveURL(/\/app\/artifacts$/);
-  await expect(page.getByRole("heading", { name: "Artifacts", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Drive", exact: true })).toBeVisible();
   await expect(call).toBeVisible();
   await captureScreenshot(page, testInfo, "call-card-artifacts");
 

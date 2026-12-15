@@ -7,7 +7,12 @@ import {
   ARTIFACT_NAME_MAX_LENGTH,
 } from "../threads/attachments.js";
 import { threadTarget } from "../threads/thread-send.js";
-import { ArtifactSchema, ArtifactWithContentSchema } from "./artifacts.js";
+import {
+  ArtifactFolderSchema,
+  ArtifactFolderSummarySchema,
+  ArtifactSchema,
+  ArtifactWithContentSchema,
+} from "./artifacts.js";
 import {
   BoardSchema,
   CommentTicketInput,
@@ -105,10 +110,13 @@ export const artifactsRpc = {
   },
   artifacts: {
     list: oc.input(botId).output(z.array(ArtifactSchema)),
+    /** Every folder that holds a file the caller can see, most recently changed first. */
+    folders: oc.output(z.array(ArtifactFolderSummarySchema)),
     listSpace: oc
       .input(
         z.object({
           botId: Id.optional(),
+          folder: ArtifactFolderSchema.optional(),
           /** Only files bots attached, leaving out uploads. */
           madeByBots: z.boolean().optional(),
           cursor: z.string().optional(),

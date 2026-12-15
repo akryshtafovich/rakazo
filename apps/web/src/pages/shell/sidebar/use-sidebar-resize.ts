@@ -10,6 +10,7 @@ import {
   writeBotsSidebarWidth,
 } from "../../../lib/preferences/bots-sidebar-pref";
 import { useEventListener } from "../../../lib/use-event-listener";
+import { useAppRailWidth } from "../app-rail";
 
 function direction() {
   return document.documentElement.dir === "rtl" ? -1 : 1;
@@ -27,8 +28,10 @@ export function useSidebarResize({
   onPreviewCollapsedChange: (collapsed: boolean) => void;
 }) {
   const [preferredWidth, setPreferredWidth] = useState(() => readBotsSidebarWidth(userId));
+  const railWidth = useAppRailWidth();
+  const maximumNow = () => maximumBotsSidebarWidth(window.innerWidth - railWidth);
   // Only the limit is kept, so resizing the window re-renders the shell only when it changes.
-  const [maxWidth, setMaxWidth] = useState(() => maximumBotsSidebarWidth(window.innerWidth));
+  const [maxWidth, setMaxWidth] = useState(maximumNow);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const drag = useRef<{
     pointerId: number;
@@ -53,7 +56,7 @@ export function useSidebarResize({
     setDragWidth(null);
   }, [userId]);
 
-  useEventListener(window, "resize", () => setMaxWidth(maximumBotsSidebarWidth(window.innerWidth)));
+  useEventListener(window, "resize", () => setMaxWidth(maximumNow()));
 
   function commit(next: number) {
     if (next < BOTS_SIDEBAR_SNAP_WIDTH) {

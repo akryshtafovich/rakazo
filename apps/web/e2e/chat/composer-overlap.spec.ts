@@ -54,7 +54,7 @@ test("the composer fits between open sidebars", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1500, height: 700 });
   const { composer, picker } = await selectLongModel(page);
   await openBotPanel(page);
-  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.setViewportSize({ width: 1052, height: 700 });
   await expect(page.getByTestId("bots-sidebar")).toHaveCSS("width", "316px");
   await expect(page.getByTestId("side-panel")).toHaveCSS("width", "364px");
 

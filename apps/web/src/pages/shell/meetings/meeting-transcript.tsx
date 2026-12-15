@@ -28,7 +28,7 @@ export function MeetingTranscript({
   useEventListener(window, "focus", () => void transcript.refetch({ cancelRefetch: false }));
   const sharing = useSave({
     save: (_, rpc) => rpc.meetings.shareTranscript({ id }),
-    stale: [read.queryKey, queries.artifacts.listSpace.key()],
+    stale: [read.queryKey, queries.artifacts.folders.key(), queries.artifacts.listSpace.key()],
   });
   const removal = useSave({
     save: (_, rpc) => rpc.meetings.deleteTranscript({ id }),

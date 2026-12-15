@@ -726,6 +726,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["approvalRules/set", { effect: "deny", matchKind: "tool", matchValue: "gmail_send_email" }],
       ["approvalRules/remove", { id: "missing-rule" }],
       ["artifacts/list", { botId: "missing-bot" }],
+      ["artifacts/folders"],
       ["artifacts/listSpace"],
       ["artifacts/listVersions"],
       ["artifacts/create"],

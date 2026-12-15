@@ -116,6 +116,8 @@ test("account settings language picker includes Hebrew and mirrors the UI right-
   const sidebar = page.getByTestId("bots-sidebar");
   await expect(sidebar).toBeInViewport({ ratio: 1 });
   const box = await sidebar.boundingBox();
-  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeCloseTo(page.viewportSize()?.width ?? 0, 0);
+  const rail = await page.getByTestId("app-rail").boundingBox();
+  expect((rail?.x ?? 0) + (rail?.width ?? 0)).toBeCloseTo(page.viewportSize()?.width ?? 0, 0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeCloseTo(rail?.x ?? 0, 0);
   await captureScreenshot(page, testInfo, "ui-locale-app-he");
 });

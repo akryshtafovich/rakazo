@@ -2,12 +2,11 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
 import { Button, buttonVariants, cn, TooltipProvider } from "@rakazo/ui-web";
-import { Calendar, Mail, MessagesSquare, SquareKanban, Table2 } from "lucide-react";
+import { Calendar, FolderOpen, Mail, MessagesSquare, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
-import { PageLoading } from "../../components/PageLoading";
 import { WindowChrome } from "../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
 import { useQueryUserId } from "../../lib/query/query";
@@ -17,13 +16,12 @@ import { switchOrganization, useOrganizations } from "../../lib/spaces/organizat
 type OpenSpaceChat = (spaceId: string, path: string) => void;
 
 const AppRailContext = createContext<{
-  shown: boolean;
   openSpaceChat: RefObject<OpenSpaceChat | undefined>;
 } | null>(null);
 
 /** True when the rail is on screen from the md breakpoint up and holds the window controls there. */
 export function useAppRail() {
-  return use(AppRailContext)?.shown ?? false;
+  return use(AppRailContext) !== null;
 }
 
 /** Lets the rail switch organizations in place while this shell is open. */
@@ -40,30 +38,24 @@ export function useRailSpaceSwitch(openSpaceChat: OpenSpaceChat) {
 
 /**
  * Chats and workspace apps share one frame, so switching between them keeps the rail in place.
- * The rail shows when at least one workspace app is enabled, or for someone in more than one
- * organization.
  */
 export function AppRailLayout({ apps }: { apps: readonly WorkspaceAppDescriptor[] }) {
   const { organizations, activeOrganizationId } = useOrganizations();
   const showOrganizations = organizations.length > 1;
-  const shown = apps.length > 0 || showOrganizations;
   const openSpaceChat = useRef<OpenSpaceChat | undefined>(undefined);
-  const context = useMemo(() => ({ shown, openSpaceChat }), [shown]);
-  // The same tree either way, so the rail appearing never remounts the page beside it.
+  const context = useMemo(() => ({ openSpaceChat }), []);
   return (
     <AppRailContext value={context}>
       <div className="flex h-full min-w-0">
-        {shown ? (
-          <AppRail
-            apps={apps}
-            organizations={showOrganizations ? organizations : []}
-            activeOrganizationId={activeOrganizationId}
-            openSpaceChat={openSpaceChat}
-          />
-        ) : null}
+        <AppRail
+          apps={apps}
+          organizations={showOrganizations ? organizations : []}
+          activeOrganizationId={activeOrganizationId}
+          openSpaceChat={openSpaceChat}
+        />
         <div className="h-full min-w-0 flex-1">
           {/* A page still loading leaves the rail on screen instead of blanking the window. */}
-          <Suspense fallback={shown ? null : <PageLoading />}>
+          <Suspense fallback={null}>
             <Outlet />
           </Suspense>
         </div>
@@ -83,6 +75,13 @@ export function isWideAppRail(desktop = desktopBridge()) {
   return windowChromeKind(desktop) === "controls";
 }
 
+/** The width the rail takes beside the sidebar from md up; 0 where a page renders without it. */
+export function useAppRailWidth(): number {
+  const rail = useAppRail();
+  if (!rail) return 0;
+  return isWideAppRail() ? 72 : 52;
+}
+
 /** Narrow icon rail; on macOS the native traffic lights span past its border, while frameless controls widen it to fit. */
 function AppRail({
   apps,
@@ -100,7 +99,6 @@ function AppRail({
   const { pathname } = useLocation();
   const desktop = desktopBridge();
   const hasWindowChrome = windowChromeKind(desktop) !== "none";
-  const hasApps = apps.length > 0;
   const appMeta: Record<WorkspaceAppId, { label: string; icon: ReactNode }> = {
     mail: { label: workspaceAppLabel("mail"), icon: <Mail strokeWidth={1.75} /> },
     calendar: { label: workspaceAppLabel("calendar"), icon: <Calendar strokeWidth={1.75} /> },
@@ -109,6 +107,7 @@ function AppRail({
   };
   const activeAppId =
     apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ?? null;
+  const driveActive = matchPath({ path: "/app/artifacts", end: false }, pathname) !== null;
   const railSizing = isWideAppRail(desktop)
     ? "w-18 pt-5"
     : hasWindowChrome
@@ -130,29 +129,28 @@ function AppRail({
             onSwitch={() => void switchOrganization(userId, organization, openSpaceChat.current)}
           />
         ))}
-        {organizations.length > 0 && hasApps ? (
+        {organizations.length > 0 ? (
           <div className="my-1 w-9 border-t border-sidebar-border" />
         ) : null}
-        {hasApps ? (
-          <>
-            <RailLink to="/app" label={t`Chats`} active={activeAppId === null}>
-              <MessagesSquare strokeWidth={1.75} />
+        <RailLink to="/app" label={t`Chats`} active={activeAppId === null && !driveActive}>
+          <MessagesSquare strokeWidth={1.75} />
+        </RailLink>
+        <RailLink to="/app/artifacts" label={t`Drive`} active={driveActive}>
+          <FolderOpen strokeWidth={1.75} />
+        </RailLink>
+        {apps.map((app) => {
+          const meta = appMeta[app.id as WorkspaceAppId];
+          return (
+            <RailLink
+              key={app.id}
+              to={app.webPath}
+              label={meta.label}
+              active={activeAppId === app.id}
+            >
+              {meta.icon}
             </RailLink>
-            {apps.map((app) => {
-              const meta = appMeta[app.id as WorkspaceAppId];
-              return (
-                <RailLink
-                  key={app.id}
-                  to={app.webPath}
-                  label={meta.label}
-                  active={activeAppId === app.id}
-                >
-                  {meta.icon}
-                </RailLink>
-              );
-            })}
-          </>
-        ) : null}
+          );
+        })}
       </nav>
     </TooltipProvider>
   );
