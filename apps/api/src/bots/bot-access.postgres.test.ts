@@ -21,11 +21,11 @@ import {
 import { MarkdownMemoryStore } from "@rakazo/memory";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { listSpaceArtifacts } from "../content/artifact-list.js";
 import {
   deleteArtifactFamily,
   findClientArtifact,
   listArtifactVersions,
-  listSpaceArtifacts,
 } from "../content/artifacts.js";
 import { querySpaceSearch } from "../content/search.js";
 import type { RouterDeps } from "../router.js";

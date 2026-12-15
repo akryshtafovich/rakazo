@@ -5,6 +5,7 @@ export {
   BotAvatar,
   DEFAULT_BOT_AVATAR_COLOR,
   defaultBotAvatarValue,
+  eyeFill,
   parseBotAvatar,
   resolvePersonaColorDef,
   Wordmark,

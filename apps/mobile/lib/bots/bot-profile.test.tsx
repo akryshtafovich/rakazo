@@ -393,14 +393,14 @@ describe("bot profile", () => {
       "Computer",
       "Routines0 on",
       "Pages",
-      "Artifacts",
+      "Drive",
       "Meetings",
     ]);
     button("Edit").click();
     button("Computer").click();
     routinesRow().click();
     button("Pages").click();
-    button("Artifacts").click();
+    button("Drive").click();
     button("Meetings").click();
     expect(push.mock.calls).toEqual([
       [{ pathname: "/bot-settings", params: { botId: "bot-fixture" } }],

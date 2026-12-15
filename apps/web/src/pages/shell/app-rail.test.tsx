@@ -72,6 +72,7 @@ async function render(path: string, apps: readonly WorkspaceAppDescriptor[]) {
               <Route element={<AppRailLayout apps={apps} />}>
                 <Route path="/app" element={<p>chats</p>} />
                 <Route path="/app/collapsed" element={collapsedSidebarHeader} />
+                <Route path="/app/artifacts/:id" element={<p>drive</p>} />
                 <Route path="/app/mail" element={<p>mail</p>} />
                 <Route path="/app/calendar" element={<p>calendar</p>} />
                 <Route path="/app/board" element={<p>board</p>} />
@@ -112,10 +113,10 @@ it("marks the section on screen", async () => {
   expect(current()).toBe("CRM");
 });
 
-it("leaves the page alone when no workspace app is enabled", async () => {
-  await render("/app", []);
-  expect(host.textContent).toContain("chats");
-  expect(host.querySelector('[data-testid="app-rail"]')).toBeNull();
+it("offers Drive when no workspace app is enabled", async () => {
+  await render("/app/artifacts/file-1", []);
+  expect(host.textContent).toContain("drive");
+  expect(current()).toBe("Drive");
 });
 
 function organization(id: string, name: string, hasUnread: boolean): Organization {
@@ -135,7 +136,6 @@ it("switches between organizations, marking unread chats in the others", async (
   organizations.list = [organization("home", "Home", true), organization("work", "Work", true)];
   await render("/app", []);
   const rail = host.querySelector('[data-testid="app-rail"]')!;
-  expect(rail.textContent).not.toContain("Chats");
   const [home, work] = [...rail.querySelectorAll("button")];
   expect(home?.getAttribute("aria-current")).toBe("true");
   expect(home?.querySelector("[data-organization-unread-dot]")).toBeNull();

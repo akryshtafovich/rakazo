@@ -363,7 +363,7 @@ export default function Account() {
       icon: BOT_TEMPLATES_SYMBOL,
     },
     {
-      title: t`Artifacts`,
+      title: t`Drive`,
       href: "/artifacts",
       icon: { ios: "folder", android: "folder-outline" },
     },

@@ -27,7 +27,7 @@ import {
 } from "@rakazo/db";
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, describe, expect, it } from "vitest";
-import { ArtifactListCursorError } from "./content/artifacts.js";
+import { ArtifactListCursorError } from "./content/artifact-list.js";
 import { PageListCursorError, PageShareConflictError } from "./content/pages.js";
 import { handleRpcError } from "./rpc-errors.js";
 

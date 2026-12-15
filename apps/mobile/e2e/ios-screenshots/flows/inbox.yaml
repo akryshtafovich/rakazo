@@ -29,7 +29,7 @@ name: Inbox
 - tapOn: "Activity"
 - openLink: "rakazo:///artifacts"
 - extendedWaitUntil:
-    visible: ".*launch-notes.txt.*|.*No artifacts yet.*|.*Artifacts.*"
+    visible: ".*launch-notes.txt.*|.*No artifacts yet.*|.*Drive.*"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000

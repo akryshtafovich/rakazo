@@ -13,7 +13,7 @@ name: Onboarding
 - takeScreenshot: 01-empty-inbox
 - openLink: "rakazo:///artifacts"
 - extendedWaitUntil:
-    visible: "No artifacts yet|Artifacts"
+    visible: "No artifacts yet|Drive"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000

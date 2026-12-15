@@ -16,6 +16,21 @@ export const ArtifactSchema = z.object({
 
 export type Artifact = z.infer<typeof ArtifactSchema>;
 
+/** Where a file is kept: its group, else its bot. Both null holds files whose bot was deleted. */
+export const ArtifactFolderSchema = z.object({ botId: Id.nullable(), groupId: Id.nullable() });
+export type ArtifactFolder = z.infer<typeof ArtifactFolderSchema>;
+
+export const ArtifactFolderSummarySchema = ArtifactFolderSchema.extend({
+  /** The bot's or group's name; null once the bot was deleted. */
+  name: z.string().nullable(),
+  /** The bot's avatar value; null for a group. */
+  color: z.string().nullable(),
+  fileCount: z.number().int(),
+  latestName: z.string(),
+  latestAt: z.string(),
+});
+export type ArtifactFolderSummary = z.infer<typeof ArtifactFolderSummarySchema>;
+
 export const ArtifactWithContentSchema = ArtifactSchema.extend({
   contentBase64: z.string(),
 });

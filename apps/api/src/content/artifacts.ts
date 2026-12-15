@@ -16,7 +16,6 @@ import {
 import {
   AttachmentValidationError,
   attachmentStoredName,
-  ClientError,
   decodeAttachmentBase64,
   inferAttachmentMimeType,
   messageBlockForArtifact,
@@ -29,10 +28,8 @@ import {
 import type { PrismaClient } from "@rakazo/db";
 import {
   artifactVisibilityFilters,
-  artifactVisibilitySql,
   assertEditableBotInSpace,
   ChatMovedError,
-  HIDDEN_ARTIFACT_MIME_TYPES,
   IsolationError,
   isPrivateBot,
   isRecordNotFound,
@@ -565,179 +562,6 @@ async function readArtifact(
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     contentBase64: Buffer.from(bytes).toString("base64"),
-  };
-}
-
-type ListSpaceRow = {
-  id: string;
-  familyId: string;
-  botId: string | null;
-  groupId: string | null;
-  runId: string | null;
-  name: string;
-  description: string | null;
-  mimeType: string;
-  size: number;
-  version: number;
-  createdAt: Date;
-  versionCount: bigint | number;
-};
-
-export class ArtifactListCursorError extends ClientError {
-  constructor() {
-    super("BAD_REQUEST", "Invalid artifact cursor");
-    this.name = "ArtifactListCursorError";
-  }
-}
-
-type ArtifactListCursor = {
-  createdAt: string;
-  id: string;
-  botId: string | null;
-  madeByBots: boolean;
-  // Freezes the version set for this page sequence.
-  asOf: string;
-};
-
-const ARTIFACT_LIST_CURSOR_PREFIX = "v1.";
-
-function encodeArtifactListCursor(cursor: ArtifactListCursor): string {
-  return (
-    ARTIFACT_LIST_CURSOR_PREFIX + Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url")
-  );
-}
-
-function decodeArtifactListCursor(value: string): ArtifactListCursor {
-  if (!value.startsWith(ARTIFACT_LIST_CURSOR_PREFIX)) throw new ArtifactListCursorError();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(
-      Buffer.from(value.slice(ARTIFACT_LIST_CURSOR_PREFIX.length), "base64url").toString("utf8"),
-    );
-  } catch {
-    throw new ArtifactListCursorError();
-  }
-  if (typeof parsed !== "object" || parsed === null) throw new ArtifactListCursorError();
-  const record = parsed as Record<string, unknown>;
-  if (
-    typeof record.createdAt !== "string" ||
-    typeof record.id !== "string" ||
-    !record.id ||
-    record.id.includes("\u0000") ||
-    typeof record.asOf !== "string"
-  ) {
-    throw new ArtifactListCursorError();
-  }
-  const botId = cursorBotId(record.botId);
-  const madeByBots = record.madeByBots ?? false;
-  if (typeof madeByBots !== "boolean") throw new ArtifactListCursorError();
-  const createdAt = new Date(record.createdAt);
-  const asOf = new Date(record.asOf);
-  if (Number.isNaN(createdAt.getTime()) || Number.isNaN(asOf.getTime())) {
-    throw new ArtifactListCursorError();
-  }
-  return {
-    createdAt: createdAt.toISOString(),
-    id: record.id,
-    botId,
-    madeByBots,
-    asOf: asOf.toISOString(),
-  };
-}
-
-function cursorBotId(value: unknown): string | null {
-  if (value === null || (typeof value === "string" && !value.includes("\u0000"))) return value;
-  throw new ArtifactListCursorError();
-}
-
-export async function listSpaceArtifacts(
-  deps: {
-    prisma: Pick<PrismaClient, "artifact" | "$queryRaw"> &
-      Partial<Pick<PrismaClient, "spaceMember">>;
-  },
-  actor: Actor,
-  input: { botId?: string; madeByBots?: boolean; cursor?: string; limit?: number },
-) {
-  const take = Math.min(Math.max(input.limit ?? 30, 1), 60);
-  const scopeBotId = input.botId ?? null;
-  const botFilter = scopeBotId ? Prisma.sql`AND "botId" = ${scopeBotId}` : Prisma.empty;
-  const madeByBots = input.madeByBots ?? false;
-  const madeByBotsFilter = madeByBots
-    ? Prisma.sql`AND (latest."runId" IS NOT NULL OR latest."meetingSessionId" IS NOT NULL)`
-    : Prisma.empty;
-
-  let asOf = new Date();
-  let cursorFilter = Prisma.empty;
-  if (input.cursor) {
-    // Position is stored on the cursor so a deleted row cannot replay the first page.
-    const cursor = decodeArtifactListCursor(input.cursor);
-    if (cursor.botId !== scopeBotId || cursor.madeByBots !== madeByBots)
-      throw new ArtifactListCursorError();
-    asOf = new Date(cursor.asOf);
-    cursorFilter = Prisma.sql`AND (latest."createdAt", latest.id) < (${new Date(cursor.createdAt)}, ${cursor.id})`;
-  }
-
-  const botVisibilityFilter = await artifactVisibilitySql(deps.prisma, actor, scopeBotId);
-
-  const rows = await deps.prisma.$queryRaw<ListSpaceRow[]>(Prisma.sql`
-    WITH scoped AS (
-      SELECT * FROM "artifacts"
-      WHERE "spaceId" = ${actor.spaceId} ${botFilter}
-        AND ("memberUserId" IS NULL OR "memberUserId" = ${actor.userId})
-        ${botVisibilityFilter}
-        AND "createdAt" <= ${asOf} AND "mimeType" NOT IN (${Prisma.join(HIDDEN_ARTIFACT_MIME_TYPES)})
-    ),
-    latest AS (
-      SELECT DISTINCT ON (COALESCE("rootArtifactId", id))
-        id, "botId", "groupId", "runId", "meetingSessionId", name, description, "mimeType", size, version, "createdAt", "rootArtifactId"
-      FROM scoped
-      ORDER BY COALESCE("rootArtifactId", id), version DESC
-    ),
-    counts AS (
-      SELECT COALESCE("rootArtifactId", id) AS "familyId", COUNT(*)::int AS "versionCount"
-      FROM scoped
-      GROUP BY COALESCE("rootArtifactId", id)
-    )
-    SELECT latest.id, COALESCE(latest."rootArtifactId", latest.id) AS "familyId",
-           latest."botId", latest."groupId", latest."runId", latest.name,
-           latest.description, latest."mimeType", latest.size, latest.version, latest."createdAt",
-           counts."versionCount"
-    FROM latest
-    JOIN counts ON counts."familyId" = COALESCE(latest."rootArtifactId", latest.id)
-    WHERE true ${madeByBotsFilter} ${cursorFilter}
-    ORDER BY latest."createdAt" DESC, latest.id DESC
-    LIMIT ${take + 1}
-  `);
-
-  const hasMore = rows.length > take;
-  const page = hasMore ? rows.slice(0, take) : rows;
-  const last = page.at(-1);
-
-  return {
-    // id is the family root so the card URL stays stable across versions.
-    items: page.map((row) => ({
-      id: row.familyId,
-      botId: row.botId,
-      groupId: row.groupId,
-      runId: row.runId,
-      name: row.name,
-      description: row.description,
-      mimeType: row.mimeType,
-      size: row.size,
-      version: row.version,
-      versionCount: Number(row.versionCount),
-      createdAt: row.createdAt.toISOString(),
-    })),
-    nextCursor:
-      hasMore && last
-        ? encodeArtifactListCursor({
-            createdAt: last.createdAt.toISOString(),
-            id: last.id,
-            botId: scopeBotId,
-            madeByBots,
-            asOf: asOf.toISOString(),
-          })
-        : null,
   };
 }
 

@@ -244,14 +244,14 @@ name: Settings
 - takeScreenshot: 18b-app-icon
 - openLink: "rakazo:///account"
 - scrollUntilVisible:
-    element: "Artifacts"
+    element: "Drive"
     direction: DOWN
     timeout: 15000
-- assertVisible: "Artifacts"
+- assertVisible: "Drive"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 19-account-artifacts
-- tapOn: "Artifacts"
+- tapOn: "Drive"
 # Only the Artifacts screen has the search field; the sheet must have closed.
 - extendedWaitUntil:
     visible: "Search artifacts.*"

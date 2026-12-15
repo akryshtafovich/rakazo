@@ -16,6 +16,7 @@ import {
 } from "@rakazo/db";
 import { requireIdentityConfirmation } from "../auth/identity-confirmation.js";
 import { exportBotManifest } from "../bots/bot-export.js";
+import { listArtifactFolders, listSpaceArtifacts } from "../content/artifact-list.js";
 import { markUpArtifact } from "../content/artifact-markup.js";
 import {
   createOwnedArtifact,
@@ -24,7 +25,6 @@ import {
   getSpaceArtifact,
   getSpaceArtifactById,
   listArtifactVersions,
-  listSpaceArtifacts,
 } from "../content/artifacts.js";
 import { querySpaceSearch } from "../content/search.js";
 import { assertShownThread } from "../threads/chat-moved.js";
@@ -59,6 +59,9 @@ export function contentRoutes(ctx: RouterContext) {
           createdAt: row.createdAt.toISOString(),
         }));
       }),
+      folders: authed.artifacts.folders.handler(async ({ context }) =>
+        listArtifactFolders(deps, context.actor),
+      ),
       listSpace: authed.artifacts.listSpace.handler(async ({ context, input }) => {
         if (input.botId) await repos.getBot(context.actor, input.botId);
         return listSpaceArtifacts(deps, context.actor, input);

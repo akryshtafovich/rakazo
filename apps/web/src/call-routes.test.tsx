@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { Link, MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Outlet } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -93,6 +93,7 @@ vi.mock("./components/messages/markdown-link-prompt", () => ({
 vi.mock("./pages/Shell", () => ({
   ShellPage: () => <Link to="/app/artifacts">Artifacts</Link>,
 }));
+vi.mock("./pages/shell/app-rail", () => ({ AppRailLayout: () => <Outlet /> }));
 vi.mock("./pages/space/Artifacts", () => ({ ArtifactsPage: () => <div>Artifacts page</div> }));
 
 import { App } from "./App";

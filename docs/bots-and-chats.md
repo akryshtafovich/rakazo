@@ -56,8 +56,8 @@ the current run.
 - Hold the microphone to talk instead of typing. See [Voice and calls](./voice-and-calls.md).
 
 Bots reply with formatted text, tables, charts, files and [pages](./pages.md). Files they send open
-in a preview and can be downloaded. Every file a bot has sent is also listed under **Artifacts** in
-the account menu. Bots can find files you sent them long ago, so "the lease I sent you" works
+in a preview and can be downloaded. Every file a bot has sent is also kept in **Drive**, in
+that bot's folder. Bots can find files you sent them long ago, so "the lease I sent you" works
 without sending it again.
 
 For shopping questions, bots can show up to ten products in the chat, each with at least one photo
@@ -116,4 +116,5 @@ or from the bot profile and group settings on mobile).
   Linux) to jump to any bot.
 - **Activity** in the sidebar lists every run, with search by bot name and filters for status
   and date. Use it to find a run that failed or is waiting on you.
-- **Artifacts** in the account menu lists every file bots have made, with search and a date filter.
+- **Drive** keeps every file in a folder for the bot or group it came from, with search across all
+  of them. It is in the rail beside the sidebar, or in the account menu on phones.
