@@ -1,7 +1,15 @@
 import { eyeFill, parseBotAvatar } from "@rakazo/ui-web";
 
-/** A folder in its bot's color, with the bot's eyes; a folder without a bot is gray. */
-export function FolderIcon({ color, className }: { color: string | null; className?: string }) {
+/** A bot's folder has its color and eyes, a `plain` one inside it the color only; others are gray. */
+export function FolderIcon({
+  color,
+  plain,
+  className,
+}: {
+  color: string | null;
+  plain?: boolean;
+  className?: string;
+}) {
   const body = color === null ? null : parseBotAvatar(color).color;
   const fill = body ?? "var(--page-icon-line)";
   return (
@@ -11,7 +19,7 @@ export function FolderIcon({ color, className }: { color: string | null; classNa
         style={{ fill: `color-mix(in srgb, ${fill} 72%, black)` }}
       />
       <rect x="3" y="17" width="90" height="59" rx="8" style={{ fill }} />
-      {body === null ? null : (
+      {body === null || plain ? null : (
         <g className={eyeFill(body)}>
           <rect x="38" y="39" width="6" height="13" rx="3" />
           <rect x="52" y="39" width="6" height="13" rx="3" />

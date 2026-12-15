@@ -19,7 +19,8 @@ const api = vi.hoisted(() => ({
   copy: vi.fn(),
 }));
 vi.mock("../../lib/copy-text", () => ({ useCopyText: () => [false, api.copy] }));
-const rpcClient = vi.hoisted(() => ({ artifacts: api, bootstrap: vi.fn() }));
+const computer = vi.hoisted(() => ({ files: vi.fn(), downloadFile: vi.fn() }));
+const rpcClient = vi.hoisted(() => ({ artifacts: api, computer, bootstrap: vi.fn() }));
 vi.mock("../../lib/query/rpc", () => ({
   rpc: rpcClient,
   rpcForSpace: () => rpcClient,
@@ -27,7 +28,7 @@ vi.mock("../../lib/query/rpc", () => ({
   selectedSpaceId: () => null,
 }));
 vi.mock("../../lib/bootstrap", () => ({
-  takeInitialBootstrap: vi.fn().mockResolvedValue({ bots: [] }),
+  takeInitialBootstrap: async () => ({ bots: [{ id: "bot-2", name: "Scout", color: "#F5A03C" }] }),
 }));
 vi.mock("../../lib/pages/artifact-open", () => ({
   decodeArtifactBase64: (source: string) => new TextEncoder().encode(atob(source)),
@@ -155,6 +156,7 @@ beforeEach(() => {
   window.matchMedia = (() =>
     Object.assign(new EventTarget(), { matches: true })) as unknown as typeof window.matchMedia;
   api.listVersions.mockReset().mockResolvedValue([]);
+  computer.files.mockReset().mockResolvedValue([]);
   api.folders.mockReset().mockResolvedValue([OTHER_FILES]);
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
@@ -778,7 +780,6 @@ it("selects a folder on the first click and opens it on the second", async () =>
   try {
     const details = () => page.container.querySelector("aside")!.textContent;
     const folder = page.container.querySelector<HTMLAnchorElement>('main a[href$="bot-bot-1"]')!;
-    expect(details()).toContain("5 files");
     await act(async () => folder.click());
     expect(details()).toContain("plan.md");
     expect(api.listSpace).not.toHaveBeenCalled();
@@ -792,6 +793,76 @@ it("selects a folder on the first click and opens it on the second", async () =>
     // A search covers every folder.
     await act(async () => typeSearch(page.container, "plan"));
     expect(api.listSpace.mock.lastCall?.[0].folder).toBeUndefined();
+  } finally {
+    await page.cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("browses what a bot keeps on its computer before it has sent anything", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  api.listSpace.mockReset().mockResolvedValue({ items: [], nextCursor: null });
+  computer.files.mockImplementation(async ({ path }: { path: string }) =>
+    path === ""
+      ? [
+          { path: "test.md", kind: "file", size: 69 },
+          { path: ".cache", kind: "dir", size: 0 },
+          { path: "reports", kind: "dir", size: 0 },
+        ]
+      : [{ path: "reports/q1.py", kind: "file", size: 9 }],
+  );
+  computer.downloadFile.mockResolvedValue({
+    path: "reports/q1.py",
+    contentBase64: btoa("print(1)"),
+  });
+  const page = await renderArtifacts("/app/artifacts");
+  const open = async (name: string) => {
+    const link = () =>
+      [...page.container.querySelectorAll<HTMLAnchorElement>("main a")].find((item) =>
+        item.textContent?.includes(name),
+      )!;
+    await act(async () => link().click());
+    await act(async () => link().click());
+    await act(flush);
+  };
+  const main = () => page.container.querySelector("main")!.textContent;
+  const back = () => page.container.querySelector("a[aria-label='Back']")!.getAttribute("href");
+  try {
+    await open("Scout");
+    expect(main()).toContain("test.md");
+    expect(main()).not.toContain(".cache");
+    expect(main()).not.toContain("No files yet");
+    expect(main()!.indexOf("reports")).toBeLessThan(main()!.indexOf("test.md"));
+
+    await open("reports");
+    expect(page.container.querySelector("h1")?.textContent).toBe("reports");
+    expect(back()).toBe("/app/artifacts?folder=bot-bot-2");
+
+    // A script has no listed type but reads as text.
+    await open("q1.py");
+    expect(page.container.querySelector("section[aria-label='q1.py']")?.textContent).toContain(
+      "print(1)",
+    );
+    expect(back()).toBe("/app/artifacts?folder=bot-bot-2&path=reports");
+    expect(page.container.querySelector("h1")?.textContent).toBe("reports");
+  } finally {
+    await page.cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("still lists sent files when the bot's computer cannot be read", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  api.listSpace.mockReset().mockResolvedValue({
+    items: [artifact("plan.md", "artifact-1")],
+    nextCursor: null,
+  });
+  computer.files.mockRejectedValue({ code: "INTERNAL_SERVER_ERROR" });
+  const page = await renderArtifacts("/app/artifacts?folder=bot-bot-2");
+  try {
+    const main = page.container.querySelector("main")!.textContent;
+    expect(main).toContain("Could not load the files on this bot's computer.");
+    expect(main).toContain("plan.md");
   } finally {
     await page.cleanup();
     vi.unstubAllGlobals();

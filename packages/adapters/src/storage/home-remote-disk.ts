@@ -578,20 +578,19 @@ export class RemoteDiskAgentHomeStore extends LocalAgentHomeStore {
     yield* this.diskProvider.exportFiles(record.diskId, context, options);
   }
 
-  override async readFile(
+  override async readBytes(
     botId: string,
     filePath: string,
     context: AdapterContext,
     options?: { maxBytes?: number },
-  ): Promise<string> {
+  ): Promise<Uint8Array> {
     const record = await this.loadDisk(botId);
     if (!record) {
       if (this.migrationSource)
-        return this.migrationSource.readFile(botId, filePath, context, options);
+        return this.migrationSource.readBytes(botId, filePath, context, options);
       throw missingFileError(filePath);
     }
-    const bytes = await this.diskProvider.readFile(record.diskId, filePath, context, options);
-    return Buffer.from(bytes).toString("utf8");
+    return this.diskProvider.readFile(record.diskId, filePath, context, options);
   }
 
   override async writeFile(

@@ -60,8 +60,11 @@ On a self-hosted server, the operator turns this on first. See
 
 ## Files
 
-Bots save their work on the computer and send you the results as files in the chat. Every file a bot
-has sent is also in **Drive**, in that bot's folder.
+Bots save their work on the computer and send you the results as files in the chat. On web and
+desktop, **Drive** has a folder for every bot with the files on its computer and the ones it has
+sent. You can open folders, preview files and download them, also while the computer is asleep. Bots
+on a Team Computer each show their own files and the **shared** folder. Hidden files are left out.
+The mobile app lists sent files only.
 
 Ask a bot to attach a screenshot of its own graphical computer to a Rakazo chat, or include the
 request in a routine. The bot takes a fresh screenshot when it calls `attach_file` with

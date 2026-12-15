@@ -177,13 +177,13 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
     }
   }
 
-  override async readFile(
+  override async readBytes(
     botId: string,
     filePath: string,
     context: AdapterContext,
     options?: { maxBytes?: number },
   ) {
-    return this.reading(botId, () => super.readFile(botId, filePath, context, options));
+    return this.reading(botId, () => super.readBytes(botId, filePath, context, options));
   }
 
   override async list(botId: string, dirPath: string, context: AdapterContext) {

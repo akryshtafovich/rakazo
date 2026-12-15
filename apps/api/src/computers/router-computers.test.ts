@@ -458,7 +458,7 @@ describe("computer terminal and file transfer", () => {
 
     await expect(call("files", { path: "" })).resolves.toEqual({
       status: 200,
-      body: { json: [] },
+      body: { json: [{ path: "shared", kind: "dir", size: 0 }] },
     });
     expect(sandbox.execute).toHaveBeenCalledWith(
       expect.objectContaining({ id: "sandbox-ref-1" }),
@@ -887,9 +887,22 @@ describe("computer terminal and file transfer", () => {
       expect.anything(),
       { maxBytes: 10 * 1024 * 1024 },
     );
-    const stopped = setup({ state: "stopped" });
-    await expect(stopped.call("downloadFile", { path: "notes.txt" })).resolves.toMatchObject({
-      status: 409,
+  });
+
+  it("downloads a stopped computer's file from its saved home", async () => {
+    const home = new LocalAgentHomeStore(tmpdir());
+    const bytes = Uint8Array.from([137, 80, 78, 71]);
+    const read = vi.spyOn(home, "readBytes").mockResolvedValueOnce(bytes);
+    const { sandbox, call } = setup({ state: "stopped" }, undefined, home);
+    await expect(call("downloadFile", { path: "chart.png" })).resolves.toEqual({
+      status: 200,
+      body: { json: { path: "chart.png", contentBase64: Buffer.from(bytes).toString("base64") } },
+    });
+    expect(sandbox.readFile).not.toHaveBeenCalled();
+
+    read.mockRejectedValueOnce(Object.assign(new Error("gone"), { code: "ENOENT" }));
+    await expect(call("downloadFile", { path: "chart.png" })).resolves.toMatchObject({
+      status: 404,
     });
   });
 

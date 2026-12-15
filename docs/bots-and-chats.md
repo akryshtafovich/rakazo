@@ -57,7 +57,7 @@ the current run.
 
 Bots reply with formatted text, tables, charts, files and [pages](./pages.md). Files they send open
 in a preview and can be downloaded. Every file a bot has sent is also kept in **Drive**, in
-that bot's folder. Bots can find files you sent them long ago, so "the lease I sent you" works
+that bot's folder, beside the files on its [computer](./computer.md). Bots can find files you sent them long ago, so "the lease I sent you" works
 without sending it again.
 
 For shopping questions, bots can show up to ten products in the chat, each with at least one photo
@@ -116,5 +116,6 @@ or from the bot profile and group settings on mobile).
   Linux) to jump to any bot.
 - **Activity** in the sidebar lists every run, with search by bot name and filters for status
   and date. Use it to find a run that failed or is waiting on you.
-- **Drive** keeps every file in a folder for the bot or group it came from, with search across all
-  of them. It is in the rail beside the sidebar, or in the account menu on phones.
+- **Drive** has a folder for every bot, with the files on its computer and the ones it has sent, and
+  one for each group that has files. Search covers every sent file, and inside a bot's folder also
+  the files shown from its computer. It is in the rail beside the sidebar, or in the account menu on phones.

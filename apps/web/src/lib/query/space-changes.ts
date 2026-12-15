@@ -48,6 +48,9 @@ const READS: Record<ReadChangeKind, readonly Procedure[]> = {
     ["voice", "models"],
   ],
   runs: [
+    // A bot's work can leave new files on its computer.
+    ["computer", "files"],
+    ["computer", "downloadFile"],
     ["runs", "list"],
     ["routines", "history"],
     ["usage", "breakdown"],

@@ -32,6 +32,7 @@ export * from "./personal-calendar.js";
 export * from "./registry.js";
 export * from "./sandbox-errors.js";
 export * from "./secret-errors.js";
+export * from "./storage/home-store.js";
 export * from "./stores.js";
 export * from "./telephony.js";
 export * from "./types.js";
