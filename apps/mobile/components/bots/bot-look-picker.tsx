@@ -7,6 +7,7 @@ import {
   botLookWithColor,
   botLookWithShape,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
+  shownAvatarSet,
 } from "@rakazo/core";
 import { wardrobeChoices } from "@rakazo/core/illustrated-avatar";
 import { avatarLabel, wardrobeSummaryLabel } from "@rakazo/i18n/avatar-label";
@@ -19,54 +20,39 @@ import { useMobileTokens } from "../../lib/native/native";
 import { Chevron } from "../ui/row-accessories";
 import { AvatarArtwork, BotAvatar } from "./bot-avatar";
 
-/**
- * The shape grid and color row for a bot's look, as on web. With `organicIdentities`, the grid
- * offers the organic body each identity draws (for a bot that has no id yet); without them,
- * "Default" restores the bot's own organic body.
- */
+/** The shape grid and color row for a bot's look, as on web. */
 export function BotLookPicker({
   value,
   identity,
-  organicIdentities,
+  isNew = false,
   avatarSet,
   disabled = false,
   onChange,
 }: {
   value: string;
   identity?: string;
-  organicIdentities?: readonly string[];
+  /** A bot not made yet always has a picked shape, so there is no default to go back to. */
+  isNew?: boolean;
   avatarSet: BotAvatarSet;
   /** While the look is being saved, so what is shown stays what is saved. */
   disabled?: boolean;
-  onChange: (value: string, identity?: string) => void;
+  onChange: (value: string) => void;
 }) {
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const { photo, shapeIndex: shape, color, defaultLook } = botLookState(value);
-  const labeled = !organicIdentities;
-  const [wardrobeOpen, setWardrobeOpen] = useState(!organicIdentities);
+  const labeled = !isNew;
+  const [wardrobeOpen, setWardrobeOpen] = useState(!isNew);
   const wardrobe = wardrobeChoices(avatarSet, value, identity ?? "");
   const wardrobeSummary = wardrobeSummaryLabel(avatarSet);
 
   return (
     <View style={{ gap: 20 }}>
-      {avatarSet === "organic" ? (
+      {shownAvatarSet(avatarSet) === "organic" ? (
         <View>
           {labeled ? <Label>{t`Shape`}</Label> : null}
           <View accessibilityRole="radiogroup" style={grid}>
-            {organicIdentities ? (
-              organicIdentities.map((organic, index) => (
-                <Choice
-                  disabled={disabled}
-                  key={organic}
-                  label={t`Shape ${ph({ number: index + 1 })}`}
-                  selected={defaultLook && identity === organic}
-                  onPress={() => onChange(defaultLook ? value : color, organic)}
-                >
-                  <BotAvatar color={color} identity={organic} size={40} />
-                </Choice>
-              ))
-            ) : (
+            {isNew ? null : (
               <Choice
                 disabled={disabled}
                 label={t`Default`}
@@ -82,7 +68,7 @@ export function BotLookPicker({
               <Choice
                 disabled={disabled}
                 key={key}
-                label={t`Shape ${ph({ number: index + 1 + (organicIdentities?.length ?? 0) })}`}
+                label={t`Shape ${ph({ number: index + 1 })}`}
                 selected={shape === index}
                 onPress={() => onChange(botLookWithShape(color, index))}
               >

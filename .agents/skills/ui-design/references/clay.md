@@ -14,29 +14,29 @@ Ask three questions about any part of any screen:
 2. Is there already one stage piece in this pane? Then this one is desk. What needs you wins over what is new. Drive home is the one exception.
 3. Will someone look at it for more than a minute, or more than ten times a day? Then it is desk, whatever the first answer was.
 
-|  | Stage | Desk |
-| --- | --- | --- |
-| Where | Drive home, a bot's cover and profile top, first chat, sign-in, first run, new bot, voice call, request slip | Transcript, settings, routines, mail, tasks, calendar, tables, dialogs |
-| Type | one headline, 40 to 96 px | 32 px at most |
-| Character | 64 px and up, clay light, hands | 17 to 42 px, gradient only, no hands |
-| Colour | whole surface, if fresh or selected | one selected row, unread marks |
-| Glow | behind fresh work | never |
+|           | Stage                                                                                                        | Desk                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Where     | Drive home, a bot's cover and profile top, first chat, sign-in, first run, new bot, voice call, request slip | Transcript, settings, routines, mail, tasks, calendar, tables, dialogs |
+| Type      | one headline, 40 to 96 px                                                                                    | 32 px at most                                                          |
+| Character | 64 px and up, clay light, hands                                                                              | 17 to 42 px, gradient only, no hands                                   |
+| Colour    | whole surface, if fresh or selected                                                                          | one selected row, unread marks                                         |
+| Glow      | behind fresh work                                                                                            | never                                                                  |
 
 ## What signs mean
 
 Each sign has one meaning everywhere. A new meaning needs a new sign.
 
-| Sign | Means | Never |
-| --- | --- | --- |
+| Sign               | Means                                                | Never                             |
+| ------------------ | ---------------------------------------------------- | --------------------------------- |
 | Bot colour, filled | this bot has something new for you, or you picked it | buttons, tags, charts, categories |
-| Glow | fresh: new today, or just woken | hover, focus, decoration |
-| Closed eyes | its computer is asleep | idle, disabled, offline |
-| Paper in hand | it needs you | unread |
-| Paper sheet | a bot made this | settings, forms, menus |
-| Hands on an edge | it holds this for you | cards nobody holds |
-| Bold row | unread | |
-| Red | it failed, or this deletes | priority, counts |
-| Ink fill | the one main action; switched on | two side by side |
+| Glow               | fresh: new today, or just woken                      | hover, focus, decoration          |
+| Closed eyes        | its computer is asleep                               | idle, disabled, offline           |
+| Paper in hand      | it needs you                                         | unread                            |
+| Paper sheet        | a bot made this                                      | settings, forms, menus            |
+| Hands on an edge   | it holds this for you                                | cards nobody holds                |
+| Bold row           | unread                                               |                                   |
+| Red                | it failed, or this deletes                           | priority, counts                  |
+| Ink fill           | the one main action; switched on                     | two side by side                  |
 
 State is always in words too. The character never carries it alone.
 
@@ -44,17 +44,17 @@ State is always in words too. The character never carries it alone.
 
 Values live in `packages/ui-tokens/src/index.ts` and `clay.ts`.
 
-| Token | Dark | Light |
-| --- | --- | --- |
-| background, sidebar | `#1C1A18` | `#EBE7E0` |
-| card, muted | `#232120` | `#F3F0EA` |
-| dialog, popover | `#2B2826` | `#FAF8F4` |
-| secondary, sidebar-accent (selected) | `#37332F` | `#FFFFFF` |
-| foreground, primary | `#F6F1EA` | `#1D1916` |
-| muted-foreground | `#B9B1A7` | `#5C544B` |
-| faint-foreground | `#9A9288` | `#6F675D` |
-| success / warning | `#63C79C` / `#E9AB52` | `#0A6B46` / `#7D4D00` |
-| destructive | `#FF8F7D` | `#B3261A` |
+| Token                                | Dark                  | Light                 |
+| ------------------------------------ | --------------------- | --------------------- |
+| background, sidebar                  | `#1C1A18`             | `#EBE7E0`             |
+| card, muted                          | `#232120`             | `#F3F0EA`             |
+| dialog, popover                      | `#2B2826`             | `#FAF8F4`             |
+| secondary, sidebar-accent (selected) | `#37332F`             | `#FFFFFF`             |
+| foreground, primary                  | `#F6F1EA`             | `#1D1916`             |
+| muted-foreground                     | `#B9B1A7`             | `#5C544B`             |
+| faint-foreground                     | `#9A9288`             | `#6F675D`             |
+| success / warning                    | `#63C79C` / `#E9AB52` | `#0A6B46` / `#7D4D00` |
+| destructive                          | `#FF8F7D`             | `#B3261A`             |
 
 Both themes now go the same way: the closer to you, the lighter.
 
@@ -76,16 +76,16 @@ New tokens: `paper` `#FAF6EF` and `paper-ink` `#211B16` (same in both themes), `
 
 ## What changes in the current `ui-design` rules
 
-| Rule today | Now |
-| --- | --- |
-| Monochrome: colour is status or identity | Stays, and gets stricter: identity colour fills only for fresh or selected |
-| Neutral greys | Warm graphite and bone |
-| `unread` is blue, `working` is green | Unread is the bot's colour. Working is the character and words |
-| `text-display` 32 for empty and first-run heroes | `text-stage` for stage screens. 32 stays the limit on the desk |
-| No elevation tokens | Two allowed: the lip, and the paper shadow |
-| Durations 100, 150, 200 | Plus 340 for what bots do |
-| Floating glass chip in the chat header | Solid header on web, so the bot's state is always readable |
-| Surface order flips between themes | Same order in both |
+| Rule today                                       | Now                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| Monochrome: colour is status or identity         | Stays, and gets stricter: identity colour fills only for fresh or selected |
+| Neutral greys                                    | Warm graphite and bone                                                     |
+| `unread` is blue, `working` is green             | Unread is the bot's colour. Working is the character and words             |
+| `text-display` 32 for empty and first-run heroes | `text-stage` for stage screens. 32 stays the limit on the desk             |
+| No elevation tokens                              | Two allowed: the lip, and the paper shadow                                 |
+| Durations 100, 150, 200                          | Plus 340 for what bots do                                                  |
+| Floating glass chip in the chat header           | Solid header on web, so the bot's state is always readable                 |
+| Surface order flips between themes               | Same order in both                                                         |
 
 **Unchanged:** calm, the declutter pass, tokens and not values, one default button per view, red only on hover for a resting delete, `FormActions` order, the choice between switch, checkbox and select, sentence case copy, Lucide at 1.75, one product on three surfaces, native controls and glass on mobile.
 

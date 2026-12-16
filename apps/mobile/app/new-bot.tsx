@@ -3,11 +3,9 @@ import type { BotAvatarSet } from "@rakazo/contracts";
 import { BOT_NAME_MAX_LENGTH, memberLimits, resolveBotAvatarSet } from "@rakazo/contracts";
 import {
   existingBotsForSpace,
-  newBotLook,
   newBotLookInput,
-  newBotPreviewIdentity,
-  ORGANIC_PREVIEW_IDENTITIES,
-  reseedBotLook,
+  newClayBotLook,
+  shownAvatarSet,
 } from "@rakazo/core";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -41,7 +39,7 @@ export default function NewBot() {
   // copy can predate a change in Account settings, so the current one replaces it.
   const meRead = useScreenQuery(accountRpcQuery("me"));
   const currentSet = meRead.data ? resolveBotAvatarSet(meRead.data.botAvatarSet) : undefined;
-  const avatarSet = currentSet ?? resolveBotAvatarSet(params.avatarSet);
+  const avatarSet = shownAvatarSet(currentSet ?? resolveBotAvatarSet(params.avatarSet));
   const { spaces, spaceId, setSpaceId, spacesReady, targetMissing, loading } = useCreationSpace(
     params.spaceId,
   );
@@ -54,7 +52,7 @@ export default function NewBot() {
     spaces,
     queryClient.getQueryData(rpcQuery("bots/list", undefined, spaceId).queryKey),
   );
-  const [look, setLook] = useState(() => newBotLook(targetBots));
+  const [look, setLook] = useState(() => newClayBotLook(targetBots));
   const userPickedLook = useRef(false);
   const lookSpace = useRef(spaceId);
   const hadBots = useRef(targetBots.length > 0);
@@ -65,7 +63,7 @@ export default function NewBot() {
     if (!spaceChanged && !botsArrived) return;
     lookSpace.current = spaceId;
     hadBots.current = targetBots.length > 0;
-    setLook((current) => reseedBotLook(current, targetBots));
+    setLook((current) => ({ ...newClayBotLook(targetBots), id: current.id }));
   }, [spaceId, targetBots]);
   // Once the screen is gone, a creation still in flight must not open the chat.
   const gone = useRef(false);
@@ -74,7 +72,6 @@ export default function NewBot() {
   // Create waits for the check made as the screen opened, so the model prompt shows once.
   const modelCheck = useRef<Promise<boolean>>(Promise.resolve(false));
   const trimmed = name.trim();
-  const identity = newBotPreviewIdentity(avatarSet, look);
   const appearance = newBotLookInput(avatarSet, look);
   // The Space the bot is created in, kept from the Create tap so a later switch leaves it shown.
   const tappedIn = useRef<string | undefined>(undefined);
@@ -182,7 +179,7 @@ export default function NewBot() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={{ alignItems: "center", marginTop: 8, marginBottom: 24 }}>
-          <BotAvatar color={appearance.color} identity={identity} avatarSet={avatarSet} size={96} />
+          <BotAvatar color={appearance.color} identity={look.id} avatarSet={avatarSet} size={96} />
         </View>
         {spaces.length > 1 ? (
           <View style={{ marginBottom: 20 }}>
@@ -222,13 +219,13 @@ export default function NewBot() {
         <View style={{ marginTop: 24 }}>
           <BotLookPicker
             value={appearance.color}
-            identity={identity}
-            organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
+            identity={look.id}
+            isNew
             avatarSet={avatarSet}
             disabled={pending}
-            onChange={(color, picked) => {
+            onChange={(color) => {
               userPickedLook.current = true;
-              setLook((current) => ({ ...current, color, identity: picked ?? current.identity }));
+              setLook((current) => ({ ...current, color }));
             }}
           />
         </View>

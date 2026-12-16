@@ -41,7 +41,7 @@ export function AvatarPackPicker({
               key={key}
               {...sample}
               avatarSet={key}
-              size={key === (value ?? "organic") ? 30 : 22}
+              size={key === (packs.value || "organic") ? 30 : 22}
             />
           ))}
         </View>
