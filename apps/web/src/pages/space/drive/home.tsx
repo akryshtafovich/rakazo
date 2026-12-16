@@ -94,16 +94,16 @@ function Headline({
     return (
       <h1>
         {plural(today, {
-          "=1": "One thing made for you today",
-          "=2": "Two things made for you today",
-          "=3": "Three things made for you today",
-          "=4": "Four things made for you today",
-          "=5": "Five things made for you today",
-          "=6": "Six things made for you today",
-          "=7": "Seven things made for you today",
-          "=8": "Eight things made for you today",
-          "=9": "Nine things made for you today",
-          "=10": "Ten things made for you today",
+          1: "One thing made for you today",
+          2: "Two things made for you today",
+          3: "Three things made for you today",
+          4: "Four things made for you today",
+          5: "Five things made for you today",
+          6: "Six things made for you today",
+          7: "Seven things made for you today",
+          8: "Eight things made for you today",
+          9: "Nine things made for you today",
+          10: "Ten things made for you today",
           one: "# thing made for you today",
           other: "# things made for you today",
         })}
