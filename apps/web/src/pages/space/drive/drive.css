@@ -1,0 +1,956 @@
+/* Drive: the wall of pockets, the columns beside an open file, and the sheets on both. */
+.drive {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+}
+
+/* ---- the bar ---- */
+.drive-top {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 60px;
+  padding: 0 24px 0 16px;
+}
+
+.drive[data-home] .drive-top {
+  padding-inline-start: 28px;
+}
+
+.drive-crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.drive-crumb {
+  display: flex;
+  align-items: center;
+  min-width: 34px;
+}
+
+.drive-crumb:not(:first-child)::before {
+  content: "/";
+  padding-inline: 1px;
+  opacity: 0.5;
+}
+
+.drive-crumb a {
+  overflow: hidden;
+  padding: 6px 8px;
+  border-radius: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-crumb a:hover {
+  background: var(--accent);
+}
+
+.drive-crumb a:is(:hover, [aria-current]) {
+  color: var(--foreground);
+}
+
+.drive[data-home] .drive-crumb a {
+  margin-inline-start: -8px;
+}
+
+.drive :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- search ---- */
+.drive-search {
+  position: relative;
+  flex: none;
+  width: min(360px, 38vw);
+}
+
+.drive-search-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--input);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.drive-search-field:focus-within {
+  border-color: var(--faint-foreground);
+  background: var(--popover);
+}
+
+.drive-search-field input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: 0;
+  font-size: 14px;
+}
+
+.drive-search-field input::placeholder {
+  color: var(--faint-foreground);
+}
+
+.drive-search-field kbd {
+  flex: none;
+  font: 500 12px / 18px var(--font-sans);
+  color: var(--faint-foreground);
+}
+
+.drive-search-cancel {
+  display: none;
+}
+
+.drive-hits {
+  position: absolute;
+  outline: 0;
+  top: 46px;
+  inset-inline-end: 0;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(600px, calc(100vh - 90px));
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--popover);
+  box-shadow:
+    0 24px 70px -12px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 var(--clay-lip);
+}
+
+.drive-hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 13px;
+  cursor: pointer;
+}
+
+.drive-hit:hover {
+  background: var(--accent);
+}
+
+.drive-hit[aria-selected="true"] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.drive-hit mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+/* ---- the first screen ---- */
+.drive-home {
+  container: drive-home / inline-size;
+  isolation: isolate;
+  flex: 1;
+  overflow: hidden auto;
+  padding: 14px 28px 32px;
+}
+
+.drive-hero {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 30px;
+}
+
+.drive-hero h1 {
+  min-width: 0;
+  font-size: clamp(40px, 6.3cqw, 86px);
+  font-weight: var(--text-stage--font-weight);
+  line-height: var(--text-stage--line-height);
+  letter-spacing: var(--text-stage--letter-spacing);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.drive-hero h1 span {
+  color: var(--faint-foreground);
+}
+
+.drive-wall {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 18px 14px;
+}
+
+.drive-wall > .clay-pocket[data-size="lg"] {
+  z-index: 3;
+  grid-column: span 6;
+}
+
+.drive-wall > .clay-pocket[data-size="md"] {
+  z-index: 2;
+  grid-column: span 3;
+}
+
+.drive-wall > .clay-pocket[data-size="sm"] {
+  z-index: 1;
+  grid-column: span 2;
+}
+
+.drive-wall > .clay-pocket:is(:hover, :focus-within) {
+  z-index: 4;
+}
+
+.drive-wall[data-bots="2"] > .clay-pocket {
+  grid-column: span 6;
+}
+
+.drive-wall[data-bots="1"] > .clay-pocket {
+  --clay-size: 230px !important;
+  --clay-left: 40px !important;
+  grid-column: span 7;
+  height: 430px;
+}
+
+.drive-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+}
+
+.drive-other {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 320px;
+  min-height: 44px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 14px;
+}
+
+.drive-other:hover {
+  background: var(--accent);
+}
+
+/* ---- pockets ---- */
+.drive-pocket > .clay-avatar {
+  width: var(--clay-size) !important;
+  height: var(--clay-size) !important;
+}
+
+.drive-pocket > .clay-avatar > .rakazo-bot-avatar {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* In its bot's color because it is picked, not because something in it is new. */
+.drive-quiet[data-fresh="true"]::before,
+.drive-quiet[data-fresh="true"] .clay-pocket-back::after {
+  display: none;
+}
+
+.drive-pocket .clay-pocket-front {
+  cursor: pointer;
+}
+
+.drive-pocket .clay-pocket-name {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  padding-block: 0.06em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.drive-pocket .clay-pocket-sheets {
+  inset-inline-end: 14px;
+}
+
+.drive-pocket[data-size="lg"] .drive-sheet:nth-child(1),
+.drive-fan .drive-sheet:nth-child(3n + 1) {
+  --clay-lean: -2deg;
+}
+
+.drive-pocket[data-size="lg"] .drive-sheet:nth-child(2) {
+  --clay-lean: 1.2deg;
+  top: 10px;
+}
+
+.drive-pocket[data-size="lg"] .drive-sheet:nth-child(3),
+.drive-pocket[data-size="md"] .drive-sheet,
+.drive-pocket[data-size="sm"] .drive-sheet {
+  --clay-lean: 2.6deg;
+}
+
+.drive-wall[data-bots="1"] .drive-sheet {
+  flex: 0 1 190px;
+}
+
+.drive-pocket[data-size="sm"] :is(.drive-sheet-name, .drive-sheet-when) {
+  display: none;
+}
+
+.drive-pocket[data-size="sm"] .drive-sheet {
+  border-radius: 7px;
+}
+
+/* ---- sheets ---- */
+.drive-sheet-name {
+  flex: none;
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 10px 11px 0;
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 15px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.drive-sheet-when {
+  flex: none;
+  padding: 3px 11px 8px;
+  font-size: 11.5px;
+  line-height: 14px;
+  color: color-mix(in srgb, var(--paper-ink) 72%, transparent);
+}
+
+.drive-sheet-body {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 8.5px;
+  line-height: 11.5px;
+  color: color-mix(in srgb, var(--paper-ink) 86%, transparent);
+}
+
+.drive-sheet-body > img {
+  display: block;
+  width: 100%;
+}
+
+.drive-sheet-line {
+  display: block;
+  padding-inline: 11px;
+  overflow-wrap: anywhere;
+}
+
+.drive-sheet-line[data-heading] {
+  margin-block: 2px;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--paper-ink);
+}
+
+.drive-sheet-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-inline: 11px;
+  padding-block: 3px;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--paper-ink) 14%, transparent);
+  font-size: 8px;
+  line-height: 10px;
+}
+
+.drive-sheet-row > span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.drive-sheet-row > span:last-child:not(:first-child) {
+  text-align: end;
+}
+
+.drive-sheet-row[data-heading] {
+  font-weight: 650;
+  color: var(--paper-ink);
+}
+
+.drive-sheet-code {
+  display: block;
+  height: 100%;
+  margin-inline: 8px;
+  padding: 8px;
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+  background: #2a2521;
+  color: #e9dfd2;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  line-height: 10.5px;
+  white-space: pre;
+}
+
+.drive-sheet-glyph {
+  display: grid;
+  place-items: center;
+  height: 110px;
+}
+
+.drive-sheet-glyph > svg {
+  width: 54px;
+  height: auto;
+}
+
+.drive-pocket[data-size="sm"] .drive-sheet-body {
+  padding-top: 7px;
+}
+
+.drive-pocket[data-size="sm"] .drive-sheet-body:has(> img) {
+  padding-top: 0;
+}
+
+.drive-pocket[data-size="sm"] .drive-sheet-code {
+  height: calc(100% + 7px);
+  margin: -7px 0 0;
+  border-radius: 0;
+}
+
+/* Two columns fit a small sheet: what it is and how much. */
+.drive-pocket[data-size="sm"] .drive-sheet-row > span:nth-child(2):not(:last-child) {
+  display: none;
+}
+
+.drive-pocket[data-size="sm"] .drive-sheet-glyph {
+  height: 62px;
+}
+
+.drive-pocket[data-size="sm"] .drive-sheet-glyph > svg {
+  width: 32px;
+}
+
+/* ---- glyphs ---- */
+.drive-file-glyph {
+  flex: none;
+  width: 24px;
+  height: 28px;
+  color: #4a4037;
+  filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.3));
+}
+
+.drive-file-sheet {
+  fill: #f7f1e7;
+}
+
+.drive-file-fold {
+  fill: #cfc4b4;
+}
+
+.drive-file-glyph[data-kind="code"] {
+  color: #f3e9dc;
+}
+
+.drive-file-glyph[data-kind="code"] .drive-file-sheet {
+  fill: #4b423a;
+}
+
+.drive-file-glyph[data-kind="code"] .drive-file-fold {
+  fill: #75695d;
+}
+
+.drive-folder-glyph {
+  flex: none;
+  width: 26px;
+  height: 24px;
+  margin-inline: -1px;
+  filter: drop-shadow(0 1.5px 1.5px rgb(0 0 0 / 0.3));
+}
+
+.drive-folder-back {
+  fill: var(--clay-deep, var(--page-icon-line-soft));
+}
+
+.drive-folder-front {
+  fill: var(--clay-main, var(--page-icon-line));
+}
+
+/* ---- the browser ---- */
+.drive-work {
+  container: drive-work / inline-size;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+
+.drive-browser,
+.drive-columns {
+  display: flex;
+  flex: none;
+  min-height: 0;
+}
+
+.drive-work[data-maximized] .drive-browser {
+  display: none;
+}
+
+.drive-shelf {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  width: 224px;
+  padding: 10px 8px;
+  overflow: auto;
+  border-inline-end: 1px solid var(--border);
+}
+
+.drive-shelf-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  /* Only a bot's own row sets these again: a group is nobody's color. */
+  --clay-main: initial;
+  --clay-deep: initial;
+}
+
+.drive-shelf-row:hover {
+  background-color: var(--accent);
+  color: var(--foreground);
+}
+
+.drive-shelf-row[aria-current] {
+  color: var(--foreground);
+}
+
+.drive-shelf-row[aria-current]:not(.clay-fill) {
+  background: var(--secondary);
+  box-shadow: inset 0 1px 0 var(--clay-lip);
+}
+
+.drive-shelf-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* One column at first; more of the way there shows as the window gets wider. */
+.drive-column {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 304px;
+  min-height: 0;
+  border-inline-end: 1px solid var(--border);
+}
+
+.drive-column:nth-last-child(n + 2) {
+  display: none;
+}
+
+@container drive-work (min-width: 1330px) {
+  .drive-column:nth-last-child(2) {
+    display: flex;
+  }
+}
+
+@container drive-work (min-width: 1640px) {
+  .drive-column:nth-last-child(3) {
+    display: flex;
+  }
+}
+
+.drive-column-head {
+  flex: none;
+  padding: 14px 18px 10px;
+}
+
+.drive-column-head :is(h1, h2) {
+  font-size: 24px;
+  font-weight: 580;
+  line-height: 27px;
+  letter-spacing: -0.04em;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.drive-tools {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+
+.drive-rows {
+  flex: 1;
+  overflow: auto;
+  padding: 0 8px 24px;
+}
+
+.drive-group {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 10px 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--faint-foreground);
+}
+
+.drive-rows > section:first-child > .drive-group,
+.drive-hits > .drive-group {
+  padding-top: 4px;
+}
+
+.drive-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 12px;
+  line-height: 18px;
+  scroll-margin: 30px;
+}
+
+.drive-row:hover:not(.clay-fill) {
+  background: var(--accent);
+}
+
+.drive-row[data-on-path] {
+  background: var(--secondary);
+  box-shadow: inset 0 1px 0 var(--clay-lip);
+}
+
+.drive-grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -4px;
+  z-index: 5;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.drive-grip:hover {
+  background: var(--border);
+}
+
+/* ---- an open file ---- */
+.drive-pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.drive-pane::before {
+  content: "";
+  position: absolute;
+  inset: -160px -10% auto 20%;
+  height: 420px;
+  background: radial-gradient(50% 50% at 62% 50%, var(--clay-main, transparent), transparent);
+  opacity: calc(var(--clay-glow) * 0.7);
+  pointer-events: none;
+}
+
+.drive-reader {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.drive-reader-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap-reverse;
+  align-items: flex-start;
+  gap: 6px 16px;
+  padding: 16px 24px 0;
+}
+
+.drive-reader-name {
+  margin-bottom: 3px;
+  font-size: 24px;
+  font-weight: 580;
+  line-height: 27px;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+
+.drive-holder {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 40px;
+  margin-inline: 24px;
+}
+
+.drive-holder[data-bot] {
+  min-height: 66px;
+  padding-inline-end: 130px;
+}
+
+.drive-holder-face {
+  position: absolute;
+  bottom: -34px;
+  inset-inline-end: 22px;
+}
+
+.drive-holder-face[data-pictured] {
+  bottom: -22px;
+}
+
+.drive-holder > .clay-hand {
+  --clay-hand: 22px;
+  bottom: -8px;
+  inset-inline-end: 88px;
+}
+
+.drive-holder > .clay-hand + .clay-hand {
+  inset-inline-end: 30px;
+}
+
+.drive-note,
+.drive-said {
+  max-width: 480px;
+  font-size: 14px;
+  line-height: 19px;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.drive-note {
+  color: var(--muted-foreground);
+}
+
+.drive-said {
+  position: relative;
+  margin-inline-start: auto;
+  padding: 8px 13px;
+  border-radius: 16px;
+  border-end-end-radius: 5px;
+  background: var(--secondary);
+  box-shadow:
+    inset 0 1px 0 var(--clay-lip),
+    0 3px 10px -4px rgb(0 0 0 / 0.3);
+}
+
+.drive-paper {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  margin-inline: 24px;
+  overflow: hidden;
+  border-radius: 18px 18px 0 0;
+  background: var(--popover);
+  box-shadow:
+    0 -10px 30px -12px rgb(0 0 0 / 0.35),
+    inset 0 1px 0 var(--clay-lip),
+    0 0 0 1px var(--border);
+}
+
+.drive-paper .drive-file-glyph {
+  width: 88px;
+  height: auto;
+}
+
+.drive-prose {
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 40px 40px 80px;
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.drive-prose .rk-chat-markdown h1 {
+  margin-bottom: 20px;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 41px;
+  letter-spacing: -0.05em;
+}
+
+.drive-prose .rk-chat-markdown h2 {
+  margin-top: 34px;
+  margin-bottom: 8px;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.03em;
+}
+
+.drive-prose .rk-chat-markdown h2 + * {
+  margin-top: 0;
+}
+
+.drive-prose .rk-chat-markdown blockquote {
+  border-color: var(--clay-main, var(--border));
+}
+
+/* ---- a bot's pocket, opened wide ---- */
+.drive-cover {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 26px 24px 24px;
+}
+
+.drive-cover > .clay-pocket {
+  --clay-front: 32%;
+  flex: 1;
+  height: auto;
+  max-height: 900px;
+}
+
+.drive-cover .clay-pocket-front {
+  cursor: auto;
+  gap: 10px;
+  padding: 0 30px 28px;
+  border-radius: 26px 26px 30px 30px;
+}
+
+.drive-cover .clay-pocket-name {
+  font-size: clamp(34px, 10.5cqw, 92px);
+  line-height: 0.98;
+}
+
+.drive-cover .drive-long .clay-pocket-name {
+  font-size: clamp(28px, 7cqw, 60px);
+}
+
+.drive-cover .clay-pocket-front > .text-muted-foreground {
+  max-width: 520px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.drive-cover-action {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding-inline: 16px;
+}
+
+.drive-cover .clay-pocket-sheets {
+  inset: 3% 3% auto 43%;
+  gap: 3%;
+  height: 74%;
+}
+
+.drive-cover .drive-sheet {
+  flex: 0 1 50%;
+}
+
+.drive-cover .drive-pocket .drive-sheet:nth-child(1) {
+  --clay-lean: -3deg;
+}
+
+.drive-cover .drive-pocket .drive-sheet:nth-child(2) {
+  --clay-lean: 3deg;
+  top: 4%;
+}
+
+.drive-cover .drive-sheet-name {
+  padding: 14px 14px 0;
+  font-size: 15px;
+  line-height: 17px;
+}
+
+.drive-cover .drive-sheet-when {
+  padding: 4px 14px 10px;
+  font-size: 12.5px;
+}
+
+.drive-cover .drive-sheet-body {
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.drive-cover .drive-sheet-line {
+  padding-inline: 14px;
+}
+
+.drive-cover .drive-sheet-line[data-heading] {
+  font-size: 13px;
+}
+
+.drive-cover .drive-sheet-row {
+  font-size: 10px;
+  line-height: 13px;
+}
+
+.drive-cover .drive-sheet-code {
+  font-size: 9px;
+  line-height: 13px;
+}
+
+.drive-cover .drive-sheet-glyph {
+  height: 60%;
+}
+
+.drive-cover .drive-sheet-glyph > svg {
+  width: 88px;
+}
+
+.drive-fan {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  align-content: start;
+  gap: 26px 20px;
+  padding: 26px 28px;
+  overflow: auto;
+}
+
+.drive-fan .drive-sheet {
+  height: 230px;
+}
+
+.drive-fan .drive-sheet:nth-child(3n) {
+  --clay-lean: 1.4deg;
+}
+
+.drive-fan-bot {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drive-fan .drive-sheet:is(:hover, :focus-visible) {
+    transform: translateY(-6px);
+  }
+}

@@ -106,8 +106,8 @@ const OnboardingPage = lazyComponent(() =>
 const NotFoundPage = lazyComponent(() =>
   import("./pages/NotFound").then((module) => module.NotFoundPage),
 );
-const ArtifactsPage = lazyComponent(() =>
-  import("./pages/space/Artifacts").then((module) => module.ArtifactsPage),
+const DrivePage = lazyComponent(() =>
+  import("./pages/space/drive/drive-page").then((module) => module.DrivePage),
 );
 const BoardPage = lazyComponent(() =>
   import("./pages/space/Board").then((module) => module.BoardPage),
@@ -551,8 +551,8 @@ function SessionApp() {
                   <Route path="/app/g/:groupId" element={<ShellPage />} />
                   <Route path="/app/:botId" element={<ShellPage />} />
                   <Route element={<CallLayout />}>
-                    <Route path="/app/artifacts" element={<ArtifactsPage />} />
-                    <Route path="/app/artifacts/:artifactId" element={<ArtifactsPage />} />
+                    <Route path="/app/artifacts" element={<DrivePage />} />
+                    <Route path="/app/artifacts/:artifactId" element={<DrivePage />} />
                   </Route>
                   {mailEnabled ? (
                     <Route element={<CallLayout />}>
