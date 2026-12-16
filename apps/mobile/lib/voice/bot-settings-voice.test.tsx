@@ -398,7 +398,7 @@ describe("bot settings device voice menu", () => {
   };
   const menu = () => container.querySelector('[data-menu="Device voice"]');
 
-  it("hides read aloud and permission switches for a bot on the defaults", async () => {
+  it("offers every setting while the bot keeps the defaults, as on the web", async () => {
     mocks.crossSpaceCommunication = true;
     mocks.fleetManagement = true;
     await render();
@@ -408,8 +408,7 @@ describe("bot settings device voice menu", () => {
       "Allow cross-space bot communication",
       "Manage other bots",
     ])
-      expect(container.querySelector(`[aria-label="${label}"]`)).toBeNull();
-    expect(container.textContent).not.toContain("Permissions");
+      expect(container.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
     expect(menu()).not.toBeNull();
   });
 

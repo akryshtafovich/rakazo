@@ -11,7 +11,7 @@ test("the short texts lab adds a per-bot switch that saves", async ({ page }, te
   await signup(page, `brief-updates-${Date.now()}@rakazo.test`, "password12", "Tester");
   await completeOnboarding(page);
   await openBotSettings(page);
-  const briefUpdates = page.getByRole("switch", { name: "Reply in short texts" });
+  const briefUpdates = page.getByRole("switch", { name: "Replies", exact: true });
   await expect(briefUpdates).toHaveCount(0);
 
   const settings = await openUserSettings(page, "labs");
@@ -22,10 +22,12 @@ test("the short texts lab adds a per-bot switch that saves", async ({ page }, te
   await expect(settings).toBeHidden();
 
   await openBotSettings(page);
+  const saved = page.waitForResponse(
+    (response) => response.url().includes("/rpc/bots/update") && response.ok(),
+  );
   await briefUpdates.click();
   await expect(briefUpdates).toBeChecked();
-  // The switch stays disabled until the save lands, so the reload below reads it.
-  await expect(briefUpdates).toBeEnabled();
+  await saved;
   await captureScreenshot(page, testInfo, "bot-settings-brief-updates");
   await page.reload();
   await openBotSettings(page);

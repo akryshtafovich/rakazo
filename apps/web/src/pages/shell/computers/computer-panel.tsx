@@ -103,8 +103,10 @@ function ComputerPreview({
       <div
         data-testid="computer-preview"
         data-state="idle"
-        className="grid aspect-[16/10] place-items-center rounded-2xl border border-border bg-muted"
+        // Room at the top for the hands of the bot that holds it.
+        className="flex items-center justify-between gap-3 rounded-2xl bg-popover ps-4.5 pe-3.5 pt-8 pb-3.5 text-body shadow-[inset_0_1px_0_var(--clay-lip),0_8px_18px_-12px_rgb(0_0_0/0.6)]"
       >
+        <span className="min-w-0">{computer ? <Trans>Its computer is asleep</Trans> : null}</span>
         <Button data-testid="computer-preview-open" onClick={onOpen}>
           <Trans>Wake</Trans>
         </Button>

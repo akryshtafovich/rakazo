@@ -16,6 +16,7 @@ vi.mock("../../../lib/query/rpc", () => {
   const rpc = {
     // No earlier versions of the computer's files to restore.
     computer: { homeVersions: vi.fn(async () => []) },
+    memory: { list: vi.fn(async () => []) },
     bots: {
       get: vi.fn(),
       update: vi.fn(),
@@ -52,11 +53,30 @@ vi.mock("../../../lib/query/rpc", () => {
 });
 vi.mock("./bot-files", () => ({ BotFiles: () => null }));
 vi.mock("./bot-profile-header", () => ({
-  BotProfileHeader: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
-    <>
+  BotOnEdge: () => null,
+  BotProfileHeader: ({
+    name,
+    editLook,
+    onTabChange,
+  }: {
+    name: ReactNode;
+    editLook: ReactNode;
+    onTabChange: (tab: "settings" | "options") => void;
+  }) => (
+    <div data-testid="bot-profile-header">
       {editLook}
       {name}
-    </>
+      <button
+        type="button"
+        data-testid="bot-settings-open"
+        onClick={() => onTabChange("options")}
+      />
+      <button
+        type="button"
+        data-testid="bot-profile-open"
+        onClick={() => onTabChange("settings")}
+      />
+    </div>
   ),
 }));
 vi.mock("@rakazo/ui-web", async (importOriginal) => {
@@ -66,6 +86,7 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
   const PopoverOpen = createContext<(open: boolean) => void>(() => undefined);
   return {
     useCopyText: () => [false, () => {}],
+    clayVars: () => ({}),
     SectionHeading: ({
       variant: _variant,
       ...props
@@ -305,18 +326,30 @@ async function openModelPicker() {
   return [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
 }
 
-function thinkingField() {
-  return container.querySelector<HTMLElement>('[role="combobox"][id$="-thinking"]')!;
+function thinkingLevels() {
+  return [
+    ...container.querySelectorAll<HTMLInputElement>(
+      'fieldset[id$="-thinking"] input[type="radio"]',
+    ),
+  ];
 }
 
-async function openOptions(trigger: HTMLElement) {
-  await act(async () => trigger.click());
-  return [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+function thinkingLevel() {
+  return thinkingLevels().find((level) => level.checked)?.value;
 }
 
-async function selectThinking(label: string) {
-  const option = (await openOptions(thinkingField())).find((entry) => entry.textContent === label);
-  await act(async () => option?.click());
+async function selectThinking(value: string) {
+  await act(async () =>
+    thinkingLevels()
+      .find((level) => level.value === value)
+      ?.click(),
+  );
+}
+
+async function openSettingPage(page: string) {
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>(`[data-testid="bot-setting-${page}"]`)!.click(),
+  );
 }
 
 beforeEach(() => {
@@ -353,16 +386,57 @@ it("shows the profile, with the settings a step in and back", async () => {
   await openSettings();
   expect(settings.hidden).toBe(false);
   expect(settings.querySelector('textarea[id$="-instructions"]')).not.toBeNull();
-  expect(settings.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
-  expect([...settings.querySelectorAll("label")].map((node) => node.textContent)).toEqual([
-    "Instructions",
-    "Notifications",
-    "Own computer",
-  ]);
+  expect(
+    [...settings.querySelectorAll('[role="switch"][aria-labelledby]')].map(
+      (tile) => document.getElementById(tile.getAttribute("aria-labelledby")!)?.textContent,
+    ),
+  ).toEqual(["Notifications", "Read aloud", "Daily check-in", "Computer"]);
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[data-testid="bot-profile-open"]')!.click(),
+  );
+  expect(settings.hidden).toBe(true);
+});
+
+it("opens a setting on its own page and comes back to the settings", async () => {
+  await render();
+  await openSettings();
+  const tools = () =>
+    container.querySelector('[data-testid="bot-settings-tools"]')!.closest<HTMLElement>("[hidden]");
+  expect(tools()).not.toBeNull();
+  await openSettingPage("tools");
+  expect(tools()).toBeNull();
   await act(async () =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click(),
   );
-  expect(settings.hidden).toBe(true);
+  expect(tools()).not.toBeNull();
+  expect(settingsScreen().hidden).toBe(false);
+});
+
+it("takes a tapped setting back with Undo, and offers none after a refused change", async () => {
+  await render();
+  await openSettings();
+  const tile = () => container.querySelector<HTMLButtonElement>('button[id$="-notify-finish"]')!;
+  const undo = () =>
+    [...container.querySelectorAll("button")].find((button) => button.textContent === "Undo");
+  await act(async () => tile().click());
+  expect(tile().getAttribute("aria-checked")).toBe("false");
+  await act(async () => undo()!.click());
+  expect(onSave.mock.lastCall?.[0]).toMatchObject({ notifyOnFinish: true });
+  expect(undo()).toBeUndefined();
+  onSave.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => tile().click());
+  expect(tile().getAttribute("aria-checked")).toBe("true");
+  expect(undo()).toBeUndefined();
+});
+
+it("says why the computer cannot be shared while only selected people can use the bot", async () => {
+  await render("Billing", { access: "selected", computerMode: "dedicated" });
+  await openSettings();
+  const tile = container.querySelector<HTMLButtonElement>('button[id$="-own-computer"]')!;
+  await act(async () => tile.click());
+  expect(tile.getAttribute("aria-checked")).toBe("true");
+  expect(onSave).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("Stays on while only selected people");
 });
 
 it.each([
@@ -391,11 +465,9 @@ it.each([
 it("asks once before switching who sees the bot's chats", async () => {
   await render("Billing", { canChangeConversationMode: true });
   await openSettings();
-  const field = container.querySelector<HTMLElement>('[role="combobox"][id$="-conversations"]')!;
-  const option = (await openOptions(field)).find(
-    (entry) => entry.textContent === "Private per member",
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('button[id$="-conversations"]')!.click(),
   );
-  await act(async () => option?.click());
   expect(document.body.textContent).toContain("Make chats private?");
   expect(onSave).not.toHaveBeenCalled();
   const confirm = [...document.querySelectorAll("button")].find(
@@ -531,11 +603,11 @@ describe("BotSettings thinking options", () => {
     await act(() => flush());
     const checked = (await openModelPicker()).find((option) => option.dataset.checked === "true");
     expect(checked?.dataset.value).toBe("openai-compatible::beta");
-    expect((await openOptions(thinkingField())).map((option) => option.textContent)).toEqual([
-      "Minimal",
-      "Low",
-      "Medium",
-      "High",
+    expect(thinkingLevels().map((level) => level.value)).toEqual([
+      "minimal",
+      "low",
+      "medium",
+      "high",
     ]);
   });
 });
@@ -561,13 +633,13 @@ describe("BotSettings model autosave", () => {
 
   it("saves a thinking change at once and puts back a refused one", async () => {
     await renderWithModels();
-    await selectThinking("High");
+    await selectThinking("high");
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ modelId: "beta", thinkingLevel: "high" });
     onSave.mockRejectedValueOnce(new Error("offline"));
-    await selectThinking("Low");
+    await selectThinking("low");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ thinkingLevel: "low" });
-    expect(thinkingField().textContent).toBe("High");
+    expect(thinkingLevel()).toBe("high");
     expect(container.textContent).toContain("offline");
   });
 
@@ -991,10 +1063,15 @@ describe("BotSettings cached data", () => {
       .mockClear()
       .mockReturnValueOnce(new Promise(() => undefined));
     await render("Billing", { autoSpeak: true });
-    const voices = await openOptions(
-      container.querySelector<HTMLElement>('[role="combobox"][id$="-voice"]')!,
+    await openSettings();
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Choose a voice"]')!.click(),
     );
-    expect(voices.map((option) => option.textContent)).toContain("Cached voice");
+    const voice = [...container.querySelectorAll("label")].find(
+      (label) => label.textContent === "Cached voice",
+    );
+    await act(async () => voice!.querySelector("input")!.click());
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ voiceId: "cached-voice" });
     expect(rpc.voice.voices).toHaveBeenCalledTimes(1);
   });
 

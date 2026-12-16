@@ -105,16 +105,9 @@ function BotSettings() {
   const [modelKey, setModelKey] = useState("");
   const [thinkingLevel, setThinkingLevel] = useState("");
   const [autoSpeak, setAutoSpeak] = useState(false);
-  // A setting this screen no longer offers still shows while the bot has it changed from the
-  // default, so it can be put back. Decided once, so the row stays to undo a change.
-  const [changed, setChanged] = useState<{
-    botId: string;
-    readAloud: boolean;
-    dailyCheckIns: boolean;
-    crossSpaceCommunication: boolean;
-    fleetManagement: boolean;
-    replyMode: boolean;
-  } | null>(null);
+  // Short texts are a lab; a bot that already answers so can still be switched back. Decided once
+  // per bot, so the row stays to undo a change.
+  const [shortTexts, setShortTexts] = useState<{ botId: string; shown: boolean } | null>(null);
   const meQuery = useScreenQuery(rpcQuery("me"));
   const catalogQuery = useScreenQuery(rpcQuery("models/list"));
   const credentialsQuery = useScreenQuery(rpcQuery("models/credentials"));
@@ -198,16 +191,10 @@ function BotSettings() {
     follow(setModelKey, botModelKey);
     follow<string>(setThinkingLevel, (from) => from.thinkingLevel ?? "");
     follow(setAutoSpeak, (from) => from.autoSpeak);
-    setChanged(
-      (current) =>
-        (current?.botId === next.id ? current : null) ?? {
-          botId: next.id,
-          readAloud: next.autoSpeak,
-          dailyCheckIns: next.dailyCheckIns === false,
-          crossSpaceCommunication: next.crossSpaceCommunication === false,
-          fleetManagement: !next.fleetManagement,
-          replyMode: next.replyMode === "messages",
-        },
+    setShortTexts((current) =>
+      current?.botId === next.id
+        ? current
+        : { botId: next.id, shown: next.replyMode === "messages" },
     );
   }, [botQuery.data]);
 
@@ -769,7 +756,7 @@ function BotSettings() {
                 value={conversationMode.value}
               />
             ) : null}
-            {changed?.replyMode || hasLab(me?.labs, "brief_updates") ? (
+            {shortTexts?.shown || hasLab(me?.labs, "brief_updates") ? (
               <SettingsSwitch
                 label={t`Reply in short texts`}
                 value={replyMode.value === "messages"}
@@ -781,27 +768,23 @@ function BotSettings() {
                 }}
               />
             ) : null}
-            {changed?.readAloud ? (
-              <SettingsSwitch
-                label={t`Read replies aloud`}
-                disabled={!canEdit}
-                onChange={setAutoSpeak}
-                value={autoSpeak}
-              />
-            ) : null}
+            <SettingsSwitch
+              label={t`Read replies aloud`}
+              disabled={!canEdit}
+              onChange={setAutoSpeak}
+              value={autoSpeak}
+            />
             {deviceVoiceEnabled ? voiceRow : null}
-            {changed?.dailyCheckIns ? (
-              <SettingsSwitch
-                label={t`Daily check-ins on unfinished work`}
-                value={dailyCheckIns.value}
-                disabled={saving.pending || !canEdit}
-                onChange={(value) => {
-                  if (!botId) return;
-                  setError(null);
-                  dailyCheckIns.set(value);
-                }}
-              />
-            ) : null}
+            <SettingsSwitch
+              label={t`Daily check-ins on unfinished work`}
+              value={dailyCheckIns.value}
+              disabled={saving.pending || !canEdit}
+              onChange={(value) => {
+                if (!botId) return;
+                setError(null);
+                dailyCheckIns.set(value);
+              }}
+            />
           </SettingsGroup>
           <SettingsGroup
             label={t`Computer`}
@@ -844,34 +827,28 @@ function BotSettings() {
               fontSize={17}
             />
           </SettingsGroup>
-          {changed?.crossSpaceCommunication || changed?.fleetManagement ? (
-            <SettingsGroup>
-              {changed.crossSpaceCommunication ? (
-                <SettingsSwitch
-                  label={t`Allow cross-space bot communication`}
-                  value={crossSpace.value}
-                  disabled={saving.pending || !canEdit}
-                  onChange={(value) => {
-                    if (!botId) return;
-                    setError(null);
-                    crossSpace.set(value);
-                  }}
-                />
-              ) : null}
-              {changed.fleetManagement ? (
-                <SettingsSwitch
-                  label={t`Manage other bots`}
-                  onChange={(value) => {
-                    if (!botId) return;
-                    setError(null);
-                    fleet.set(value);
-                  }}
-                  value={fleet.value}
-                  disabled={saving.pending || !canEdit}
-                />
-              ) : null}
-            </SettingsGroup>
-          ) : null}
+          <SettingsGroup>
+            <SettingsSwitch
+              label={t`Allow cross-space bot communication`}
+              value={crossSpace.value}
+              disabled={saving.pending || !canEdit}
+              onChange={(value) => {
+                if (!botId) return;
+                setError(null);
+                crossSpace.set(value);
+              }}
+            />
+            <SettingsSwitch
+              label={t`Manage other bots`}
+              onChange={(value) => {
+                if (!botId) return;
+                setError(null);
+                fleet.set(value);
+              }}
+              value={fleet.value}
+              disabled={saving.pending || !canEdit}
+            />
+          </SettingsGroup>
           <SettingsGroup>
             <SettingsRow
               accessibilityRole="button"

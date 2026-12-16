@@ -17,6 +17,7 @@ vi.mock("../../../lib/query/rpc", () => {
   const rpc = {
     // No earlier versions of the computer's files to restore.
     computer: { homeVersions: vi.fn(async () => []) },
+    memory: { list: vi.fn(async () => []) },
     botAvatars: { generation: vi.fn(async () => ({ available: false })) },
     voice: { voices: vi.fn(async () => []) },
     models: {
@@ -48,15 +49,35 @@ vi.mock("../../../lib/query/rpc", () => {
 });
 vi.mock("./bot-files", () => ({ BotFiles: () => null }));
 vi.mock("./bot-profile-header", () => ({
-  BotProfileHeader: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
-    <>
+  BotOnEdge: () => null,
+  BotProfileHeader: ({
+    name,
+    editLook,
+    onTabChange,
+  }: {
+    name: ReactNode;
+    editLook: ReactNode;
+    onTabChange: (tab: "settings" | "options") => void;
+  }) => (
+    <div data-testid="bot-profile-header">
       {editLook}
       {name}
-    </>
+      <button
+        type="button"
+        data-testid="bot-settings-open"
+        onClick={() => onTabChange("options")}
+      />
+      <button
+        type="button"
+        data-testid="bot-profile-open"
+        onClick={() => onTabChange("settings")}
+      />
+    </div>
   ),
 }));
 vi.mock("@rakazo/ui-web", async (importOriginal) => ({
   OptionSelect: (await importOriginal<typeof UiWeb>()).OptionSelect,
+  clayVars: () => ({}),
   SectionHeading: ({ variant, ...props }: ComponentProps<"h3"> & { variant?: string }) => (
     <h3 data-variant={variant} {...props} />
   ),
@@ -214,42 +235,15 @@ async function renderSettings(onSave: (patch: SavePatch) => Promise<void>, curre
   await act(flush);
 }
 
-describe("BotSettings rarely changed settings", () => {
-  const rows = [
-    "-auto-speak",
-    "-daily-check-ins",
-    "-cross-space",
-    "-fleet-management",
-    "-brief-updates",
-  ];
-
-  it("hides them while the bot keeps the defaults", async () => {
-    await renderSettings(
-      vi.fn(async () => undefined),
-      { ...bot, disabledBuiltinTools: [] },
-    );
-    for (const row of rows) expect(container.querySelector(`[id$="${row}"]`)).toBeNull();
-    expect(container.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
-  });
-
-  it("shows each one the bot has changed, and keeps it after it is put back", async () => {
+describe("BotSettings everyday settings", () => {
+  it("saves each change on its own, whatever the bot had before", async () => {
     const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
     await renderSettings(onSave, {
       ...bot,
-      autoSpeak: true,
       dailyCheckIns: false,
       crossSpaceCommunication: false,
       fleetManagement: false,
     });
-    const speechToggle = container.querySelector<HTMLButtonElement>('[id$="-auto-speak"]');
-    const speechRow = container.querySelector<HTMLLabelElement>(
-      `label[for="${speechToggle?.id ?? ""}"]`,
-    );
-    expect(speechRow?.htmlFor).toBe(speechToggle?.id);
-    expect(speechRow?.textContent).toBe("Read replies aloud");
-    expect(container.querySelector('label[for$="-daily-check-ins"]')?.textContent?.trim()).toBe(
-      "Daily check-ins on unfinished work",
-    );
     for (const [row, patch] of [
       ["-fleet-management", { fleetManagement: true }],
       ["-cross-space", { crossSpaceCommunication: true }],
