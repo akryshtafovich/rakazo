@@ -103,7 +103,7 @@ function contrastingTint(
   return fallback;
 }
 
-function hexToOklch(hex: string): [number, number, number] {
+export function hexToOklch(hex: string): [number, number, number] {
   const c = expandHex(hex);
   const [r, g, b] = [0, 2, 4].map((offset) => {
     const channel = (Number.parseInt(c.substring(offset, offset + 2), 16) || 0) / 255;
@@ -118,7 +118,7 @@ function hexToOklch(hex: string): [number, number, number] {
   return [lightness, Math.hypot(a, bb), Math.atan2(bb, a)];
 }
 
-function oklchToHex(lightness: number, chroma: number, hue: number): string {
+export function oklchToHex(lightness: number, chroma: number, hue: number): string {
   const a = chroma * Math.cos(hue);
   const b = chroma * Math.sin(hue);
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;

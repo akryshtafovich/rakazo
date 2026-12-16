@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   botAvatarActivity,
+  drawsActivity,
   initialLogoAvatarSignals,
   logoAvatarActivity,
   logoAvatarNeedsAttention,
-  usesLogoAvatar,
 } from "./logo-avatar-activity.js";
 import { createLogoAvatarActivityStore } from "./logo-avatar-activity-store.js";
 
@@ -71,7 +71,7 @@ describe("avatar attention", () => {
   });
 
   it("uses the same avatar selection as rendering", () => {
-    expect(usesLogoAvatar(bot)).toBe(true);
+    expect(drawsActivity(bot)).toBe(true);
     expect(botAvatarActivity(bot, "waiting")).toBe("waiting");
   });
 });

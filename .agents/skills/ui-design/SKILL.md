@@ -18,6 +18,8 @@ description: How Rakazo UI looks and how to check it. Use whenever you build or 
 
 Before building, read what you need:
 
+- [references/clay.md](references/clay.md): **read first.** The look of this fork: when a bot
+  takes the stage, what each sign means, paper and pockets. It wins over the other references.
 - [references/components.md](references/components.md): which shared component to use (buttons,
   pickers, dialogs, notices, settings rows) and how. Reuse these before writing anything by hand.
 - [references/visual-system.md](references/visual-system.md): surfaces and fills in both themes,

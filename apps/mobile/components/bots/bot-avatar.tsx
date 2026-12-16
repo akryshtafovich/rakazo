@@ -8,33 +8,28 @@ import {
   avatarClip,
   avatarClock,
   avatarFrame,
-  avatarIdentitySeed,
   avatarLifeState,
   avatarPokeFrame,
   avatarRestingBlink,
   avatarSchedulePose,
   avatarThinkingDot,
   avatarWorkingDot,
-  botAvatarActivity,
-  botEyeInk,
+  clayBody,
+  clayRamp,
   isRunWorking,
-  ORGANIC_AVATAR_EYES,
-  ORGANIC_AVATAR_VIEWBOX,
-  organicAvatarEyeTilt,
-  organicAvatarPath,
   SHIPPED_BOT_AVATAR_EYES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
-  usesLogoAvatar,
 } from "@rakazo/core";
 import { illustratedAvatar } from "@rakazo/core/illustrated-avatar";
-import { memo, useSyncExternalStore } from "react";
+import { clay } from "@rakazo/ui-tokens/clay";
+import { memo, useId, useSyncExternalStore } from "react";
 import { Image, Pressable, View } from "react-native";
 import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
 } from "react-native-reanimated";
-import Svg, { G, Path, Rect, SvgXml } from "react-native-svg";
+import Svg, { Defs, G, Path, RadialGradient, Rect, Stop, SvgXml } from "react-native-svg";
 import type { AvatarLife } from "../../lib/bots/avatar-life";
 import { useAvatarOnScreen, useLife, usePoke, useSettling } from "../../lib/bots/avatar-life";
 import { mobileBotAvatarPresentation } from "../../lib/bots/bot-avatar";
@@ -42,7 +37,6 @@ import { mobileLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
 import { useMobileTokens } from "../../lib/native/native";
 import { NativeSymbol } from "../native/native-symbol";
 import { ActivityDots } from "./activity-dots";
-import { LogoAvatar } from "./logo-avatar";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
@@ -151,48 +145,49 @@ export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
       </View>
     );
   }
-  if (usesLogoAvatar(props)) {
-    return <RakazoBotAvatar {...props} />;
-  }
-  return <LegacyBotAvatar {...props} />;
+  return <LiveBotAvatar {...props} />;
 });
 
-function RakazoBotAvatar({
-  color,
-  identity,
-  size = 54,
-  status,
-  activity,
-  composing = false,
-  muted = false,
-  motion = "static",
-  pokeable = false,
-}: BotAvatarProps) {
-  const liveActivity = useSyncExternalStore(
+/** Adds what the bot is doing right now; a picture shows only the paper and the badges. */
+function LiveBotAvatar({ activity, composing, ...props }: BotAvatarProps) {
+  const live = useSyncExternalStore(
     mobileLogoAvatarActivity.subscribe,
-    () => mobileLogoAvatarActivity.getActivity(identity ?? "", status),
+    () => mobileLogoAvatarActivity.getActivity(props.identity ?? "", props.status),
     (): LogoAvatarActivity => "idle",
   );
-  const resolved = botAvatarActivity(
-    { color, avatarSet: "rakazo" },
-    activity ??
-      (composing && (liveActivity === "working" || liveActivity === "idle")
-        ? "writing"
-        : liveActivity),
-  );
-  const working = isRunWorking(status) && resolved !== "writing" && motion !== "running";
+  const shown = activity ?? live;
   return (
-    <View style={{ width: size, height: size }}>
-      <LogoAvatar
-        color={color}
-        identity={identity}
-        size={size}
-        activity={resolved}
-        motion={motion}
-        pokeable={pokeable}
-      />
-      {working ? <WorkingDot size={size} muted={muted} /> : null}
-      {muted ? <MutedBadge size={size} /> : null}
+    <DrawnBotAvatar
+      {...props}
+      composing={composing || shown === "writing"}
+      waiting={shown === "waiting"}
+    />
+  );
+}
+
+/** The paper in its hand: this bot waits for you. Rows say so in words too. */
+function PaperNote({ size }: { size: number }) {
+  const width = size * 0.44;
+  const line = { height: 1.5, borderRadius: 1, backgroundColor: clay.paperInkMuted };
+  return (
+    <View
+      style={{
+        position: "absolute",
+        right: -size * 0.1,
+        bottom: -size * 0.06,
+        width,
+        height: width * 0.87,
+        paddingHorizontal: width * 0.18,
+        gap: width * 0.1,
+        justifyContent: "center",
+        borderRadius: width * 0.14,
+        backgroundColor: clay.paper,
+        transform: [{ rotate: "7deg" }],
+      }}
+    >
+      <View style={line} />
+      <View style={line} />
+      <View style={[line, { width: "60%" }]} />
     </View>
   );
 }
@@ -263,7 +258,7 @@ function MutedBadge({ size }: { size: number }) {
   );
 }
 
-function LegacyBotAvatar({
+function DrawnBotAvatar({
   color,
   size = 54,
   status,
@@ -272,6 +267,7 @@ function LegacyBotAvatar({
   motion = "static",
   composing = false,
   pokeable = false,
+  waiting = false,
 }: {
   color: string;
   size?: number;
@@ -291,6 +287,7 @@ function LegacyBotAvatar({
   composing?: boolean;
   /** A tap plays a little reaction (the activity mark). */
   pokeable?: boolean;
+  waiting?: boolean;
 }) {
   const tokens = useMobileTokens();
   const state = avatarLifeState(status, composing);
@@ -298,8 +295,7 @@ function LegacyBotAvatar({
   // itself that sign, so it carries none.
   const isWorking = isRunWorking(status) && !composing && motion !== "running";
   const parsed = mobileBotAvatarPresentation(color);
-  const fillColor = parsed.kind === "shape" || parsed.kind === "color" ? parsed.color : color;
-  const eyeColor = botEyeInk(fillColor, tokens);
+  const fillColor = clayRamp(color, identity || color).main;
   const onScreen = useAvatarOnScreen();
   const reducedMotion = useReducedMotion();
   const settling = useSettling(state);
@@ -329,20 +325,10 @@ function LegacyBotAvatar({
       >
         <Image source={{ uri: parsed.imageUrl }} style={{ width: size, height: size }} />
       </View>
-    ) : parsed.kind === "shape" ? (
-      <ShippedShapeAvatar
-        color={parsed.color}
-        eyeColor={eyeColor}
-        shapePath={parsed.shapePath}
-        size={size}
-        life={life}
-        bodyStyle={bodyStyle}
-      />
     ) : (
-      <OrganicAvatar
-        color={fillColor}
-        eyeColor={eyeColor}
-        identity={identity}
+      <ClayBody
+        color={color}
+        identity={identity || color}
         size={size}
         life={life}
         bodyStyle={bodyStyle}
@@ -356,6 +342,7 @@ function LegacyBotAvatar({
       ) : null}
       {isWorking ? <WorkingDot size={size} muted={muted} /> : null}
       {muted ? <MutedBadge size={size} /> : null}
+      {waiting && !muted && size >= 24 ? <PaperNote size={size} /> : null}
     </View>
   );
   // A tap is a little toy, not an action, so it stays out of the accessibility tree.
@@ -424,68 +411,38 @@ function useBarEyes(eyes: AvatarEyes, viewBox: string, life: AvatarLife) {
   return [useAnimatedProps(eyeProps(eyes.leftCx)), useAnimatedProps(eyeProps(eyes.rightCx))];
 }
 
-function ShippedShapeAvatar({
+/** The bot in its clay: the light falls from the top left, as on the web. */
+function ClayBody({
   color,
-  eyeColor,
-  shapePath,
-  size,
-  life,
-  bodyStyle,
-}: {
-  color: string;
-  eyeColor: string;
-  shapePath: string;
-  size: number;
-  life: AvatarLife;
-  bodyStyle: BodyStyle;
-}) {
-  const eyes = SHIPPED_BOT_AVATAR_EYES;
-  const [leftEye, rightEye] = useBarEyes(eyes, SHIPPED_BOT_AVATAR_VIEWBOX, life);
-  return (
-    <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
-      <Svg width={size} height={size} viewBox={SHIPPED_BOT_AVATAR_VIEWBOX}>
-        <Path d={shapePath} fill={color} />
-        <G fill={eyeColor}>
-          <AnimatedRect animatedProps={leftEye} width={eyes.width} rx={eyes.width / 2} />
-          <AnimatedRect animatedProps={rightEye} width={eyes.width} rx={eyes.width / 2} />
-        </G>
-      </Svg>
-    </Animated.View>
-  );
-}
-
-function OrganicAvatar({
-  color,
-  eyeColor,
   identity,
   size,
   life,
   bodyStyle,
 }: {
   color: string;
-  eyeColor: string;
-  identity?: string;
+  identity: string;
   size: number;
   life: AvatarLife;
   bodyStyle: BodyStyle;
 }) {
-  const seed = avatarIdentitySeed(identity || color || "#8B5CF6");
-  const eyes = ORGANIC_AVATAR_EYES;
-  const [leftEye, rightEye] = useBarEyes(eyes, ORGANIC_AVATAR_VIEWBOX, life);
+  const gradient = `clay-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const ramp = clayRamp(color, identity);
+  const eyes = SHIPPED_BOT_AVATAR_EYES;
+  const [leftEye, rightEye] = useBarEyes(eyes, SHIPPED_BOT_AVATAR_VIEWBOX, life);
   return (
     <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
-      <Svg width={size} height={size} viewBox={ORGANIC_AVATAR_VIEWBOX}>
-        <Path d={organicAvatarPath(seed)} fill={color} />
-        <G transform={`rotate(${organicAvatarEyeTilt(seed)})`}>
-          {[leftEye, rightEye].map((props, index) => (
-            <AnimatedRect
-              key={index}
-              animatedProps={props}
-              width={eyes.width}
-              rx={eyes.width / 2}
-              fill={eyeColor}
-            />
-          ))}
+      <Svg width={size} height={size} viewBox={SHIPPED_BOT_AVATAR_VIEWBOX}>
+        <Defs>
+          <RadialGradient id={gradient} cx="34%" cy="22%" r="95%">
+            <Stop offset="0" stopColor={ramp.light} />
+            <Stop offset="0.5" stopColor={ramp.main} />
+            <Stop offset="1" stopColor={ramp.deep} />
+          </RadialGradient>
+        </Defs>
+        <Path d={clayBody(color, identity)} fill={`url(#${gradient})`} />
+        <G fill={clay.eye}>
+          <AnimatedRect animatedProps={leftEye} width={eyes.width} rx={eyes.width / 2} />
+          <AnimatedRect animatedProps={rightEye} width={eyes.width} rx={eyes.width / 2} />
         </G>
       </Svg>
     </Animated.View>

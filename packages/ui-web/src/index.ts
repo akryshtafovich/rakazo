@@ -12,6 +12,9 @@ export {
 } from "./bot-avatar.js";
 export type { BotAvatarActivitySource } from "./bot-avatar-activity.js";
 export { BotAvatarActivityProvider } from "./bot-avatar-activity.js";
+export type { ClayState } from "./clay/clay-avatar.js";
+export { ClayAvatar, clayVars } from "./clay/clay-avatar.js";
+export { ClayHeld, ClayPocket } from "./clay/clay-pocket.js";
 export * from "./components/ui/alert-dialog.js";
 export * from "./components/ui/badge.js";
 export * from "./components/ui/button.js";
