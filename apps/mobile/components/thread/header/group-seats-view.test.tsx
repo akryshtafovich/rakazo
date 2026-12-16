@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { clayRamp } from "@rakazo/core";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
@@ -33,19 +34,19 @@ vi.mock("react-native-svg", () => {
     Circle: element("Circle"),
     ClipPath: element("ClipPath"),
     Defs: element("Defs"),
-    Ellipse: element("Ellipse"),
     G: element("G"),
     Image: element("Image"),
     Mask: element("Mask"),
     Path: element("Path"),
+    RadialGradient: element("RadialGradient"),
     Rect: element("Rect"),
+    Stop: element("Stop"),
     Text: element("Text"),
   };
 });
 vi.mock("../../../lib/native/native", () => ({
   native: { systemTertiaryLabel: "tertiary", fill: "fill" },
   useResolvedAppearance: () => "light",
-  useMobileTokens: () => ({ background: "#FFFFFF", foreground: "#141414" }),
 }));
 
 const member = (index: number) => ({
@@ -128,21 +129,23 @@ describe("GroupSeats", () => {
     expect(seats[0]!.querySelector("svg-path")!.getAttribute("data-stroke")).toBe("tertiary");
   });
 
-  it("gives a drawn face the same eye ink as the bot's own avatar", () => {
+  it("draws each face in the bot's own clay, whatever its avatar was before", () => {
     act(() =>
       root.render(
         <GroupSeats
           members={[
             { botId: "bot-a", name: "A", color: "#3EC5A8" },
-            { botId: "bot-b", name: "B", color: "#F5A03C" },
+            { botId: "bot-b", name: "B", color: "#F5A03C::shape_2" },
           ]}
         />,
       ),
     );
-    const eyes = Array.from(container.querySelectorAll("svg-g[data-fill]"), (group) =>
-      group.getAttribute("data-fill"),
+    const clays = Array.from(container.querySelectorAll("svg-radialgradient"), (gradient) =>
+      Array.from(gradient.children, (stop) => stop.getAttribute("data-stopcolor")),
     );
-    // Both bodies are pale, so their eyes stay dark on a light page, as on the bot's own avatar.
-    expect(eyes).toEqual(["#141414", "#141414"]);
+    expect(clays).toEqual([
+      Object.values(clayRamp("#3EC5A8", "bot-a")),
+      Object.values(clayRamp("#F5A03C::shape_2", "bot-b")),
+    ]);
   });
 });

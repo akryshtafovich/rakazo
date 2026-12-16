@@ -1,17 +1,20 @@
 import { useLingui } from "@lingui/react/macro";
 import type { MessageBlock } from "@rakazo/contracts";
 import { typeScale } from "@rakazo/ui-tokens";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import type { ViewProps } from "react-native";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import { paperTokens } from "../../lib/appearance/paper";
 import {
   choiceCardOptions,
   DISMISSED_CHOICE_ANSWER_ID,
 } from "../../lib/messages/message-presentation";
-import { native, useMobileTokens } from "../../lib/native/native";
+import { useMobileTokens } from "../../lib/native/native";
 import { useSave } from "../../lib/query/query";
 import { useThreadReadOnly } from "../../lib/thread/thread-read-only";
+import { MessageStage } from "../clay/paper-card";
+import { stageHeadline } from "../clay/stage-headline";
 import { GlassIconButton } from "../native/glass-icon-button";
 import { NativeSymbol } from "../native/native-symbol";
 import { AskOptionRow } from "./AskOptionRow";
@@ -19,6 +22,7 @@ import { ThreadCard } from "./ThreadCard";
 
 const styles = StyleSheet.create({
   header: { alignItems: "flex-start", flexDirection: "row", gap: 8 },
+  first: { backgroundColor: "transparent", paddingHorizontal: 0 },
   heading: { flex: 1, gap: 2 },
   options: { gap: 8 },
   question: typeScale.cardTitle,
@@ -40,10 +44,14 @@ export function ChoiceCard({
 }) {
   const { t } = useLingui();
   const readOnly = useThreadReadOnly();
-  const tokens = useMobileTokens();
+  const pageTokens = useMobileTokens();
   // Shows the outcome before the thread stream delivers the updated block.
   const [localAnswerId, setLocalAnswerId] = useState<string>();
   const answerId = block.answerId ?? localAnswerId;
+  const open = !readOnly && !answerId;
+  const stage = useContext(MessageStage);
+  const first = open && Boolean(stage.first);
+  const tokens = open && !first ? paperTokens : pageTokens;
   // Dismissing records the server's dismissed answer id, so both outcomes share this path.
   const choice = useSave({
     save: async (optionId: string, send) => {
@@ -61,18 +69,24 @@ export function ChoiceCard({
   if (answerId === DISMISSED_CHOICE_ANSWER_ID) return null;
 
   function submit(optionId: string) {
-    if (!readOnly && !answerId) choice.run(optionId);
+    if (open) choice.run(optionId);
   }
 
   return (
-    <ThreadCard testID="choice-card" sizing="thread" gap={10}>
+    <ThreadCard
+      testID="choice-card"
+      sizing="thread"
+      gap={first ? 20 : 10}
+      paper={open && !first}
+      style={first ? styles.first : undefined}
+    >
       <View style={styles.header}>
         <View style={styles.heading}>
           <Text
             accessibilityRole="header"
             accessibilityActions={accessibilityActions}
             onAccessibilityAction={onAccessibilityAction}
-            style={[styles.question, { color: tokens.foreground }]}
+            style={[first ? stageHeadline : styles.question, { color: tokens.foreground }]}
           >
             {block.question}
           </Text>
@@ -82,7 +96,7 @@ export function ChoiceCard({
             </Text>
           ) : null}
         </View>
-        {!readOnly && !answerId ? (
+        {open ? (
           <GlassIconButton
             testID="choice-card-dismiss"
             accessibilityLabel={t`Dismiss`}
@@ -90,7 +104,7 @@ export function ChoiceCard({
             android="close"
             size={30}
             iconSize={13}
-            fallbackStyle={{ backgroundColor: native.fillPressed }}
+            fallbackStyle={{ backgroundColor: tokens.accent }}
             disabled={busy}
             onPress={() => submit(DISMISSED_CHOICE_ANSWER_ID)}
           />
@@ -102,6 +116,7 @@ export function ChoiceCard({
           return (
             <AskOptionRow
               key={option.id}
+              onPage={first}
               letter={option.letter}
               label={option.label}
               selected={chosen}

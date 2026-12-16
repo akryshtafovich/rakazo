@@ -216,6 +216,19 @@ vi.mock("../routines/routine", async (importOriginal) => ({
   deviceTimeZone: () => "Europe/Berlin",
 }));
 vi.mock("../../components/bots/bot-avatar", () => ({ BotAvatar: () => null }));
+vi.mock("../../components/media/use-image-preview", () => ({ useImagePreview: vi.fn() }));
+vi.mock("react-native-svg", () => {
+  const None = () => null;
+  return {
+    default: None,
+    Defs: None,
+    Ellipse: None,
+    LinearGradient: None,
+    RadialGradient: None,
+    Rect: None,
+    Stop: None,
+  };
+});
 vi.mock("../../components/native/native-switch", () => ({
   NativeSwitch: ({
     accessibilityLabel,

@@ -14,6 +14,7 @@ import type { MobileBot, MobileMessage, MobileSnapshot } from "../../lib/api/mob
 import { blockText } from "../../lib/api/mobile-types";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
+import { paperTokens } from "../../lib/appearance/paper";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { openMobileArtifact } from "../../lib/artifacts/artifact-open";
 import { attachmentGroups } from "../../lib/messages/attachment-groups";
@@ -47,6 +48,7 @@ import { FeedbackReceiptCard } from "../cards/feedback-receipt-card";
 import { ImportSetupCard } from "../cards/ImportSetupCard";
 import { McpApprovalCard } from "../cards/McpApprovalCard";
 import { OutgoingDraftCard } from "../cards/OutgoingDraftCard";
+import { isOpenApproval } from "../cards/open-approval";
 import { RoutineApprovalDetail } from "../cards/routine-approval-detail";
 import {
   formatApprovalAnswer,
@@ -54,6 +56,7 @@ import {
   SettledApprovalRow,
 } from "../cards/SettledApprovalRow";
 import { ToolQuestionCard } from "../cards/ToolQuestionCard";
+import { MessageStage, PaperCard, paperStyles } from "../clay/paper-card";
 import { AttachmentFile } from "../media/attachment-file";
 import { AudioAttachment } from "../media/audio-attachment";
 import { ImageAttachmentDeck } from "../media/image-attachment-deck";
@@ -280,8 +283,11 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
   surfaceGestures?: boolean;
   userBubble?: UserBubble;
 }) {
-  const colorScheme = useResolvedAppearance();
-  const tokens = withUserBubble(mobileTokens(), userBubble);
+  const appearance = useResolvedAppearance();
+  const { sheet } = useContext(MessageStage);
+  const paper = Boolean(sheet) || (canAnswer && message.blocks.some(isOpenApproval));
+  const tokens = paper ? paperTokens : withUserBubble(mobileTokens(), userBubble);
+  const colorScheme = paper ? "light" : appearance;
   const { t } = useLingui();
   const [peerExpanded, setPeerExpanded] = useState(false);
   const outgoing = message.role === "user" && !authorName;
@@ -464,7 +470,8 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
             actionProps={actionProps}
           />
         ) : (
-          <View
+          <PaperCard
+            on={paper}
             style={{
               // No percentage width: the iOS menu host has no definite width to resolve it against.
               maxWidth: 576,
@@ -578,7 +585,7 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
                 )}
               </>
             )}
-          </View>
+          </PaperCard>
         )}
         {appConnectBlocks.map((block, index) => (
           <AppConnectCard
@@ -630,6 +637,7 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
       paddingHorizontal: 14,
       paddingVertical: 12,
       gap: 8,
+      ...(paper ? paperStyles.sheet : null),
     } as const;
     return (
       <View

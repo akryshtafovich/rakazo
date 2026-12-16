@@ -9,12 +9,14 @@ import { useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { MobileMessage } from "../../lib/api/mobile-types";
 import { errorText } from "../../lib/api/user-error";
+import { PaperSurface, paperTokens } from "../../lib/appearance/paper";
 import { plainAskTitle } from "../../lib/cards/ask-title";
 import { useMobileTokens } from "../../lib/native/native";
 import { secretDestinationLabel } from "../../lib/vault/secret-destination";
 import { secretFieldTraits } from "../../lib/vault/secret-field-traits";
 import { vaultKindSymbol } from "../../lib/vault/vault";
 import { SecretAskSheet } from "../cards/secret-ask-sheet";
+import { PaperCard } from "../clay/paper-card";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
 import { VaultItemEditor } from "../vault/vault-item-editor";
@@ -43,7 +45,7 @@ export function AskBlock({
   onDismiss: () => Promise<void>;
   actionProps: MessageActionProps;
 }) {
-  const tokens = useMobileTokens();
+  const pageTokens = useMobileTokens();
   const { t } = useLingui();
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +65,8 @@ export function AskBlock({
   // A login, credential or code is for the run's user, so only they can fill one in; others see
   // the card without fields or buttons.
   const ownerOnly = secretInput && Boolean(ask.credential || ask.oneTimeCode) && !canDismiss;
+  const open = !answered && canAnswer && !ownerOnly;
+  const tokens = open ? paperTokens : pageTokens;
   const destination = ask.credential
     ? secretDestinationLabel(ask.credential)
     : ask.oneTimeCode &&
@@ -137,7 +141,7 @@ export function AskBlock({
         }
       : undefined;
     return (
-      <View style={[askRowStyles.card, { backgroundColor: tokens.card }]}>
+      <PaperCard on={open} style={[askRowStyles.card, { backgroundColor: tokens.card }]}>
         <View style={askRowStyles.row}>
           <VaultTile
             origin={itemType === "login" ? ask.credential.origin : undefined}
@@ -193,46 +197,50 @@ export function AskBlock({
         {error ? (
           <Text style={{ color: tokens.destructive, ...typeScale.caption }}>{error}</Text>
         ) : null}
-        {sheetOpen && loginInput ? (
-          <SecretAskSheet
-            title={title}
-            destination={secretDestinationLabel(ask.credential)}
-            replacedSite={ask.replaces?.origin}
-            // Once any save is accepted, or the viewer is no longer the run's user, the open sheet
-            // clears its own fields, then closes itself.
-            pending={canAnswer && !answered && !ownerOnly}
-            onClose={closeSheet}
-            loginFields={ask.loginFields}
-            onDismiss={dismissFromSheet}
-            onSave={async (fields, remember) => {
-              if (remember) await onAnswer("", fields);
-              else await onAnswer("", fields, false);
-              setSentOnce(!remember);
-              setSaved(true);
-              closeSheet();
-            }}
-          />
-        ) : null}
-        {sheetOpen && (itemType === "card" || itemType === "contact") && !answered ? (
-          <VaultItemEditor
-            kind={itemType}
-            ask
-            title={title}
-            onClose={closeSheet}
-            onDismiss={dismissFromSheet}
-            onSave={async ({ value }) => {
-              if (value === undefined) throw new Error("No value");
-              await onAnswer(value);
-              setSaved(true);
-            }}
-          />
-        ) : null}
-      </View>
+        {/* A sheet is its own screen, in the app's own theme. */}
+        <PaperSurface.Provider value={false}>
+          {sheetOpen && loginInput ? (
+            <SecretAskSheet
+              title={title}
+              destination={secretDestinationLabel(ask.credential)}
+              replacedSite={ask.replaces?.origin}
+              // Once any save is accepted, or the viewer is no longer the run's user, the open sheet
+              // clears its own fields, then closes itself.
+              pending={canAnswer && !answered && !ownerOnly}
+              onClose={closeSheet}
+              loginFields={ask.loginFields}
+              onDismiss={dismissFromSheet}
+              onSave={async (fields, remember) => {
+                if (remember) await onAnswer("", fields);
+                else await onAnswer("", fields, false);
+                setSentOnce(!remember);
+                setSaved(true);
+                closeSheet();
+              }}
+            />
+          ) : null}
+          {sheetOpen && (itemType === "card" || itemType === "contact") && !answered ? (
+            <VaultItemEditor
+              kind={itemType}
+              ask
+              title={title}
+              onClose={closeSheet}
+              onDismiss={dismissFromSheet}
+              onSave={async ({ value }) => {
+                if (value === undefined) throw new Error("No value");
+                await onAnswer(value);
+                setSaved(true);
+              }}
+            />
+          ) : null}
+        </PaperSurface.Provider>
+      </PaperCard>
     );
   }
 
   return (
-    <View
+    <PaperCard
+      on={open}
       style={{
         width: secretInput ? "100%" : "90%",
         borderRadius: 18,
@@ -331,7 +339,7 @@ export function AskBlock({
       {error ? (
         <Text style={{ color: tokens.destructive, ...typeScale.caption }}>{error}</Text>
       ) : null}
-    </View>
+    </PaperCard>
   );
 }
 

@@ -9,6 +9,7 @@ import {
   avatarClipPose,
   avatarFrame,
   avatarPokeFrame,
+  clayRamp,
 } from "@rakazo/core";
 import type { ReactNode } from "react";
 import { act, createElement, useRef } from "react";
@@ -75,9 +76,17 @@ vi.mock("react-native-reanimated", () => {
   };
 });
 vi.mock("react-native-svg", () => {
-  const element = ({ children, fill }: { children?: ReactNode; fill?: string }) =>
-    createElement("div", { "data-fill": fill }, children);
-  return { default: element, Ellipse: element, G: element, Path: element, Rect: element };
+  const element = ({ children, stopColor }: { children?: ReactNode; stopColor?: string }) =>
+    createElement("div", { "data-clay": stopColor }, children);
+  return {
+    default: element,
+    Defs: element,
+    G: element,
+    Path: element,
+    RadialGradient: element,
+    Rect: element,
+    Stop: element,
+  };
 });
 vi.mock("react-native", () => ({
   View: ({
@@ -154,7 +163,7 @@ describe("avatar motion on mobile", () => {
 
   it.each([
     ["a shipped shape", SHAPE],
-    ["an organic avatar", "#FF781C"],
+    ["a plain colour", "#FF781C"],
   ] as const)("plays %s's working clips in the inbox while its bot works", (_, color) => {
     render(<BotAvatar color={color} identity="bot-1" size={62} status="running" motion="lazy" />);
     expect(clockStarted()).toBe(true);
@@ -381,10 +390,10 @@ describe("activity mark", () => {
 
   it("shows each working member of a group in turn, every 2 s", () => {
     render(<ActivityMark bots={bots} atBottom />);
-    const shown = () => container.querySelector("[data-fill]")?.getAttribute("data-fill");
-    expect(shown()).toBe("#2A92FE");
+    const shown = () => container.querySelector("[data-clay]")?.getAttribute("data-clay");
+    expect(shown()).toBe(clayRamp(SHAPE, "bot-a").light);
     act(() => vi.advanceTimersByTime(2000));
-    expect(shown()).toBe("#FF781C");
+    expect(shown()).toBe(clayRamp("#FF781C", "bot-b").light);
   });
 
   it("stops cycling members and pulsing photo dots on a covered screen, and resumes on return", () => {
@@ -404,7 +413,7 @@ describe("activity mark", () => {
         <ActivityMark bots={[photo, bots[0]!]} atBottom />
       </AvatarScreenFocus>,
     );
-    const drawnShown = () => container.querySelector("[data-fill]") !== null;
+    const drawnShown = () => container.querySelector("[data-clay]") !== null;
     act(() => vi.advanceTimersByTime(6000));
     expect(drawnShown()).toBe(false);
     expect(pulsing()).toBe(false);
@@ -470,7 +479,7 @@ describe("activity mark", () => {
     expect(dots()).toBe(3);
     expect(container.querySelector("button")).toBeNull();
     act(() => vi.advanceTimersByTime(2000));
-    expect(container.querySelector("[data-fill]")).not.toBeNull();
+    expect(container.querySelector("[data-clay]")).not.toBeNull();
     act(() => vi.advanceTimersByTime(2000));
     expect(dots()).toBe(3);
   });

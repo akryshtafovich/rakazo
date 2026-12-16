@@ -3,7 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { AgentSkillCatalogEntry } from "@rakazo/contracts";
 import {
   buildComposerMentionOptions,
-  chatUserBubbleColors,
+  isFirstChat,
   isRunWaitingOnUser,
   isRunWorking,
   liveActivityLine,
@@ -96,6 +96,7 @@ import {
 } from "../../lib/thread/thread-voice";
 import { liveEndRunError } from "../../lib/thread/thread-window";
 import { RunErrorSheet } from "../cards/run-error-sheet";
+import { FirstChat } from "../clay/first-chat";
 import { ThreadComposer } from "../composer/thread-composer";
 import { SelectTextSheet } from "../messages/select-text-sheet";
 import { FailedSendBubble } from "./failed-send-bubble";
@@ -360,10 +361,6 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
     if (focused && retryLabel) announceToScreenReader(retryLabel);
   }, [focused, retryLabel]);
   const workingRoutine = workingRoutineName(snap?.activeRuns ?? (snap?.run ? [snap.run] : []));
-  const userBubble = useMemo(
-    () => (!inGroup && titleBot ? chatUserBubbleColors(titleBot.color, titleBot.id) : undefined),
-    [inGroup, titleBot?.color, titleBot?.id],
-  );
   const activeGroupBots = useMemo(() => {
     if (!inGroup) return [];
     const seen = new Set<string>();
@@ -634,7 +631,6 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
     mentionBots,
     currentBot,
     currentBotStatus,
-    userBubble,
     columnWidth,
     readSeq: readBoundary?.visit === readVisit.current.visit ? readBoundary.seq : null,
     markedUnreadMessageId,
@@ -691,7 +687,6 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
       needsModel={needsModel}
       onRetry={() => composer.retry(attempt)}
       onDelete={() => feedback.discard(attempt)}
-      userBubble={userBubble}
     />
   ));
 
@@ -730,7 +725,13 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
             loadEarlierControl={loadEarlierControl}
             failedSendBubbles={failedSendBubbles}
             errorNotice={errorNotice}
-            workingFooter={workingFooter}
+            workingFooter={
+              titleBot && !readOnly && isFirstChat(snap) ? (
+                <FirstChat bot={titleBot} asks={visibleMessages.length > 0} />
+              ) : (
+                workingFooter
+              )
+            }
             loadingNewer={paging.loadingNewer}
             showLatest={showLatest}
           />

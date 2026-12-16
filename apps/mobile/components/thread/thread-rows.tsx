@@ -5,6 +5,7 @@ import {
   continuedSenderMessageIds,
   dismissableAskMessageIds,
   groupVoiceChats,
+  isFirstChat,
   memberName,
   messageAuthorName,
   otherAuthor,
@@ -26,6 +27,7 @@ import { VoiceChatCard } from "../calls/VoiceChatCard";
 import { hasSenderLabelContent } from "./message-bubble";
 import type { MessageRowActions } from "./message-row";
 import { MessageRow } from "./message-row";
+import { ThreadStageRow, useThreadStage } from "./thread-stage";
 import { TimeSeparator } from "./time-separator";
 import { UnreadDivider } from "./unread-divider";
 
@@ -163,6 +165,14 @@ export function useThreadRows({
     prevDismissableAskIds.current = next;
     return next;
   }, [snap, userId]);
+  const stage = useThreadStage({
+    messages: visibleMessages,
+    answerableAskIds,
+    members: snap?.members,
+    bots: mentionBots,
+    readOnly,
+    first: isFirstChat(snap),
+  });
   const prevSeparatorIds = useRef<ReadonlySet<string>>(new Set());
   const separatorIds = useMemo(() => {
     const next = retainSet(prevSeparatorIds.current, timeSeparatorIds(visibleMessages));
@@ -380,7 +390,9 @@ export function useThreadRows({
         />
       </View>
     ) : (
-      renderMessageRow(item.message)
+      <ThreadStageRow stage={stage} messageId={item.message.id}>
+        {renderMessageRow(item.message)}
+      </ThreadStageRow>
     );
 
   const renderItem = useCallback(
@@ -392,6 +404,7 @@ export function useThreadRows({
   const listExtraData = useMemo(
     () => ({
       continuedSenderIds,
+      stage,
       showBotSenderName,
       members: snap?.members,
       activeRuns: snap?.activeRuns,
@@ -425,6 +438,7 @@ export function useThreadRows({
     }),
     [
       continuedSenderIds,
+      stage,
       showBotSenderName,
       snap?.members,
       snap?.activeRuns,

@@ -84,9 +84,9 @@
     { "name": "sprout", "icons": [{ "src": "assets/app-icons/sprout.png" }] },
     { "name": "feet", "icons": [{ "src": "assets/app-icons/feet.png" }] }
   ],
-  "background_color": "#fcfcfc",
+  "background_color": "#ebe7e0",
   "color_scheme_dark": {
-    "background_color": "#1C1A18"
+    "background_color": "#1c1a18"
   },
   "app": {
     "id": "com.rakazo.exact",

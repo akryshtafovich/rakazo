@@ -19,9 +19,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ViewProps } from "react-native";
 import { AppState, Linking, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import { paperTokens } from "../../lib/appearance/paper";
 import { appConnectPresentation } from "../../lib/cards/app-connect";
 import { finishMcpSignIn } from "../../lib/integrations/mcp-oauth";
-import { native, useMobileTokens } from "../../lib/native/native";
+import { useMobileTokens } from "../../lib/native/native";
 import { openExternalUrl } from "../../lib/platform/open-url";
 import { refreshRpcQueries, rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
@@ -82,7 +83,7 @@ export function AppConnectCard({
 }) {
   const { t } = useLingui();
   const readOnly = useThreadReadOnly();
-  const tokens = useMobileTokens();
+  const pageTokens = useMobileTokens();
   const [localStatus, setLocalStatus] = useState<"pending" | "connected">(block.status);
   const preset = mcpPresetForBlock(block);
   const [endpointUrl, setEndpointUrl] = useState(preset?.defaultUrl ?? "");
@@ -282,6 +283,8 @@ export function AppConnectCard({
 
   const busy = connect.pending && !slowWaiting;
   const view = appConnectPresentation({ ...block, status }, busy);
+  const open = view.showAuthorize && !readOnly && !oauthSetupServer;
+  const tokens = open ? paperTokens : pageTokens;
 
   function authorize() {
     if (readOnly || !threadId || !canAuthorize) return;
@@ -293,6 +296,7 @@ export function AppConnectCard({
     <ThreadCard
       sizing="fill"
       gap={8}
+      paper={open}
       accessibilityLabel={t`${ph({ name: block.name })} connection`}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -394,7 +398,7 @@ export function AppConnectCard({
               value={accountName ?? ""}
               editable={!busy}
               onChangeText={setAccountName}
-              placeholderTextColor={native.tertiaryLabel}
+              placeholderTextColor={tokens.faintForeground}
               style={[styles.tokenInput, { borderColor: tokens.border, color: tokens.foreground }]}
             />
           ) : null}
@@ -427,7 +431,7 @@ export function AppConnectCard({
         </View>
       ) : null}
       {view.showAuthorize && devicePrompt ? (
-        <View style={[styles.deviceRow, { backgroundColor: native.fillPressed }]}>
+        <View style={[styles.deviceRow, { backgroundColor: tokens.accent }]}>
           <Text selectable style={[styles.deviceCode, { color: tokens.foreground }]}>
             {devicePrompt.userCode}
           </Text>
@@ -480,7 +484,7 @@ export function AppConnectCard({
               editable={!busy}
               accessibilityLabel={t`Server URL`}
               placeholder={preset?.urlPlaceholder ?? t`https://example.com/mcp`}
-              placeholderTextColor={native.tertiaryLabel}
+              placeholderTextColor={tokens.faintForeground}
               style={[styles.tokenInput, { borderColor: tokens.border, color: tokens.foreground }]}
             />
           ) : null}
@@ -493,7 +497,7 @@ export function AppConnectCard({
               autoCorrect={false}
               editable={!busy}
               placeholder={preset?.credentialHelpUrl ? t`Personal access token` : t`Bearer token`}
-              placeholderTextColor={native.tertiaryLabel}
+              placeholderTextColor={tokens.faintForeground}
               style={[styles.tokenInput, { borderColor: tokens.border, color: tokens.foreground }]}
             />
           ) : null}

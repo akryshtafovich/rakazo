@@ -492,7 +492,7 @@ it("renders saved bot rows without a notification setting", () => {
   expect(avatars.every((avatar) => (avatar as HTMLElement).dataset.motion === "lazy")).toBe(true);
 });
 
-it("says working only while the bot works, and shows nothing beside the time", () => {
+it("says in words when a bot works or waits for you, before its last message", () => {
   const bots = ["running", "waiting_takeover", "waiting_input", "idle"].map(
     (status) =>
       ({ id: status, name: "Helper", preview: "Hi", status, color: "#8B5CF6" }) as MobileBot,
@@ -512,25 +512,27 @@ it("says working only while the bot works, and shows nothing beside the time", (
       />
     )),
   );
-  // A "Needs you" computer card or an ask card is the state; the row must not claim work.
-  expect(rowLabels()).toEqual(["Helper, Working…, Hi", "Helper, Hi", "Helper, Hi", "Helper, Hi"]);
-  // The avatar's motion and corner dot are the only working sign; the time stands alone.
+  expect(rowLabels()).toEqual([
+    "Helper, Working…, Hi",
+    "Helper, Needs you, Hi",
+    "Helper, Needs you, Hi",
+    "Helper, Hi",
+  ]);
   expect(Array.from(container.querySelectorAll("button"), (row) => row.textContent)).toEqual([
-    "HelperHi",
-    "HelperHi",
-    "HelperHi",
+    "HelperWorking…Hi",
+    "HelperNeeds youHi",
+    "HelperNeeds youHi",
     "HelperHi",
   ]);
 });
 
-it("says a ghost bot is waiting on you without marking a read chat unread", () => {
+it("says a bot with a picture is waiting on you without marking a read chat unread", () => {
   const bot = {
     id: "asks",
     name: "Helper",
     preview: "Hi",
     status: "waiting_input",
-    avatarSet: "rakazo",
-    color: "#8B5CF6",
+    color: "data:image/png;base64,AAAA",
   } as MobileBot;
   render(
     <BotRow
@@ -544,7 +546,7 @@ it("says a ghost bot is waiting on you without marking a read chat unread", () =
       onSnooze={action}
     />,
   );
-  expect(rowLabels()).toEqual(["Helper, Needs attention, Hi"]);
+  expect(rowLabels()).toEqual(["Helper, Needs you, Hi"]);
 });
 
 it("ties the pinned tiles' avatars to the pinned row, so they freeze when it scrolls away", () => {

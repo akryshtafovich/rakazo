@@ -250,6 +250,7 @@ export function createInboxStyles() {
       lineHeight: 21,
       writingDirection: "auto",
     },
+    unreadName: { fontWeight: "600" },
     origin: { flexShrink: 1 },
     time: {
       color: native.tertiaryLabel,
@@ -260,14 +261,17 @@ export function createInboxStyles() {
       ...typeScale.secondary,
       writingDirection: "auto",
     },
+    previewRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    previewText: { flex: 1, minWidth: 0 },
+    state: { flexShrink: 0, color: native.label },
     unreadPreview: {
       color: native.label,
       fontWeight: "600",
     },
     unreadDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
+      width: 10,
+      height: 10,
+      borderRadius: 5,
       backgroundColor: tokens.unread,
     },
     spaceHeading: {

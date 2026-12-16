@@ -12,6 +12,7 @@ import type { MobileMessage } from "../api/mobile-types";
 import { messageRowLayout } from "../messages/message-row-layout";
 import { answerThreadMessage } from "../thread/thread-answer";
 
+vi.mock("../../components/bots/bot-avatar", () => ({ BotAvatar: () => null }));
 vi.mock("../native/haptics", () => ({
   hapticImpact: vi.fn(),
   hapticSelection: vi.fn(),

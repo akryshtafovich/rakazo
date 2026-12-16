@@ -1,3 +1,4 @@
+import { contrastRatio } from "@rakazo/core";
 import { darkTokens, lightTokens } from "@rakazo/ui-tokens";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -102,25 +103,7 @@ it.each([
     appearance.realTokens = true;
     try {
       for (const surface of [native.groupedPage, native.groupedCell]) {
-        const bg = String(surface);
-        const fg = String(native.tertiaryLabel);
-        const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
-        const backdrop = rgb(bg);
-        const alpha = Number.parseInt(fg.slice(7, 9), 16) / 255;
-        const composite = rgb(fg).map((value, i) => value * alpha + backdrop[i]! * (1 - alpha));
-        const luminance = (channels: number[]) =>
-          channels.reduce((sum, value, i) => {
-            const c = value / 255;
-            return (
-              sum +
-              [0.2126, 0.7152, 0.0722][i]! *
-                (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-            );
-          }, 0);
-        const foreground = luminance(composite);
-        const background = luminance(backdrop);
-        const ratio =
-          (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+        const ratio = contrastRatio(String(native.tertiaryLabel), String(surface));
         expect(ratio).toBeGreaterThanOrEqual(3);
       }
     } finally {
