@@ -14,11 +14,6 @@ const MAX_PITCH = 24;
 const SHIFT_PER_DEGREE = 0.003;
 /** How far in front of the page the pointer floats, in avatar widths: nearer turns sooner. */
 const POINTER_DEPTH = 1.5;
-/**
- * How far the pointer is noticed, in avatar widths. An avatar leads a row of text, so it
- * watches along its row and hands over to the next row's avatar above and below.
- */
-const REACH = { x: 8, y: 1.25 };
 
 interface AvatarGaze {
   /** CSS transform of the body, in view box units. */
@@ -41,7 +36,8 @@ const fixed = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * The head turn of an avatar `size` pixels wide toward a pointer `dx`, `dy` pixels from its
- * centre, drawn in a view box `viewBoxWidth` wide; `null` when the pointer is out of reach.
+ * centre, drawn in a view box `viewBoxWidth` wide; `null` while the avatar has no size. It
+ * notices the pointer anywhere on the page.
  * The pose goes through the same flat projection the mobile clips use, and the eyes also
  * foreshorten by the angle they turned.
  */
@@ -52,11 +48,6 @@ export function avatarGaze(
   viewBoxWidth: number,
 ): AvatarGaze | null {
   if (size <= 0) return null;
-  const distance = Math.hypot(dx / (REACH.x * size), dy / (REACH.y * size));
-  if (distance >= 1) return null;
-  // Full attention over the near half of the reach, easing to none at its edge.
-  const fade = Math.min(1, 2 * (1 - distance));
-  const awake = fade * fade * (3 - 2 * fade);
   // The direction from the face to the pointer, as a unit vector's x and y.
   const length = Math.hypot(dx, dy, POINTER_DEPTH * size);
   const yaw = (dx / length) * MAX_YAW;
@@ -68,9 +59,9 @@ export function avatarGaze(
     x: yaw * SHIFT_PER_DEGREE,
     y: pitch * SHIFT_PER_DEGREE,
   };
-  const frame = avatarFrame(pose, awake);
+  const frame = avatarFrame(pose, 1);
   const unit = viewBoxWidth / AVATAR_MOTION_UNITS;
-  const radians = (awake * Math.PI) / 180;
+  const radians = Math.PI / 180;
   // View box units that make one step, for a move; a scale step moves an edge half a width.
   const move = (STEP_PX * viewBoxWidth) / size;
   const grow = (2 * STEP_PX) / size;
@@ -261,7 +252,7 @@ function watch(element: SVGSVGElement, viewBoxWidth: number) {
 }
 
 /**
- * Turns the avatar's head toward a nearby mouse or pen and back to the front when it leaves.
+ * Turns the avatar's head toward the mouse or pen, wherever on the page it is, and back to the front when it leaves.
  * One pointer listener serves every avatar on the page and exists only while one is mounted;
  * a frame runs only after the pointer moved or the page scrolled or resized under it, and the
  * browser eases each turn as a CSS transition, so a page with a still pointer does no work.

@@ -586,7 +586,6 @@ export function useComputerControls({
   function panelProps(bot: Bot) {
     return {
       ...screenProps,
-      bot,
       computerOpen,
       embeddedScreenUrl: panel === "settings" ? embeddedScreenUrl : null,
       showingRecoveryHint,

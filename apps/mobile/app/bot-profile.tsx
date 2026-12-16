@@ -3,10 +3,10 @@ import { useLingui } from "@lingui/react/macro";
 import { displayName } from "@rakazo/core";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { BotAtComputer } from "../components/bots/bot-at-computer";
 import { useBotEmail, useBotEmailRows } from "../components/bots/bot-email";
 import { botProfileMenuOptions, useBotProfileActions } from "../components/bots/bot-profile-menu";
-import { BotProfilePocket } from "../components/drive/bot-profile-pocket";
 import { glassHeaderOptions } from "../components/native/glass-title";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { NativeSymbol } from "../components/native/native-symbol";
@@ -68,18 +68,18 @@ function BotProfileScreen() {
       <Stack.Screen
         options={{
           ...glassHeaderOptions(name),
-          // The bot's pocket below names the page; the bar title stays for the back menu.
+          // The big name below names the page; the bar title stays for the back menu.
           ...(Platform.OS === "ios" ? { headerTitle: "" } : null),
           ...(botId ? botProfileMenuOptions(actions, t`Bot actions`, tokens.foreground) : null),
         }}
       />
       <View style={styles.identity}>
-        {bot ? <BotProfilePocket bot={bot} name={name} /> : <View style={styles.pocketSpace} />}
-        {bot?.description ? (
-          <Text numberOfLines={3} style={styles.description}>
-            {bot.description}
-          </Text>
-        ) : null}
+        <BotAtComputer
+          bot={bot}
+          name={name}
+          computer={computer?.state}
+          onOpen={() => router.push({ pathname: "/computer", params: { botId, name } })}
+        />
         <NativeActionButton
           label={t`Edit`}
           prominence="secondary"
@@ -88,27 +88,6 @@ function BotProfileScreen() {
         />
       </View>
       <SettingsGroup>
-        <SettingsRow
-          key="computer"
-          accessibilityRole="button"
-          chevron="right"
-          title={t`Computer`}
-          leading={
-            <NativeSymbol
-              ios="desktopcomputer"
-              android="desktop-outline"
-              color={tokens.mutedForeground}
-            />
-          }
-          value={
-            computer?.state === "running"
-              ? t`Running`
-              : computer?.state === "suspended"
-                ? t`Asleep`
-                : undefined
-          }
-          onPress={() => router.push({ pathname: "/computer", params: { botId, name } })}
-        />
         <SettingsRow
           key="routines"
           accessibilityRole="button"
@@ -182,10 +161,8 @@ function createStyles() {
     screen: { flex: 1, backgroundColor: native.groupedPage },
     content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32, gap: 28 },
     compactContent: { paddingHorizontal: 8 },
-    identity: { gap: 8 },
-    edit: { alignSelf: "flex-start", marginTop: 4 },
-    pocketSpace: { height: 346 },
-    description: { color: native.label, fontSize: 16, lineHeight: 22 },
+    identity: { gap: 16 },
+    edit: { alignSelf: "flex-start" },
   });
 }
 

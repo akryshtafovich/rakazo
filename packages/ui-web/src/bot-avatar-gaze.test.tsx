@@ -77,15 +77,17 @@ const eachSet = [
 ];
 
 it.each(eachSet.map((node, index) => [index, node] as const))(
-  "turns avatar set %i toward a nearby pointer and back when it moves away",
+  "turns avatar set %i toward the pointer wherever on the page it goes",
   (_, node) => {
     const [svg] = render(node);
     expect(turned(svg!)).toBe(false);
     movePointer(120, 18);
     expect(part(svg!, "eyes")).toMatch(/^translate\(\d/);
     expect(part(svg!, "head")).toMatch(/^translate\(\d/);
-    movePointer(120, 400);
-    expect(turned(svg!)).toBe(false);
+    const near = part(svg!, "head");
+    movePointer(120, 4000);
+    expect(turned(svg!)).toBe(true);
+    expect(part(svg!, "head")).not.toBe(near);
   },
 );
 
@@ -192,15 +194,15 @@ it("turns an avatar that scrolls under a resting pointer", () => {
   const [svg] = render(<BotAvatar color="#14B8A6" identity="bot-a" />);
   box = new DOMRect(0, 400, 36, 36);
   movePointer(120, 18);
-  expect(turned(svg!)).toBe(false);
+  const before = part(svg!, "head");
   box = new DOMRect(0, 0, 36, 36);
   document.body.dispatchEvent(new Event("scroll"));
   flush();
-  expect(turned(svg!)).toBe(true);
+  expect(part(svg!, "head")).not.toBe(before);
   box = new DOMRect(0, 400, 36, 36);
   window.dispatchEvent(new Event("resize"));
   flush();
-  expect(turned(svg!)).toBe(false);
+  expect(part(svg!, "head")).toBe(before);
 });
 
 it("does nothing on scroll or resize while no pointer is held", () => {

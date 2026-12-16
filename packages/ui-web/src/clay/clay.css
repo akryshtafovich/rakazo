@@ -230,7 +230,7 @@
 /* A bot holding the top edge of something: its slip, an open file, the composer. */
 .clay-held {
   position: relative;
-  padding-top: calc(var(--clay-size) * 0.64);
+  padding-top: calc(var(--clay-size) * var(--clay-peek, 0.64));
 }
 
 .clay-held > .clay-avatar {
@@ -246,7 +246,7 @@
 
 .clay-held > .clay-hand {
   --clay-hand: calc(var(--clay-size) * 0.24);
-  top: calc(var(--clay-size) * 0.56);
+  top: calc(var(--clay-size) * (var(--clay-peek, 0.64) - 0.08));
   left: calc(var(--clay-left, 26px) + var(--clay-size) * 0.05);
 }
 

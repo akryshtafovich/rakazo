@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
-import type { Bot, ComputerStatus } from "@rakazo/contracts";
+import type { ComputerStatus } from "@rakazo/contracts";
 import type { ComponentProps } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -9,7 +9,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@rakazo/ui-web", () => ({
-  BotAvatar: () => null,
   Button: ({
     variant: _variant,
     size: _size,
@@ -26,8 +25,6 @@ import { ComputerPanel } from "./computer-panel";
 
 let container: HTMLDivElement;
 let root: Root;
-
-const bot = { id: "bot-1", name: "Ada" } as Bot;
 
 function computer(state: ComputerStatus["state"]): ComputerStatus {
   return {
@@ -57,7 +54,6 @@ async function render(
   await act(async () => {
     root.render(
       <ComputerPanel
-        bot={bot}
         computer={status}
         computerOpen={false}
         embeddedScreenUrl={embeddedScreenUrl}
@@ -97,7 +93,7 @@ it.each([null, computer("stopped"), computer("suspended")])(
   async (status) => {
     const onOpen = await render(status);
     expect(container.querySelector("iframe")).toBeNull();
-    expect(container.querySelector('[data-state="idle"]')?.textContent).toContain("Asleep");
+    expect(container.querySelector('[data-state="idle"]')?.textContent).toBe("Wake");
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[data-testid="computer-preview-open"]')?.click(),
     );
@@ -140,7 +136,7 @@ it("still shows the person's own machine when an older server names it only by k
 
 it("shows a computer of a kind this build does not know like any other", async () => {
   await render({ ...computer("stopped"), kind: "a-provider-since-removed" });
-  expect(container.querySelector('[data-state="idle"]')?.textContent).toContain("Asleep");
+  expect(container.querySelector('[data-state="idle"]')?.textContent).toBe("Wake");
   await render({ ...computer("running"), kind: "a-provider-since-removed" });
   expect(container.querySelector('[data-state="running"]')?.textContent).toContain(
     "Connecting to the screen…",

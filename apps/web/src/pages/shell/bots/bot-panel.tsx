@@ -39,7 +39,8 @@ import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
 import { PanelHeader } from "../panel-header";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
 import { BotAccessSection } from "./bot-access-section";
-import { BotProfilePocket } from "./bot-profile-pocket";
+import { BotFiles } from "./bot-files";
+import { BotProfileHeader } from "./bot-profile-header";
 import {
   ConversationModeRow,
   DescriptionGroup,
@@ -633,16 +634,16 @@ export function BotSettings({
           {headerButtons}
         </PanelHeader>
         <div data-testid="bot-profile-header" className="pb-6">
-          <BotProfilePocket
+          <BotProfileHeader
             bot={{ ...bot, color, avatarSet, description }}
             asleep={computerAsleep}
-            onOpenFiles={onOpenFiles}
+            computer={computer}
             editLook={
               <AvatarStudioPopover
                 value={color}
                 identity={bot.id}
                 status={bot.status}
-                className="absolute bottom-[40%] left-4 z-10"
+                className="absolute inset-x-0 top-0 bottom-5 rounded-full"
                 onGenerate={canGenerateAvatar ? askForPictures : undefined}
                 avatarSet={avatarSet}
                 disabled={!canEdit}
@@ -655,7 +656,7 @@ export function BotSettings({
                   });
                 }}
               >
-                <span className="block size-24" />
+                <span className="block size-full" />
               </AvatarStudioPopover>
             }
             name={
@@ -685,9 +686,7 @@ export function BotSettings({
           ) : null}
         </div>
         <div className="space-y-6">
-          {computer ? (
-            <PanelSection label={<Trans>Computer</Trans>}>{computer}</PanelSection>
-          ) : null}
+          {onOpenFiles ? <BotFiles botId={bot.id} onOpen={onOpenFiles} /> : null}
           {routines ? (
             <PanelSection
               label={
