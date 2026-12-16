@@ -19,26 +19,16 @@ export function BotChoice<T extends string>({
   onChange: (value: T) => void;
 }) {
   const name = useId();
-  const picked = options.findIndex((option) => option.value === value);
   return (
     <fieldset id={id} disabled={disabled} className="min-w-0 disabled:opacity-60">
       <legend className="px-3 pb-1 text-label text-muted-foreground">{label}</legend>
-      <div className="relative grid auto-cols-fr grid-flow-col rounded-[14px] [--along:100%] rtl:[--along:-100%]">
-        {picked < 0 ? null : (
-          <span
-            aria-hidden
-            className="clay-fill absolute inset-y-0 start-0 rounded-[14px] motion-safe:transition-transform motion-safe:duration-150"
-            style={{
-              width: `${100 / options.length}%`,
-              transform: `translateX(calc(var(--along) * ${picked}))`,
-            }}
-          />
-        )}
+      <div className="flex">
         {options.map((option) => (
           <FieldLabel
             key={option.value}
             title={option.label}
-            className="relative flex min-h-10 w-full min-w-0 cursor-pointer items-center justify-center rounded-[14px] px-1.5 text-body text-muted-foreground hover:text-foreground has-checked:font-semibold has-checked:text-(--on-bot) has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            // Wide as its words, so a long name is not cut while short ones have room to spare.
+            className={`flex min-h-10 min-w-0 flex-auto cursor-pointer items-center justify-center rounded-[14px] px-1.5 text-body has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-ring ${option.value === value ? "clay-fill font-semibold" : "text-muted-foreground hover:text-foreground"}`}
           >
             <input
               type="radio"
