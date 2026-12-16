@@ -1,6 +1,6 @@
 {
   "apps/desktop/e2e/setup.spec.ts": 1,
-  "apps/web/e2e/bots/avatar-motion.spec.ts": 3,
+  "apps/web/e2e/bots/avatar-motion.spec.ts": 2,
   "apps/web/e2e/computers/computer-screen-error.spec.ts": 4,
   "apps/web/e2e/pages/pages.spec.ts": 3
 }
