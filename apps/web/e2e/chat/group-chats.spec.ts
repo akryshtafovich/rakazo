@@ -98,10 +98,7 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   await expect(groupAvatar.locator(".clay-avatar")).toHaveCount(2);
   const workingAvatar = groupAvatar.locator('[data-working="true"]');
   await expect(workingAvatar).toHaveCount(1);
-  await expect(workingAvatar.locator(".rakazo-mascot-avatar-body-working")).toHaveCSS(
-    "animation-name",
-    /rakazo-mascot-/,
-  );
+  await expect(workingAvatar.locator(".clay-avatar-body")).toHaveCSS("animation-name", /^clay-/);
   await captureScreenshot(page, testInfo, "group-avatar-active");
   await page.unroute("**/rpc/groups/list");
   await page.unroute("**/rpc/threads/get");

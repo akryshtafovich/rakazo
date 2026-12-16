@@ -109,7 +109,8 @@ export const ClayAvatar = memo(function ClayAvatar({
                 />
               ) : (
                 <g
-                  className="clay-avatar-lids"
+                  // Blinking repaints every frame, so a list of small idle faces holds still.
+                  className={lit ? "clay-avatar-lids" : undefined}
                   fill={clay.eye}
                   style={{ animationDelay: `-${seed % 7}s` }}
                 >

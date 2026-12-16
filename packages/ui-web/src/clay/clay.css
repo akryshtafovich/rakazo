@@ -96,8 +96,9 @@
     animation: clay-wave 3.4s ease-in-out infinite;
   }
 
+  /* The longer state selectors above set `animation`, which would start it again. */
   .clay-avatar[data-paused="true"] * {
-    animation-play-state: paused;
+    animation-play-state: paused !important;
   }
 }
 

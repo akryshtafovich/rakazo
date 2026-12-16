@@ -14,7 +14,7 @@ test("the first chat asks one question and folds it once answered", async ({ pag
   await expect(
     stage.getByRole("heading", { name: "What do you want me on first?", exact: true }),
   ).toBeVisible();
-  await expect(page.getByTestId("composer-lean")).toBeVisible();
+  await expect(page.getByTestId("composer-lean").locator(".clay-avatar")).toBeVisible();
   const option = stage.getByRole("button", { name: /Inbox & email/ });
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
