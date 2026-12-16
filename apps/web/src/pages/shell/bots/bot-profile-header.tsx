@@ -96,7 +96,7 @@ export function BotProfileHeader({
       >
         <div
           // off-scale: the name fills the room beside the bot, so a long one is set smaller.
-          className="-mx-2 px-2 [&>:is(button,span)]:line-clamp-2 [&>:is(button,span)]:-mb-1.5 [&>:is(button,span)]:pb-1.5 font-[560] leading-none tracking-[-0.046em] break-words [&_input]:text-[length:inherit]! [&_input]:leading-none!"
+          className="-mx-2 px-2 [&>:is(button,span)]:line-clamp-2 [&>:is(button,span)]:leading-[1.15] font-[560] leading-none tracking-[-0.046em] break-words [&_input]:text-[length:inherit]! [&_input]:leading-none!"
           style={
             {
               fontSize: inSettings
