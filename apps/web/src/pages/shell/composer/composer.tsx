@@ -80,6 +80,7 @@ const COMPOSER_TEXT = "rk-scroll whitespace-pre-wrap break-words px-0.5 py-0.5 t
 const ComposerBody = memo(function Composer({
   artifactTarget,
   activeName,
+  behind,
   running,
   disabled,
   pendingAttachments,
@@ -118,11 +119,12 @@ const ComposerBody = memo(function Composer({
   point,
   leading,
   enterToSend,
-  sendColors,
   modelPicker,
   docked = false,
 }: {
   activeName?: string;
+  /** Stands behind the bar, held by its top edge: the bot of a first chat. */
+  behind?: ReactNode;
   running: boolean;
   disabled?: boolean;
   pendingAttachments: PendingAttachment[];
@@ -169,8 +171,6 @@ const ComposerBody = memo(function Composer({
   point?: "pill" | "panel";
   leading?: ReactNode;
   enterToSend: boolean;
-  /** The bot's color, as your messages to it wear it; the send button matches them. */
-  sendColors?: { background: string; foreground: string };
   /** The chat's model, shown beside Send when the person turned that on. */
   modelPicker?: ReactNode;
   /** Floating over an open page instead of sitting under the chat. */
@@ -659,7 +659,7 @@ const ComposerBody = memo(function Composer({
     <fieldset
       ref={setFieldset}
       aria-label={t`Message composer`}
-      className={`@container/composer relative z-30 m-0 min-w-0 border-0 ${docked || point === "pill" ? "p-0" : point ? "px-2.5 pb-2.5 pt-0" : "px-3 pb-4 pt-0 md:px-[max(1.5rem,calc((100%_-_60rem)/2))] md:pb-6"} [&>*]:pointer-events-auto ${fileDragActive ? "pointer-events-auto" : "pointer-events-none"}`}
+      className={`@container/composer relative z-30 m-0 min-w-0 border-0 ${docked || point === "pill" ? "p-0" : point ? "px-2.5 pb-2.5 pt-0" : "px-3 pb-4 pt-0 md:px-[max(1.5rem,calc((100%_-_47.5rem)/2))] md:pb-6"} [&>*]:pointer-events-auto ${fileDragActive ? "pointer-events-auto" : "pointer-events-none"}`}
     >
       {fileDropOverlay}
       <div role="status" data-testid="composer-announcement" className="sr-only">
@@ -742,6 +742,7 @@ const ComposerBody = memo(function Composer({
           onAction={runSlashAction}
         />
       ) : null}
+      {docked ? null : behind}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Padding redirects to the keyboard-accessible textarea. */}
       <div
         ref={composerBarRef}
@@ -760,10 +761,10 @@ const ComposerBody = memo(function Composer({
           event.preventDefault();
           textareaRef.current?.focus({ preventScroll: true });
         }}
-        className={`grid content-end items-center rounded-[26px] border pe-2.5 ps-3 transition-colors data-[expanded=true]:rounded-[18px] [&_button:disabled]:pointer-events-auto ${
+        className={`grid content-end items-center rounded-[24px] border pe-2.5 ps-3 transition-colors [&_button:disabled]:pointer-events-auto ${
           point === "pill"
             ? "point-pill border-transparent bg-transparent"
-            : `border-border focus-within:border-input ${docked ? "bg-card" : point ? "bg-popover" : "bg-background dark:bg-card"}`
+            : `border-input focus-within:border-faint-foreground ${docked ? "bg-card" : point ? "bg-popover" : "composer-surface bg-card"}`
         } ${grid.bar}`}
       >
         <input
@@ -935,7 +936,7 @@ const ComposerBody = memo(function Composer({
               autoComplete="off"
               dir="auto"
               rows={1}
-              className={`${COMPOSER_TEXT} block max-h-25 min-h-[24px] w-full resize-none overflow-y-auto bg-transparent caret-foreground outline-none placeholder:text-muted-foreground selection:bg-ring/30 disabled:opacity-40 forced-colors:text-[CanvasText] ${imeComposing ? "text-foreground" : "text-transparent selection:text-transparent"}`}
+              className={`${COMPOSER_TEXT} block max-h-25 min-h-[24px] w-full resize-none overflow-y-auto bg-transparent caret-foreground outline-none placeholder:text-faint-foreground selection:bg-ring/30 disabled:opacity-40 forced-colors:text-[CanvasText] ${imeComposing ? "text-foreground" : "text-transparent selection:text-transparent"}`}
             />
             <ComposerMentionHighlights
               ref={mirrorRef}
@@ -956,7 +957,6 @@ const ComposerBody = memo(function Composer({
           talkDisabled={disabled || onCall}
           sendDisabled={sending || !canSend || disabled}
           sending={sending}
-          sendColors={sendColors}
           modelPicker={modelPicker}
           onSend={() => void send()}
           onStop={() => void onStop()}

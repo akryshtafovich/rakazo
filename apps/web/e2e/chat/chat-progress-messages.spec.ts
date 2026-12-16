@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { captureScreenshot } from "../helpers/helpers";
 
 const viewports = [
-  { name: "desktop-1440x900", width: 1440, height: 900, clearance: 84 },
-  { name: "mobile-390x844", width: 390, height: 844, clearance: 80 },
+  { name: "desktop-1440x900", width: 1440, height: 900, clearance: 24 },
+  { name: "mobile-390x844", width: 390, height: 844, clearance: 24 },
 ];
 const states = [
   { name: "active", live: true, reply: "Still finding a free slot…" },

@@ -420,7 +420,7 @@ function PromptAskCard({
       <div className="flex items-start gap-2">
         <div
           className={cn(
-            "min-w-0 flex-1 text-body-lg leading-[1.5] text-foreground",
+            "slip-title min-w-0 flex-1 text-body-lg leading-[1.5] text-foreground",
             routineUpdate && "font-semibold",
             optionQuestion && optionsClosed && "text-foreground/55",
           )}

@@ -27,7 +27,7 @@ test("card actions sit beside the card without scrolling the chat sideways", asy
   for (const width of [1440, 1024, 720]) {
     await page.setViewportSize({ width, height: 900 });
     for (const { scenario, cardId, count } of [
-      { scenario: "secrets", cardId: "secret-ask-card", count: 4 },
+      { scenario: "secrets", cardId: "secret-ask-card", count: 3 },
       { scenario: "rich", cardId: "mcp-approval-card", count: 1 },
       { scenario: "rich", cardId: "product-cards", count: 1 },
     ]) {

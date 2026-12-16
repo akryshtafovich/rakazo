@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
+import { BuiCard } from "../ai/primitives";
 
 type ComputerBlock = Extract<MessageBlock, { kind: "computer" }>;
 
@@ -121,12 +122,9 @@ function PendingComputerCard({
     }
   };
   return (
-    <div
-      data-testid="computer-card"
-      className="w-full rounded-[18px] border border-border bg-muted px-[18px] py-4"
-    >
+    <BuiCard data-testid="computer-card" className="w-full px-[18px] py-4">
       <Header />
-      <div className="mt-3 text-body-lg font-semibold text-foreground">
+      <div className="slip-title mt-3 text-body-lg font-semibold text-foreground">
         {canRelease ? <Trans>Needs you</Trans> : <Trans>Waiting</Trans>}
       </div>
       <div className="mt-0.5 text-body-lg leading-[1.5] text-muted-foreground">
@@ -179,7 +177,7 @@ function PendingComputerCard({
           <Trans>Take control</Trans>
         </Button>
       </FormActions>
-    </div>
+    </BuiCard>
   );
 }
 
@@ -195,10 +193,7 @@ function SettledComputerCard({
   const [expanded, setExpanded] = useState(false);
   const label = stateLabel(block.state);
   return (
-    <div
-      data-testid="computer-card"
-      className="w-full rounded-[18px] border border-border bg-muted"
-    >
+    <div data-testid="computer-card" className="w-full rounded-[14px] border border-border">
       <button
         type="button"
         aria-expanded={expanded}

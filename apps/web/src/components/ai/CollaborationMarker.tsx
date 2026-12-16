@@ -44,8 +44,8 @@ export function CollaborationMarker({
 /** The working bot with what it is doing right now, such as its current tool call. */
 export function ActiveBotGlyph({ bots, label }: { bots: GroupAvatarMember[]; label: string }) {
   return (
-    <div role="status" className="flex min-h-10 min-w-0 items-center gap-2.5 px-1">
-      <GroupAvatar members={bots} size={28} />
+    <div role="status" className="flex min-h-10 min-w-0 items-center gap-3 px-0.5">
+      <GroupAvatar members={bots} size={38} />
       <span
         key={label}
         dir="auto"

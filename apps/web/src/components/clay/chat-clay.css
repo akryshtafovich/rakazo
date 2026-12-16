@@ -1,0 +1,313 @@
+/* Chat surfaces in clay: rows, bubbles, slips, sheets and the first chat. */
+
+/* The picked row and what stands on it. */
+.clay-fill {
+  --destructive: var(--on-bot);
+  --status-working: var(--on-bot);
+}
+
+.clay-fill .clay-avatar > svg {
+  filter: drop-shadow(0 0 3px rgb(25 18 12 / 0.4));
+}
+
+.clay-raised {
+  background: var(--sidebar-accent);
+  box-shadow:
+    inset 0 1px 0 var(--clay-lip),
+    0 1px 3px rgb(0 0 0 / 0.16);
+}
+
+/* Unread wears the bot's color; a group has none of its own, so it stays ink. */
+.clay-unread {
+  background: var(--clay-main, var(--unread));
+}
+
+.clay-fill .clay-unread {
+  background: var(--on-bot);
+}
+
+/* The tail of a bubble points at whoever said it. */
+[data-testid="message-bot-bubble"] {
+  border-radius: 20px;
+  border-end-start-radius: 7px;
+}
+
+[data-testid="message-user-bubble"] {
+  border-radius: 20px;
+  border-end-end-radius: 7px;
+}
+
+/* Lit from above, like everything that stands in front. */
+.composer-surface {
+  box-shadow:
+    inset 0 1px 0 var(--clay-lip),
+    0 10px 30px -20px rgb(0 0 0 / 0.5);
+}
+
+/* A request: the paper, and the bot holding the one that counts. */
+.chat-slip {
+  --clay-left: 26px;
+  width: 100%;
+  min-width: 0;
+  max-width: 540px;
+}
+
+[dir="rtl"] .chat-slip {
+  --clay-left: calc(100% - 26px - var(--clay-size));
+}
+
+/* A question put away leaves nothing to hold. */
+.chat-slip:has(> .clay-held-body:empty) {
+  display: none;
+}
+
+.chat-slip .slip-title {
+  font-weight: 600;
+}
+
+.chat-slip[data-titled] .clay-paper .slip-title {
+  font-size: 19px;
+  line-height: 24px;
+  letter-spacing: -0.03em;
+}
+
+.clay-paper .slip-title {
+  color: var(--paper-ink);
+}
+
+.clay-paper .option-row {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid #dcd3c8;
+  border-radius: 13px;
+}
+
+.clay-paper :has(> .option-row) {
+  display: grid;
+  gap: 7px;
+}
+
+/* Dark-theme field fills would gray the paper, which is light in both themes. */
+.clay-paper
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"],
+    [data-slot="checkbox"]:not([data-checked])
+  ) {
+  background-color: transparent;
+}
+
+/* The mark of a file on its line. */
+.file-mark {
+  position: relative;
+  flex: none;
+  width: 21px;
+  height: 26px;
+  border-radius: 4px 8px 4px 4px;
+  background:
+    linear-gradient(#a59c90, #a59c90) 5px 10px / 11px 1.5px no-repeat,
+    linear-gradient(#a59c90, #a59c90) 5px 14px / 11px 1.5px no-repeat,
+    linear-gradient(#a59c90, #a59c90) 5px 18px / 7px 1.5px no-repeat,
+    var(--paper);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+}
+
+/* The newest file, as the sheet a bot hands over. */
+.chat-sheet {
+  --clay-lean: -1.4deg;
+  width: 236px;
+  max-width: 100%;
+  height: 172px;
+  margin: 6px 0 10px 4px;
+  border-radius: 13px;
+  cursor: pointer;
+}
+
+.chat-sheet:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.chat-sheet-picture {
+  height: 280px;
+}
+
+.chat-sheet-name {
+  display: -webkit-box;
+  flex: none;
+  padding: 12px 14px 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+  letter-spacing: -0.02em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.chat-sheet-detail {
+  flex: none;
+  padding: 3px 14px 0;
+  color: #655c52;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.chat-sheet-body {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.chat-sheet-body > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-sheet-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  padding: 0 14px;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 70%, transparent);
+  color: #4d443b;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.chat-sheet-text b {
+  color: var(--paper-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-sheet-text code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9px;
+  line-height: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-sheet-text .chat-sheet-kind {
+  width: 44px;
+  height: 44px;
+  margin: auto;
+  color: #8f867b;
+}
+
+/* The first chat: one question, and the bot behind the composer. */
+.first-chat {
+  --lean-room: 168px;
+  container-type: inline-size;
+  display: grid;
+  gap: 22px;
+  width: 100%;
+  padding-bottom: var(--lean-room);
+}
+
+[data-message-id]:has(.first-chat),
+[data-testid="transcript"] > .first-chat {
+  margin-top: auto;
+}
+
+.first-chat h1 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(40px, 12cqw, 70px);
+  font-weight: 560;
+  line-height: 0.98;
+  letter-spacing: -0.046em;
+  text-wrap: balance;
+  color: var(--foreground);
+}
+
+/* Scripts with marks above and below the line need the room Latin does not. */
+[dir="rtl"] .first-chat h1 {
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.first-chat-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 540px;
+}
+
+@container (max-width: 420px) {
+  .first-chat-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.composer-lean {
+  --clay-size: 230px;
+  position: relative;
+  height: 0;
+  pointer-events: none !important;
+}
+
+.composer-lean > .clay-avatar {
+  position: absolute;
+  bottom: 0;
+  width: var(--clay-size) !important;
+  height: var(--clay-size) !important;
+  inset-inline-end: 38px;
+  clip-path: inset(-20% -20% 32% -20%);
+  translate: 0 32%;
+}
+
+.composer-lean > .clay-hand {
+  --clay-hand: 40px;
+  top: -14px;
+  inset-inline-end: 218px;
+}
+
+.composer-lean > .clay-hand + .clay-hand {
+  inset-inline-end: 72px;
+}
+
+@media (max-width: 640px) {
+  .first-chat {
+    --lean-room: 120px;
+  }
+
+  .composer-lean {
+    --clay-size: 146px;
+  }
+
+  .composer-lean > .clay-avatar {
+    inset-inline-end: 34px;
+  }
+
+  .composer-lean > .clay-hand {
+    --clay-hand: 30px;
+    top: -9px;
+    inset-inline-end: 150px;
+  }
+
+  .composer-lean > .clay-hand + .clay-hand {
+    inset-inline-end: 44px;
+  }
+}
+
+/* No room for a big bot over a short window or the phone keyboard. */
+@media (max-height: 560px) {
+  .first-chat {
+    --lean-room: 0px;
+  }
+
+  .composer-lean {
+    display: none;
+  }
+}

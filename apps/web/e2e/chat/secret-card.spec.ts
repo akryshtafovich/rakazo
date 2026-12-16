@@ -167,7 +167,9 @@ test("renders masked secret card and saves without putting the value in chat", a
   const history = await rpc(page, "threads/messages", { botId });
   expect(JSON.stringify(history)).not.toContain(secretValue);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(card.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId("settled-request").getByText("Saved", { exact: true }),
+  ).toBeVisible();
   await expect(card.locator("input")).toHaveCount(0);
   await expect(page.getByText(secretValue)).toHaveCount(0);
   await captureScreenshot(page, testInfo, "secret-card-saved");
@@ -359,7 +361,9 @@ test(
     await field.click();
     await paste();
     await card.getByRole("button", { name: "Dismiss", exact: true }).click();
-    await expect(card.getByText("Dismissed", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByTestId("settled-request").getByText("Dismissed", { exact: true }),
+    ).toBeVisible({ timeout: 30_000 });
     await expect(card.locator("input")).toHaveCount(0);
   },
 );
@@ -455,11 +459,15 @@ test("uses a login for this run only when Save to Vault is turned off on its car
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await send.click();
-  await expect(card.getByText("Sent", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("settled-request").getByText("Sent", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
   // Nothing went into the vault, and the answered card still reads Sent after a reload.
   expect(await rpc<unknown[]>(page, "vault/list", { scope: "account" })).toHaveLength(0);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(card.getByText("Sent", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("settled-request").getByText("Sent", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByText(password)).toHaveCount(0);
   await captureScreenshot(page, testInfo, "login-card-sent");
 });

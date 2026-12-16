@@ -37,7 +37,9 @@ test("a bot connects an app inline in a normal chat", async ({ page }, testInfo)
   )?.runId;
   expect(originRun).toBeTruthy();
   await card.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(card.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId("settled-request").getByText("Connected", { exact: true }),
+  ).toBeVisible();
   const beforeIds = new Set(before.messages.map((message) => message.id));
   await expect
     .poll(async () => {
@@ -53,7 +55,9 @@ test("a bot connects an app inline in a normal chat", async ({ page }, testInfo)
     })
     .toBe(true);
   await page.reload();
-  await expect(card.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId("settled-request").getByText("Connected", { exact: true }),
+  ).toBeVisible();
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (value) => document.documentElement.setAttribute("data-theme", value),
@@ -87,7 +91,9 @@ test("one group sign-in resolves both bots' requests", async ({ page }, testInfo
   );
   await captureScreenshot(page, testInfo, "group-app-connect-pending");
   await card.first().getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(card.getByText("Connected", { exact: true })).toHaveCount(2);
+  await expect(
+    page.getByTestId("settled-request").getByText("Connected", { exact: true }),
+  ).toHaveCount(2);
   const beforeIds = new Set(before.messages.map((message) => message.id));
   await expect
     .poll(async () => {
@@ -109,6 +115,8 @@ test("one group sign-in resolves both bots' requests", async ({ page }, testInfo
     })
     .toEqual([firstBotId, peerId].sort());
   await page.reload();
-  await expect(card.getByText("Connected", { exact: true })).toHaveCount(2);
+  await expect(
+    page.getByTestId("settled-request").getByText("Connected", { exact: true }),
+  ).toHaveCount(2);
   await captureScreenshot(page, testInfo, "group-app-connect-connected");
 });

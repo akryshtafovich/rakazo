@@ -34,7 +34,7 @@ export function OptionRow({
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "-mx-2 h-auto w-[calc(100%+1rem)] min-w-0 justify-start gap-3 whitespace-normal px-2 py-2 text-start text-body-lg font-normal",
+        "option-row -mx-2 h-auto w-[calc(100%+1rem)] min-w-0 justify-start gap-3 whitespace-normal px-2 py-2 text-start text-body-lg font-normal",
         (selected || dimmed) && "disabled:opacity-100",
         dimmed && "text-foreground/40",
       )}

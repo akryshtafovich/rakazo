@@ -4,7 +4,7 @@ import type { ComposerMention, SLASH_ACTIONS, SlashActionId } from "@rakazo/core
 import { mentionChipKey, truncateSlashDescription } from "@rakazo/core";
 import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from "@rakazo/ui-web";
 import { ArrowUp, AudioLines, Box, Paperclip, Plus, Settings, Square, X } from "lucide-react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import type { PendingAttachment } from "../chat/chat-shared";
@@ -325,7 +325,6 @@ export function ComposerActions({
   talkDisabled,
   sendDisabled,
   sending,
-  sendColors,
   modelPicker,
   onSend,
   onStop,
@@ -340,22 +339,14 @@ export function ComposerActions({
   talkDisabled: boolean;
   sendDisabled: boolean | undefined;
   sending: boolean;
-  /** The bot's color, as your messages to it wear it; the send button matches them. */
-  sendColors?: { background: string; foreground: string };
   modelPicker?: ReactNode;
   onSend: () => void;
   onStop: () => void;
 }) {
   const { t } = useLingui();
-  // The same chat-user colors your bubbles in this chat wear (set the same way in the transcript).
-  const sendStyle = sendColors
-    ? ({
-        "--chat-user": sendColors.background,
-        "--chat-user-foreground": sendColors.foreground,
-      } as CSSProperties)
-    : undefined;
   const callLabel = voiceCall?.active ? t`Open call` : t`Start voice chat`;
-  const sendClassName = `shrink-0 rounded-full transition-transform active:scale-95 disabled:bg-primary-disabled disabled:text-foreground/30 disabled:opacity-100 ${sendColors ? "bg-chat-user text-chat-user-foreground hover:bg-chat-user/90" : ""}`;
+  const sendClassName =
+    "shrink-0 rounded-full transition-transform active:scale-95 disabled:bg-primary-disabled disabled:text-foreground/30 disabled:opacity-100";
   const voice = showTalk === "voice" && !talkDisabled;
   const sendButton = (
     <Button
@@ -363,7 +354,6 @@ export function ComposerActions({
       aria-label={voice ? t`Talk hands-free` : t`Send`}
       disabled={voice ? false : sendDisabled}
       onClick={voice ? talk.startHandsFree : onSend}
-      style={sendStyle}
       className={sendClassName}
     >
       {voice ? <AudioLines size={16} strokeWidth={2.2} /> : <ArrowUp size={16} strokeWidth={2.2} />}
@@ -389,7 +379,6 @@ export function ComposerActions({
                 data-voice-ready={voiceCall.ready ? "" : undefined}
                 disabled={sending || Boolean(talk.recording) || talk.transcribing}
                 onClick={voiceCall.open}
-                style={sendStyle}
                 className={sendClassName}
               >
                 <AudioLines className="size-[18px]" strokeWidth={2.4} />

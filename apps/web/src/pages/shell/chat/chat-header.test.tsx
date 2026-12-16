@@ -89,7 +89,7 @@ it("clears the macOS traffic lights beside Open navigation on a narrow desktop w
 
   delete window.rakazoDesktop;
   renderHeader();
-  expect(container.querySelector(".app-drag")).toBeNull();
+  expect(container.querySelector('[aria-hidden="true"].app-drag')).toBeNull();
 });
 
 it("shows no gift when the account cannot invite", () => {

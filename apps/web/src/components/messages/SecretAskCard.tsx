@@ -171,7 +171,7 @@ export function SecretAskCard({ block, canAnswer, canDismiss, onAnswer, onDismis
           />
         )}
         <div className="min-w-0 flex-1">
-          <div className="text-body-lg font-medium leading-[1.4] text-foreground">
+          <div className="slip-title text-body-lg font-medium leading-[1.4] text-foreground">
             <ChatMarkdown>{block.text}</ChatMarkdown>
           </div>
           {destination ? (

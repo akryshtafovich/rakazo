@@ -43,6 +43,8 @@ import {
 } from "react";
 import { ActiveBotGlyph } from "../../../components/ai/CollaborationMarker";
 import { VoiceChatCard } from "../../../components/call/VoiceChatCard";
+import { chatStage, isRequestBlock } from "../../../components/clay/chat-stage";
+import { FirstChatQuestion } from "../../../components/clay/first-chat";
 import {
   isDetachedRange,
   lastSelectedText,
@@ -96,6 +98,7 @@ export const Transcript = memo(function Transcript({
   loadingOlder,
   answerableAskIds,
   dismissableAskIds,
+  firstChat = false,
   running,
   workingBots,
   workingRoutine,
@@ -143,6 +146,8 @@ export const Transcript = memo(function Transcript({
   loadingOlder: boolean;
   answerableAskIds: Set<string>;
   dismissableAskIds: Set<string>;
+  /** Nobody wrote here yet, so the bot's opening question fills the chat. */
+  firstChat?: boolean;
   running: boolean;
   workingBots: GroupAvatarMember[];
   workingRoutine?: string;
@@ -303,6 +308,10 @@ export const Transcript = memo(function Transcript({
     [onJumpToMessage],
   );
   const reactionView = useMemo(() => projectMessageReactions(pageView.visibleMessages), [pageView]);
+  const stage = useMemo(
+    () => chatStage(reactionView.visibleMessages, answerableAskIds),
+    [reactionView.visibleMessages, answerableAskIds],
+  );
   const committedSeparateAnswers = useRef<ReturnType<typeof separateAskAnswers>>(new Map());
   const separateAnswers = useMemo(() => {
     const next = separateAskAnswers(reactionView.visibleMessages);
@@ -327,7 +336,8 @@ export const Transcript = memo(function Transcript({
     (message) => !exchanges.lineOf.has(message.id) || exchanges.lines.has(message.id),
   );
   const pointPanel = use(PointPanelContext);
-  const separatorIds = pointPanel ? new Set<string>() : timeSeparatorIds(shownMessages);
+  const separatorIds =
+    pointPanel || firstChat ? new Set<string>() : timeSeparatorIds(shownMessages);
   const unreadDividerId = pointPanel
     ? null
     : unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor, meId);
@@ -764,6 +774,7 @@ export const Transcript = memo(function Transcript({
               {t`Load earlier messages`}
             </Button>
           ) : null}
+          {firstChat && shownItems.length === 0 ? <FirstChatQuestion /> : null}
           {shownItems.map((item) => {
             if (item.kind === "voiceChat") {
               return (
@@ -818,13 +829,8 @@ export const Transcript = memo(function Transcript({
                       className={
                         peerReceipt
                           ? undefined
-                          : message.blocks.some(
-                                (block) =>
-                                  block.kind === "ask" ||
-                                  block.kind === "mcp_approval" ||
-                                  block.kind === "tool_question",
-                              )
-                            ? "relative w-full min-w-0 max-w-[min(calc(100%_-_8rem),36rem)] [@media(hover:none)]:max-w-xl"
+                          : message.blocks.some(isRequestBlock)
+                            ? "relative w-full min-w-0 max-w-[min(calc(100%_-_8rem),540px)] [@media(hover:none)]:max-w-xl"
                             : // Product cards scroll across the transcript, wider than a bubble, but
                               // still leave room for the actions beside them.
                               message.blocks.some((block) => block.kind === "products")
@@ -832,7 +838,6 @@ export const Transcript = memo(function Transcript({
                               : `relative ${
                                   message.blocks.some(
                                     (block) =>
-                                      block.kind === "app_connect" ||
                                       block.kind === "page" ||
                                       block.kind === "computer" ||
                                       block.kind === "phone_call" ||
@@ -861,6 +866,13 @@ export const Transcript = memo(function Transcript({
                         isPageSuperseded={pageView.isSuperseded}
                         canAnswer={answerableAskIds.has(message.id)}
                         canDismiss={dismissableAskIds.has(message.id)}
+                        heldBlock={
+                          stage.held?.messageId === message.id ? stage.held.index : undefined
+                        }
+                        sheetBlock={
+                          stage.sheet?.messageId === message.id ? stage.sheet.index : undefined
+                        }
+                        firstChat={firstChat}
                         onOpenBot={onOpenBot}
                         onOpenPeerMessages={onOpenPeerMessages}
                         peerExchange={exchanges.lines.get(message.id)}

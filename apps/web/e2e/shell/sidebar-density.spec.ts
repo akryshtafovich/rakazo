@@ -47,27 +47,27 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
   await expect(previewRow.locator("[data-roster-preview]")).toHaveCSS("text-overflow", "ellipsis");
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
   await expect(previewRow).toHaveAccessibleName(/Compact Sample.*unread/i);
-  // The unread dot is the one blue in the sidebar, not ink.
+  // The unread dot wears the bot's own color.
   await expect(previewRow.locator("[data-roster-unread-dot]")).toHaveCSS(
     "background-color",
-    "rgb(11, 109, 211)",
+    await previewRow.evaluate((row) => {
+      const probe = document.createElement("i");
+      probe.style.color = "var(--clay-main)";
+      const color = getComputedStyle(row.appendChild(probe)).color;
+      probe.remove();
+      return color;
+    }),
   );
-  // Times are tertiary text; a hovered row takes the light hover fill, lighter than selection.
-  await expect(previewRow.locator("[data-roster-time]")).toHaveCSS(
-    "color",
-    "rgba(28, 28, 28, 0.56)",
-  );
+  // Times are tertiary text; a hovered row takes the light hover fill, the open one its bot's color.
+  await expect(previewRow.locator("[data-roster-time]")).toHaveCSS("color", "rgb(111, 103, 93)");
   await previewRow.hover();
-  await expect(previewRow).toHaveCSS("background-color", "rgba(28, 28, 28, 0.06)");
-  await expect(selectedRow).toHaveCSS("background-color", "rgba(28, 28, 28, 0.08)");
+  await expect(previewRow).toHaveCSS("background-color", "rgba(42, 29, 16, 0.05)");
+  await expect(selectedRow).toHaveClass(/clay-fill/);
   // Once read, the preview is secondary text.
   await rpc(page, "threads/markRead", { botId: previewBot.id });
   await page.reload();
   await expect(previewRow).not.toHaveAttribute("data-roster-unread", "true");
-  await expect(previewRow.locator("[data-roster-preview]")).toHaveCSS(
-    "color",
-    "rgba(28, 28, 28, 0.68)",
-  );
+  await expect(previewRow.locator("[data-roster-preview]")).toHaveCSS("color", "rgb(92, 84, 75)");
   await rpc(page, "threads/markUnread", { botId: previewBot.id });
   await page.reload();
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
@@ -136,13 +136,17 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
   await composer.press("Enter");
   await expect(page.getByTestId("composer-error")).toBeVisible({ timeout: 30_000 });
   await expect(previewRow).toHaveAttribute("data-roster-error", "true");
-  await expect(previewRow.locator('[data-roster-status="error"]')).toContainText("Error");
+  await expect(previewRow.locator('[data-roster-status="error"]')).toContainText(
+    "Could not finish",
+  );
   await captureScreenshot(page, testInfo, "sidebar-density-compact-error");
 
   await selectedRow.click();
   await expect(page).toHaveURL(new RegExp(`/app/${selectedBotId}$`));
   await expect(previewRow).toHaveAttribute("data-roster-error", "true");
-  await expect(previewRow.locator('[data-roster-status="error"]')).toContainText("Error");
+  await expect(previewRow.locator('[data-roster-status="error"]')).toContainText(
+    "Could not finish",
+  );
 
   await previewRow.click();
   const composerError = page.getByTestId("composer-error");

@@ -67,12 +67,12 @@ export function UnreadDivider({ afterSeparator = false }: { afterSeparator?: boo
       data-testid="unread-divider"
       className={`flex select-none items-center gap-2.5 pb-2 ${afterSeparator ? "pt-0" : "pt-3.5"}`}
     >
-      <span aria-hidden="true" className="h-px flex-1 bg-unread opacity-50" />
-      <span className="text-label font-semibold uppercase tracking-[0.5px] text-unread">
+      <span aria-hidden="true" className="h-px flex-1 bg-input" />
+      <span className="text-label font-semibold text-foreground">
         <span aria-hidden="true">{t`New`}</span>
         <span className="sr-only">{t`New messages`}</span>
       </span>
-      <span aria-hidden="true" className="h-px flex-1 bg-unread opacity-50" />
+      <span aria-hidden="true" className="h-px flex-1 bg-input" />
     </div>
   );
 }

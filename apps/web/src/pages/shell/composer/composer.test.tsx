@@ -192,17 +192,6 @@ it.each(["pill", "panel"] as const)(
   },
 );
 
-it("colors the send button like the bot's user bubbles", () => {
-  renderComposer(async () => true, {
-    sendColors: { background: "#9C47E9", foreground: "#FFFFFF" },
-  });
-  const send = () => container?.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
-  expect(send()?.style.getPropertyValue("--chat-user")).toBe("#9C47E9");
-
-  rerenderComposer({ sendColors: undefined });
-  expect(send()?.style.getPropertyValue("--chat-user")).toBe("");
-});
-
 it("shows a readable run error with raw details, while preserving send errors", () => {
   const runError = '429: {"message":"Too many requests","metadata":{"provider":"OpenRouter"}}';
   renderComposer(async () => true, { runError, runErrorId: "failed-run" });
@@ -3061,14 +3050,6 @@ describe("composer growth motion", () => {
     for (const [, timing] of animate.mock.calls as unknown as [unknown, unknown][]) {
       expect(timing).toEqual(COMPOSER_GROW_TIMING);
     }
-  });
-
-  it("eases the bar's corner radius in the same animation as its height", () => {
-    const animate = stubGrowth(false);
-    const textarea = renderComposer(async () => true);
-    type(textarea, "a second line of text");
-    const [keyframes] = animate.mock.calls[0] as unknown as [Keyframe[]];
-    expect(keyframes.map((frame) => frame.borderRadius)).toEqual(["26px", "18px"]);
   });
 
   it("jumps straight to the grown bar under reduced motion", () => {

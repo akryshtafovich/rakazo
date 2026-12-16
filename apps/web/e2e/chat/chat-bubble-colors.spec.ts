@@ -7,9 +7,7 @@ import {
   signup,
 } from "../helpers/helpers";
 
-test("user bubbles stay close to the avatar color with white text in both themes", async ({
-  page,
-}, testInfo) => {
+test("user bubbles stay neutral whatever the bot's color", async ({ page }, testInfo) => {
   await signup(page, `bubble-colors-${Date.now()}@rakazo.test`, "password12", "Bubble Demo");
   await completeOnboarding(page);
   await rpc(page, "bots/update", { botId: activeBotId(page), color: "#FF781C" });
@@ -31,16 +29,10 @@ test("user bubbles stay close to the avatar color with white text in both themes
     await page.evaluate((theme) => localStorage.setItem("rakazo.uiAppearance", theme), theme);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await expect(bubble).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(bubble).toHaveCSS("background-color", "rgb(241, 107, 0)");
-    // Voice chat and Send share the same primary action color.
-    const send = page.getByRole("button", { name: "Send", exact: true });
-    await expect(page.getByTestId("call-button")).toHaveCSS("background-color", "rgb(241, 107, 0)");
-    await captureScreenshot(page, testInfo, `chat-bubble-avatar-color-${theme}`);
-    await composer.fill("And the week after.");
-    await expect(send).toHaveCSS("background-color", "rgb(241, 107, 0)");
-    await expect(send).toHaveCSS("color", "rgb(255, 255, 255)");
-    await captureScreenshot(page, testInfo, `chat-send-button-bot-color-${theme}`);
-    await composer.fill("");
+    await expect(bubble).toHaveCSS(
+      "background-color",
+      theme === "dark" ? "rgb(64, 58, 53)" : "rgb(44, 38, 33)",
+    );
+    await captureScreenshot(page, testInfo, `chat-bubble-neutral-${theme}`);
   }
 });

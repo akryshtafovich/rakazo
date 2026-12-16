@@ -4,7 +4,7 @@ import { computerHoursOut } from "@rakazo/contracts";
 import { isModelRequiredSendError, normalizeRunError, runErrorOffersRetry } from "@rakazo/core";
 import { translateRunError } from "@rakazo/i18n/run-error";
 import { Button, Disclosure } from "@rakazo/ui-web";
-import { FileIcon, RotateCw, X } from "lucide-react";
+import { FileIcon, RotateCw, TriangleAlert, X } from "lucide-react";
 import type { RefObject } from "react";
 import { useEffect, useId, useRef } from "react";
 import { useBilling } from "../../../components/billing/SubscriptionGate";
@@ -158,8 +158,11 @@ export function ComposerError({
       ref={runErrorRef}
       role="alert"
       data-testid="composer-error"
-      className={`mb-3 flex items-center gap-2 rounded-[14px] border px-4 py-2 text-body-sm animate-in fade-in-0 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none ${warning ? "border-warning/40 bg-warning/10 text-warning" : "border-destructive/40 bg-destructive/10 text-destructive"}`}
+      className={`mb-3 flex items-center gap-2.5 rounded-[18px] border px-4 py-2 text-body-sm animate-in fade-in-0 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none ${warning ? "border-warning/40 bg-warning/10 text-warning" : "border-input bg-card text-foreground"}`}
     >
+      {warning ? null : (
+        <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+      )}
       <div className="min-w-0 flex-1">
         {isModelRequiredSendError(sendError) ? (
           <Button
@@ -238,7 +241,7 @@ export function ComposerError({
           onDismissError();
           window.requestAnimationFrame(() => textareaRef.current?.focus());
         }}
-        className={`shrink-0 hover:text-foreground ${warning ? "text-warning" : "text-destructive"}`}
+        className={`shrink-0 hover:text-foreground ${warning ? "text-warning" : "text-muted-foreground"}`}
       >
         <X size={13} strokeWidth={2} />
       </Button>

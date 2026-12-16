@@ -14,7 +14,7 @@ import {
   DialogTitle,
   Spinner,
 } from "@rakazo/ui-web";
-import { Check, Code2, Copy, Download, FileText, Play, X } from "lucide-react";
+import { Check, Copy, Download, Play, X } from "lucide-react";
 import type { RefObject } from "react";
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { speechRate } from "../../lib/calls/speech-rate-preference";
@@ -32,6 +32,7 @@ import { errorText } from "../../lib/query/user-error";
 import { useNearViewport } from "../../lib/use-near-viewport";
 import { BuiCard } from "../ai/primitives";
 import { SpeechRateButton } from "../call/SpeechRateButton";
+import { FileLine, FileSheet } from "../clay/file-sheet";
 import { IconTooltip } from "../IconTooltip";
 import { Notice } from "../Notice";
 import { PdfViewer } from "./PdfViewer";
@@ -44,6 +45,8 @@ type ArtifactFileCardProps = {
   name: string;
   mimeType: string;
   size: number;
+  /** The newest file a bot sent: a sheet of paper instead of a line. */
+  sheet?: boolean;
 };
 
 function isTextPreview(mimeType: string) {
@@ -102,62 +105,62 @@ export function ArtifactFileCard(props: ArtifactFileCardProps) {
   if (!previewable) {
     return (
       <div>
-        <BuiCard className="overflow-hidden">
-          <button
-            type="button"
-            data-message-attachment
-            onClick={() => void startDownload()}
-            className="w-full px-4 py-3 text-start text-body text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
-          >
-            <div className="font-medium">{props.name}</div>
-            <div className="mt-1 flex gap-2 text-muted-foreground">
-              <span>{props.mimeType}</span>
-              <span>{formatSize(props.size)}</span>
-            </div>
-          </button>
-        </BuiCard>
+        {props.sheet ? (
+          <FileSheet
+            {...props}
+            detail={formatSize(props.size)}
+            onOpen={() => void startDownload()}
+          />
+        ) : (
+          <FileLine
+            name={props.name}
+            detail={formatSize(props.size)}
+            onOpen={() => void startDownload()}
+          />
+        )}
         {downloadError ? <DownloadError message={downloadError} /> : null}
       </div>
     );
   }
 
+  const download = (
+    <IconTooltip label={t`Download ${props.name}`}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t`Download ${props.name}`}
+        onClick={() => void startDownload()}
+        className="me-2 text-muted-foreground"
+      >
+        <Download />
+      </Button>
+    </IconTooltip>
+  );
   return (
     <>
       <div>
-        <BuiCard className="flex min-w-[280px] overflow-hidden text-start text-foreground">
-          <button
-            data-message-attachment
-            ref={previewButton}
-            type="button"
-            aria-label={t`Preview ${props.name}`}
-            onClick={() => setPreviewOpen(true)}
-            className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-start hover:bg-accent"
+        {props.sheet ? (
+          <div className="flex max-w-full items-end">
+            <FileSheet
+              {...props}
+              label={t`Preview ${props.name}`}
+              detail={formatSize(props.size)}
+              buttonRef={previewButton}
+              onOpen={() => setPreviewOpen(true)}
+            />
+            {download}
+          </div>
+        ) : (
+          <FileLine
+            name={props.name}
+            detail={formatSize(props.size)}
+            label={t`Preview ${props.name}`}
+            buttonRef={previewButton}
+            onOpen={() => setPreviewOpen(true)}
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-foreground">
-              {props.mimeType === "text/html" ? (
-                <Code2 size={21} strokeWidth={1.8} />
-              ) : (
-                <FileText size={21} strokeWidth={1.8} />
-              )}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-body font-medium">{props.name}</span>
-              <span className="mt-0.5 block text-body-sm text-muted-foreground">
-                {formatSize(props.size)}
-              </span>
-            </span>
-          </button>
-          <IconTooltip label={t`Download ${props.name}`}>
-            <button
-              type="button"
-              aria-label={t`Download ${props.name}`}
-              onClick={() => void startDownload()}
-              className="grid w-14 shrink-0 place-items-center border-s border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              <Download size={19} strokeWidth={1.8} />
-            </button>
-          </IconTooltip>
-        </BuiCard>
+            {download}
+          </FileLine>
+        )}
         {downloadError ? <DownloadError message={downloadError} /> : null}
       </div>
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>

@@ -14,6 +14,7 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
+  clayVars,
   GroupAvatar,
   OptionSelect,
   Tooltip,
@@ -313,14 +314,26 @@ export function SidebarRoster({
                   item.kind === "bot" &&
                   (rosterHasUndismissedRunError(item.chat.runErrorId, dismissedRunErrorIds) ||
                     (active?.id === item.chat.id && Boolean(displayedRunError)));
-                const compactStatusLabel =
-                  (compact || mini || tiles) && item.kind === "bot"
+                const stateLabel =
+                  item.kind === "bot"
                     ? rowError
-                      ? t`Error`
+                      ? compactRosterStatusLabel("failed")
                       : compactRosterStatusLabel(item.chat.status)
                     : null;
+                const compactStatusLabel = compact || mini || tiles ? stateLabel : null;
+                // Only a bot at work, waiting or failed says so; a failure put away shows its message.
+                const rowState =
+                  item.kind === "bot" && item.chat.status === "failed" && !rowError
+                    ? null
+                    : stateLabel;
+                // The one tone of the state, on the row and in its tooltip.
+                const stateTone = rowError
+                  ? "text-destructive"
+                  : workStatusLabel
+                    ? "text-status-working"
+                    : null;
                 const previewLine =
-                  workStatusLabel ??
+                  rowState ??
                   (item.kind === "bot"
                     ? item.chat.preview || (item.chat.status !== "idle" ? item.chat.status : "")
                     : item.chat.preview ||
@@ -347,7 +360,7 @@ export function SidebarRoster({
                     : item.kind === "group"
                       ? item.chat.members
                       : [];
-                const avatarSize = tiles ? 56 : mini ? 40 : compact ? 28 : 38;
+                const avatarSize = tiles ? 56 : mini ? 40 : compact ? 28 : 40;
                 const avatar =
                   item.kind === "bot" ? (
                     <BotAvatar
@@ -473,12 +486,17 @@ export function SidebarRoster({
                           ? "mx-auto size-12 justify-center rounded-xl"
                           : compact
                             ? "w-full min-h-11 gap-2 rounded-xl px-2.5 py-1.5"
-                            : "w-full gap-3 rounded-xl px-2.5 py-[10px]"
+                            : "w-full min-h-15 gap-3 rounded-[17px] px-2.5 py-[7px]"
                     } text-start ${
-                      selected || rosterDropKey === rowDropKey
-                        ? "bg-sidebar-accent"
-                        : "group-hover/row:bg-accent"
+                      selected && item.kind === "bot"
+                        ? "clay-fill"
+                        : selected || rosterDropKey === rowDropKey
+                          ? "clay-raised"
+                          : "group-hover/row:bg-accent"
                     }`}
+                    style={
+                      item.kind === "bot" ? clayVars(item.chat.color, item.chat.id) : undefined
+                    }
                   >
                     {mini || tiles ? (
                       <span className="relative shrink-0">
@@ -502,7 +520,7 @@ export function SidebarRoster({
                             <span
                               aria-hidden="true"
                               data-roster-unread-dot
-                              className="absolute -end-0.5 top-0 size-2 rounded-full bg-unread ring-2 ring-sidebar"
+                              className="clay-unread absolute -end-0.5 top-0 size-2.5 rounded-full ring-2 ring-sidebar"
                             />
                             <span
                               id={`roster-unread-${item.kind}-${item.chat.id}`}
@@ -542,7 +560,7 @@ export function SidebarRoster({
                             <span
                               dir="auto"
                               data-roster-bot-name={item.kind === "bot" ? "" : undefined}
-                              className={`max-w-full shrink-0 truncate text-body-sm text-foreground ${
+                              className={`max-w-full shrink-0 truncate text-foreground ${compact ? "text-body-sm" : "text-body"} ${
                                 item.chat.unread ? "font-semibold" : "font-medium"
                               }`}
                             >
@@ -579,7 +597,7 @@ export function SidebarRoster({
                               <span
                                 aria-hidden="true"
                                 data-roster-unread-dot
-                                className="inline-block h-2 w-2 rounded-full bg-unread"
+                                className="clay-unread inline-block size-2.5 rounded-full"
                               />
                             ) : null}
                           </div>
@@ -610,13 +628,14 @@ export function SidebarRoster({
                         ) : (
                           <div
                             dir="auto"
-                            data-roster-preview={!workStatusLabel ? "true" : undefined}
-                            className={`mt-1 truncate text-label ${
-                              workStatusLabel
-                                ? "font-semibold text-status-working"
+                            data-roster-preview={!rowState ? "true" : undefined}
+                            className={`mt-px truncate text-body-sm ${
+                              stateTone ??
+                              (rowState
+                                ? "font-semibold text-foreground"
                                 : item.chat.unread
-                                  ? "font-medium text-foreground/75"
-                                  : "text-muted-foreground"
+                                  ? "text-foreground"
+                                  : "text-muted-foreground")
                             }`}
                           >
                             {rosterLine}
