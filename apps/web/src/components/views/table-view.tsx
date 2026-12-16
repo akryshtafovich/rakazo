@@ -4,7 +4,6 @@ import {
   Empty,
   EmptyContent,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   Table,
   TableBody,
@@ -13,8 +12,8 @@ import {
   TableHeader,
   TableRow,
 } from "@rakazo/ui-web";
-import { Table2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { EmptyBot } from "../clay/EmptyBot";
 import { collectionRecordTitle, formatFieldValue } from "./record-format";
 
 export function CollectionTableView({
@@ -40,9 +39,7 @@ export function CollectionTableView({
     return (
       <Empty className="py-12">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Table2 aria-hidden="true" />
-          </EmptyMedia>
+          <EmptyBot place="lists" />
           <EmptyTitle>
             {filtered ? <Trans>No matching records</Trans> : <Trans>No records yet</Trans>}
           </EmptyTitle>

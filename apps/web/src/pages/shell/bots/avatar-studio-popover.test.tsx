@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { BotAvatarSet } from "@rakazo/contracts";
+import { clayShapeIndex, SHIPPED_BOT_AVATAR_SHAPE_KEYS } from "@rakazo/core";
 import { DEFAULT_BOT_AVATAR_COLOR } from "@rakazo/ui-web";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
@@ -68,25 +69,19 @@ async function render(value: string, avatarSet?: BotAvatarSet, key = "initial") 
 }
 
 describe("selectable bot icon sets", () => {
-  it("keeps a legacy appearance on open, saves a Minimal switch, and restores the saved set on reload", async () => {
-    await render("#10B981");
-    await click("Customize bot avatar");
-    expect(button("Icon set Original").textContent).toContain("Original");
-    expect(document.querySelector(".rakazo-organic-avatar")).not.toBeNull();
-    expect(changed).not.toHaveBeenCalled();
-    await click("Icon set Original");
-    await click("Minimal");
-    expect(changed).toHaveBeenLastCalledWith("#10B981", "rakazo");
-    expect(document.querySelector(".rakazo-logo-avatar")).not.toBeNull();
-    await render("#10B981", "rakazo", "reload");
-    await click("Customize bot avatar");
-    expect(button("Icon set Minimal").textContent).toContain("Minimal");
-    await click("Icon set Minimal");
-    await click("Original");
-    expect(changed).toHaveBeenLastCalledWith("#10B981", "organic");
-    expect(document.querySelector(".rakazo-organic-avatar")).not.toBeNull();
-    expect(button("wedge")).toBeDefined();
-  });
+  it.each(["organic", "rakazo"] as const)(
+    "shows a bot stored as %s as Clay and changes nothing on open",
+    async (stored) => {
+      await render("#10B981", stored);
+      await click("Customize bot avatar");
+      expect(button("Icon set Clay").textContent).toContain("Clay");
+      expect(button("wedge")).toBeDefined();
+      expect(changed).not.toHaveBeenCalled();
+      await click("Icon set Clay");
+      await click("Graphic");
+      expect(changed).toHaveBeenLastCalledWith("#10B981", "graphic");
+    },
+  );
 
   it.each(["Bot", "Upload"])("opens generation from %s without saving a preset", async (tab) => {
     const generate = vi.fn();
@@ -119,9 +114,9 @@ describe("selectable bot icon sets", () => {
     await click("Customize bot avatar");
     expect(changed).not.toHaveBeenCalled();
     expect(document.querySelector(`img[src="${photo}"]`)).not.toBeNull();
-    await click("Icon set Original");
-    await click("Minimal");
-    expect(changed).toHaveBeenLastCalledWith(DEFAULT_BOT_AVATAR_COLOR, "rakazo");
+    await click("Icon set Clay");
+    await click("Graphic");
+    expect(changed).toHaveBeenLastCalledWith(DEFAULT_BOT_AVATAR_COLOR, "graphic");
     expect(document.querySelector(`img[src="${photo}"]`)).toBeNull();
   });
 
@@ -149,7 +144,7 @@ describe("selectable bot icon sets", () => {
         <BotLookPicker
           value="#FF781C"
           identity="new-bot"
-          organicIdentities={["preview-1"]}
+          isNew
           avatarSet="matte"
           onChange={(next) => changed(next)}
         />,
@@ -163,10 +158,10 @@ describe("selectable bot icon sets", () => {
     expect(button("No accessory").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("keeps accessories when reselecting the bot's own shape", async () => {
+  it("keeps accessories when its own shape is picked again", async () => {
     await render("#FF781C::wear_coffee.wizard.pilot", "organic");
     await click("Customize bot avatar");
-    await click("Own shape");
+    await click(SHIPPED_BOT_AVATAR_SHAPE_KEYS[clayShapeIndex(undefined, "sample-bot")]!);
     expect(changed).not.toHaveBeenCalled();
   });
 
@@ -176,9 +171,8 @@ describe("selectable bot icon sets", () => {
     expect(changed).not.toHaveBeenCalled();
     await click("Color #00C972");
     expect(changed).toHaveBeenLastCalledWith("#00C972::shape_2", undefined);
-    expect(button("Icon set Original").textContent).toContain("Original");
-    await click("Icon set Original");
-    await click("Minimal");
-    expect(changed).toHaveBeenLastCalledWith("#00C972", "rakazo");
+    await click("Icon set Clay");
+    await click("Graphic");
+    expect(changed).toHaveBeenLastCalledWith("#00C972", "graphic");
   });
 });

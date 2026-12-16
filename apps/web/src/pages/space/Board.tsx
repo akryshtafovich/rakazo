@@ -21,7 +21,6 @@ import {
   Empty,
   EmptyContent,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   Field,
   FieldGroup,
@@ -33,9 +32,10 @@ import {
   toast,
 } from "@rakazo/ui-web";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, MessageCircle, Plus, SquareKanban } from "lucide-react";
+import { ChevronLeft, MessageCircle, Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { EmptyBot } from "../../components/clay/EmptyBot";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
 import { AskBotButton } from "../../components/spaces/AskBotButton";
@@ -205,9 +205,7 @@ export function BoardPage() {
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
             <Empty className="pointer-events-auto max-w-md flex-none bg-background/90 backdrop-blur-xs">
               <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <SquareKanban aria-hidden="true" />
-                </EmptyMedia>
+                <EmptyBot place="tasks" />
                 <EmptyTitle>
                   {scope === "board" ? (
                     <Trans>No tasks yet</Trans>

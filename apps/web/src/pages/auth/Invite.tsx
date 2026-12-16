@@ -91,6 +91,7 @@ export function InvitePage() {
   if (state.kind === "invalid" || state.kind === "error") {
     return (
       <AuthFrame
+        failed
         title={
           state.kind === "invalid"
             ? (state.message ?? <Trans>This invite link is no longer valid.</Trans>)
@@ -112,7 +113,7 @@ export function InvitePage() {
   const { spaceName, inviterName } = state.preview;
   return (
     <AuthFrame title={<Trans>Join {spaceName}</Trans>} onSubmit={join}>
-      <p className="-mt-6 text-center text-muted-foreground">
+      <p className="text-center text-muted-foreground">
         <Trans>{inviterName} invited you</Trans>
       </p>
       <SharedSpaceRules className="mt-8" />

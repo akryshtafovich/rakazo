@@ -66,12 +66,12 @@ async function mount(status?: string) {
     ),
   );
 }
-const live = () => container.querySelector<SVGSVGElement>('[data-testid="live"] svg')!;
-it("projects production feed events into the live avatar and subscribes only live Rakazo consumers", async () => {
+const live = () => container.querySelector<HTMLElement>('[data-testid="live"] .clay-avatar')!;
+it("projects production feed events into the live avatar and subscribes only avatars without an activity of their own", async () => {
   const subscribe = vi.spyOn(webLogoAvatarActivity, "subscribe");
   await mount();
-  expect(subscribe).toHaveBeenCalledTimes(1);
-  expect(live().dataset.activity).toBe("idle");
+  expect(subscribe).toHaveBeenCalledTimes(3);
+  expect(live().dataset.state).toBe("idle");
   await act(async () => webLogoAvatarActivity.hydrate("chat", snapshot));
   const steps = [
     [event(1, "thread.meta", { activity: { thinking: true } }), "thinking"],
@@ -96,10 +96,10 @@ it("projects production feed events into the live avatar and subscribes only liv
   ] as const;
   for (const [message, expected] of steps) {
     await act(async () => webLogoAvatarActivity.apply("chat", message));
-    expect(live().dataset.activity).toBe(expected);
-    expect(live().dataset.working).toBe(String(expected !== "idle" && expected !== "error"));
+    expect(live().dataset.state).toBe(expected);
+    expect(live().dataset.working).toBe(String(!["idle", "error", "waiting"].includes(expected)));
   }
-  expect(subscribe).toHaveBeenCalledTimes(1);
+  expect(subscribe).toHaveBeenCalledTimes(3);
 });
 it("retains the live pose through overlapping feed hydration, hidden updates and reconnect", async () => {
   await mount();
@@ -111,7 +111,7 @@ it("retains the live pose through overlapping feed hydration, hidden updates and
     );
   });
   await act(async () => webLogoAvatarActivity.hydrate("call", { ...snapshot, cursor: 1 }));
-  expect(live().dataset.activity).toBe("reading");
+  expect(live().dataset.state).toBe("reading");
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(live().dataset.paused).toBe("true");
@@ -122,7 +122,7 @@ it("retains the live pose through overlapping feed hydration, hidden updates and
     ),
   );
   // A still-open tool remains the most specific activity while the tab is hidden.
-  expect(live().dataset.activity).toBe("reading");
+  expect(live().dataset.state).toBe("reading");
   hidden.mockReturnValue(false);
   await act(async () => document.dispatchEvent(new Event("visibilitychange")));
   expect(live().dataset.paused).toBe("false");
@@ -135,7 +135,7 @@ it("retains the live pose through overlapping feed hydration, hidden updates and
       event(1, "agent.tool.called", { name: "read_file", executionId: "read" }),
     );
   });
-  expect(live().dataset.activity).toBe("working");
+  expect(live().dataset.state).toBe("working");
 });
 
 it("keeps static SVG artwork mounted through rapid live activity changes", async () => {
@@ -147,7 +147,7 @@ it("keeps static SVG artwork mounted through rapid live activity changes", async
     ),
   );
   await act(async () => webLogoAvatarActivity.hydrate("chat", snapshot));
-  const body = container.querySelector(".logo-avatar-art");
+  const body = container.querySelector(".clay-avatar svg");
   const definition = body!.querySelector("defs");
   for (let seq = 1; seq <= 40; seq++) {
     await act(async () =>
@@ -156,12 +156,11 @@ it("keeps static SVG artwork mounted through rapid live activity changes", async
         event(seq, "thread.meta", { activity: { thinking: seq % 2 === 0 } }),
       ),
     );
-    expect(container.querySelector(".rakazo-logo-avatar")!.getAttribute("data-activity")).toBe(
+    expect(container.querySelector(".clay-avatar")!.getAttribute("data-state")).toBe(
       seq % 2 === 0 ? "thinking" : "working",
     );
-    expect(container.querySelector(".logo-avatar-art")).toBe(body);
+    expect(container.querySelector(".clay-avatar svg")).toBe(body);
     expect(body!.querySelector("defs")).toBe(definition);
-    expect(container.querySelectorAll("[data-logo-layer]")).toHaveLength(1);
   }
 });
 
@@ -170,7 +169,7 @@ it("renders generic work elsewhere when the open chat is idle, preserving live d
   await act(async () =>
     webLogoAvatarActivity.hydrate("dm", { threadId: "dm", cursor: 0, botId: "bot-a", run: null }),
   );
-  expect(live().dataset.activity).toBe("working");
+  expect(live().dataset.state).toBe("working");
   expect(live().dataset.working).toBe("true");
   await act(async () => {
     webLogoAvatarActivity.hydrate("group", snapshot);
@@ -179,10 +178,10 @@ it("renders generic work elsewhere when the open chat is idle, preserving live d
       event(1, "agent.tool.called", { name: "read_file", executionId: "read" }),
     );
   });
-  expect(live().dataset.activity).toBe("reading");
+  expect(live().dataset.state).toBe("reading");
   await act(async () => webLogoAvatarActivity.resetSource("group"));
-  expect(live().dataset.activity).toBe("working");
+  expect(live().dataset.state).toBe("working");
   await mount("idle");
-  expect(live().dataset.activity).toBe("idle");
+  expect(live().dataset.state).toBe("idle");
   expect(live().dataset.working).toBe("false");
 });

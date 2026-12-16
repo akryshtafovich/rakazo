@@ -41,3 +41,11 @@ export async function refreshSandboxFromServer(): Promise<Me> {
 export function sandboxCheckFailureMessage(error: unknown): string {
   return errorText(error, t`Could not reach the server`);
 }
+
+/** True only when the server said the computer rests; an unknown one counts as awake. */
+export function isComputerAsleep(computer: ComputerStatus | null): boolean {
+  return (
+    !runsOnUserMachine(computer) &&
+    (computer?.state === "stopped" || computer?.state === "suspended")
+  );
+}

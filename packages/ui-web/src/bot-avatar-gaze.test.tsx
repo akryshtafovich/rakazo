@@ -188,27 +188,6 @@ it("eases the first turn of an avatar that registered while no pointer was held"
   expect(late.style.transitionProperty).toBe("");
 });
 
-it("poses a new logo layer under a resting pointer, and only the newest layer", () => {
-  // Another idle avatar keeps the page's pointer listener, and so the pointer's place, alive.
-  const logo = (activity: "reading" | "idle") => (
-    <>
-      <BotAvatar color="#14B8A6" identity="bot-a" />
-      <BotAvatar color="#F97316" identity="bot-c" avatarSet="rakazo" activity={activity} />
-    </>
-  );
-  const [, svg] = render(logo("reading"));
-  movePointer(120, 18);
-  const posed = () =>
-    [...svg!.querySelectorAll<SVGElement>("[data-avatar-gaze]")].map((p) => p.style.transform);
-  expect(posed().some(Boolean)).toBe(false);
-  render(logo("idle"));
-  flush();
-  expect(posed()).toHaveLength(2);
-  expect(posed().every(Boolean)).toBe(true);
-  const layer = svg!.querySelector("[data-avatar-gaze]")!.closest("[data-logo-layer]")!;
-  expect(layer.getAttribute("data-activity")).toBe("idle");
-});
-
 it("turns an avatar that scrolls under a resting pointer", () => {
   const [svg] = render(<BotAvatar color="#14B8A6" identity="bot-a" />);
   box = new DOMRect(0, 400, 36, 36);

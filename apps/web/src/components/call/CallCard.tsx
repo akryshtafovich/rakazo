@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useNow } from "@rakazo/chat-ui/hooks";
-import { BotAvatar, Button, cn, defaultBotAvatarValue } from "@rakazo/ui-web";
+import type { LogoAvatarActivity } from "@rakazo/core";
+import { BotAvatar, Button, cn } from "@rakazo/ui-web";
 import { Captions, ChevronDown, Mic, MicOff, PhoneOff, Settings } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { CallState } from "../../lib/calls/call-session";
@@ -12,11 +13,18 @@ import {
   useCallSession,
 } from "../../lib/calls/call-session";
 import { useEventListener } from "../../lib/use-event-listener";
-import { CallWindow } from "./CallWindow";
+import { CALL_INK, CALL_SOFT, CallWindow } from "./CallWindow";
 import { SpeechRateButton } from "./SpeechRateButton";
 
-const BARS = [9, 15, 21, 15, 9];
+/** What the character does in each part of a call; its words say the same. */
+const POSES: Record<CallState["phase"], LogoAvatarActivity> = {
+  ringing: "working",
+  listening: "idle",
+  thinking: "thinking",
+  speaking: "working",
+};
 const TRANSCRIPT_LINES = 4;
+const CONTROL = "size-14 rounded-full md:size-12";
 const EDITABLE = /^(?:input|textarea|select)$/i;
 
 function callClock(seconds: number): string {
@@ -63,7 +71,8 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
       data-testid="call-view"
       role="dialog"
       aria-label={t`Call with ${call.botName}`}
-      className="fixed inset-0 z-50 flex flex-col bg-background px-5 pt-[max(env(safe-area-inset-top),12px)] pb-[max(env(safe-area-inset-bottom),24px)] md:inset-auto md:end-4 md:top-16 md:w-[360px] md:rounded-[22px] md:border md:border-border md:bg-card md:px-4 md:pt-2 md:pb-5 md:shadow-lg"
+      bot={{ color: call.botColor, id: call.botId }}
+      className="fixed inset-0 z-50 flex flex-col px-5 pt-[max(env(safe-area-inset-top),12px)] pb-[max(env(safe-area-inset-bottom),24px)] md:inset-auto md:end-4 md:top-16 md:w-[330px] md:rounded-[26px] md:px-3 md:pt-2 md:pb-5"
     >
       <div className="flex items-center gap-1">
         <Button
@@ -105,20 +114,15 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
           onClick={() => {
             if (!onBotScreen) navigate(`/app/${call.botId}`);
           }}
-          className="relative grid size-32 place-items-center md:size-24"
+          className="relative grid size-44 place-items-center rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-ring md:size-32"
         >
-          {ringing ? (
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 animate-ping rounded-full border-2"
-              style={{ borderColor: defaultBotAvatarValue(call.botColor) }}
-            />
-          ) : null}
           <BotAvatar
             avatarSet={call.botAvatarSet}
             color={call.botColor}
             identity={call.botId}
-            size={96}
+            activity={POSES[call.phase]}
+            size={128}
+            className="max-md:scale-[1.35]"
           />
         </button>
         <div className="flex flex-col items-center gap-1 text-center">
@@ -130,26 +134,6 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
             <span aria-live="polite">{ringing ? t`Calling…` : activity}</span>
           </span>
         </div>
-        {!ringing ? (
-          <div className="flex h-7 items-center gap-[4px]" aria-hidden="true">
-            {BARS.map((height, index) => (
-              <span
-                key={`bar-${index + 1}`}
-                className={cn(
-                  "w-1 rounded-full",
-                  call.phase === "speaking"
-                    ? "animate-pulse bg-foreground"
-                    : "animate-pulse bg-muted-foreground/50",
-                )}
-                style={{
-                  height,
-                  animationDelay: `${index * 90}ms`,
-                  animationDuration: call.phase === "speaking" ? "600ms" : "1400ms",
-                }}
-              />
-            ))}
-          </div>
-        ) : null}
       </div>
 
       {call.microphoneError ? (
@@ -158,7 +142,7 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
         </p>
       ) : null}
       {call.transcriptOpen ? (
-        <div className="mb-4 flex flex-col gap-1.5 border-t border-border pt-2.5 text-body leading-[1.45]">
+        <div className="mb-4 flex flex-col gap-1.5 border-t border-(--on-bot)/20 pt-2.5 text-body leading-[1.45]">
           {call.exchanges.slice(-TRANSCRIPT_LINES).map((exchange, index) => (
             <p
               key={`${exchange.role}-${index + 1}-${exchange.text.slice(0, 24)}`}
@@ -172,7 +156,7 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
             </p>
           ))}
           {call.caption || call.heard ? (
-            <p className="truncate text-muted-foreground/70" dir="auto">
+            <p className="truncate text-muted-foreground" dir="auto">
               {call.caption || call.heard}
             </p>
           ) : null}
@@ -185,9 +169,9 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
 
       <div className="flex items-center justify-center gap-3">
         <Button
-          variant={call.muted ? "default" : "secondary"}
+          variant="ghost"
           size="icon-lg"
-          className="size-14 rounded-full md:size-12"
+          className={cn(CONTROL, call.muted ? CALL_INK : CALL_SOFT)}
           aria-label={call.muted ? t`Unmute` : t`Mute`}
           aria-pressed={call.muted}
           onClick={toggleMute}
@@ -195,9 +179,9 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
           {call.muted ? <MicOff className="size-5" /> : <Mic className="size-5" />}
         </Button>
         <Button
-          variant="destructive"
+          variant="ghost"
           size="icon-lg"
-          className="size-14 rounded-full md:size-12"
+          className={cn(CONTROL, CALL_INK)}
           aria-label={t`Hang up`}
           onClick={endCall}
         >

@@ -1,15 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { CollectionField, CollectionRecord } from "@rakazo/contracts";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  useColumnDrag,
-} from "@rakazo/ui-web";
-import { SquareKanban } from "lucide-react";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle, useColumnDrag } from "@rakazo/ui-web";
 import { useId } from "react";
+import { EmptyBot } from "../clay/EmptyBot";
 import { collectionRecordTitle, formatFieldValue } from "./record-format";
 
 const RECORD_DRAG_TYPE = "application/x-rakazo-collection-record";
@@ -60,9 +53,7 @@ export function CollectionBoardView({
     return (
       <Empty className="py-12">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <SquareKanban aria-hidden="true" />
-          </EmptyMedia>
+          <EmptyBot place="lists" />
           <EmptyTitle>
             <Trans>No select field for board view</Trans>
           </EmptyTitle>

@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { CollectionField, CollectionRecord } from "@rakazo/contracts";
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@rakazo/ui-web";
-import { List } from "lucide-react";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@rakazo/ui-web";
 import type { ReactNode } from "react";
+import { EmptyBot } from "../clay/EmptyBot";
 import { collectionRecordTitle, formatFieldValue } from "./record-format";
 
 export function CollectionListView({
@@ -25,9 +25,7 @@ export function CollectionListView({
     return (
       <Empty className="py-12">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <List aria-hidden="true" />
-          </EmptyMedia>
+          <EmptyBot place="lists" />
           <EmptyTitle>
             {filtered ? <Trans>No matching records</Trans> : <Trans>No records yet</Trans>}
           </EmptyTitle>

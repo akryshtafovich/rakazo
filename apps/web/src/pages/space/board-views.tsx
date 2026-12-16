@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Ticket, TicketPriority, TicketStatus } from "@rakazo/contracts";
 import { isTicketCompletedStatus, TICKET_STATUSES } from "@rakazo/contracts";
-import { Badge, Button, SectionHeading, useColumnDrag } from "@rakazo/ui-web";
+import { Badge, BotAvatar, Button, SectionHeading, useColumnDrag } from "@rakazo/ui-web";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -56,6 +56,18 @@ type TicketViewProps = {
   changing: boolean;
   onArchive: (id: string, archived: boolean) => void;
 };
+
+function TicketOwner({ bot }: { bot: Bot | undefined }) {
+  if (!bot) return null;
+  return (
+    <span className="flex min-w-0 max-w-full items-center gap-1.5 text-label text-muted-foreground">
+      <span aria-hidden="true" className="shrink-0">
+        <BotAvatar color={bot.color} avatarSet={bot.avatarSet} identity={bot.id} size={18} />
+      </span>
+      <span className="truncate">{bot.name}</span>
+    </span>
+  );
+}
 
 function TicketActions({
   ticket,
@@ -148,9 +160,7 @@ export function BoardColumns({
                     </span>
                     <span className="w-full wrap-break-word font-medium">{ticket.title}</span>
                     {ticket.assigneeBotId ? (
-                      <span className="text-label text-muted-foreground">
-                        {bots.find((bot) => bot.id === ticket.assigneeBotId)?.name}
-                      </span>
+                      <TicketOwner bot={bots.find((bot) => bot.id === ticket.assigneeBotId)} />
                     ) : null}
                   </button>
                   <div className="absolute top-1 right-1">

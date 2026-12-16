@@ -82,9 +82,9 @@ export function ModelStep({
 
   return (
     <div>
-      <h1 className="text-display font-medium text-foreground">
+      <h2 className="text-heading1 font-semibold text-foreground">
         <Trans>Connect a model</Trans>
-      </h1>
+      </h2>
       {onRetryCatalog ? (
         <Notice tone="error" className="mt-8">
           <Trans>Could not load models.</Trans>{" "}
@@ -93,7 +93,7 @@ export function ModelStep({
           </Button>
         </Notice>
       ) : null}
-      <div className="mt-8 block text-body font-medium text-foreground">
+      <div className="mt-5 block text-body font-medium text-foreground">
         {providerOptions.main.length > 0 ? (
           <div className="grid grid-cols-2 gap-2.5">
             {providerOptions.main.map((option) => {
@@ -298,7 +298,8 @@ export function ModelStep({
       ) : null}
       {error ? <p className="mt-3 text-body text-destructive">{error}</p> : null}
       <Button
-        className="mt-6"
+        className="mt-6 w-full"
+        size="xl"
         disabled={!credits && !canSaveModel}
         onClick={() => void (credits ? fundWithCredits() : saveModel())}
       >

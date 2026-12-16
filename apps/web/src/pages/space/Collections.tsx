@@ -15,7 +15,6 @@ import {
   Empty,
   EmptyContent,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   ListSearchInput,
   SectionHeading,
@@ -41,6 +40,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { EmptyBot } from "../../components/clay/EmptyBot";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
 import { AskBotButton } from "../../components/spaces/AskBotButton";
@@ -444,9 +444,7 @@ export function CollectionsPage() {
         ) : !activeCollection ? (
           <Empty className="py-16">
             <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Table2 aria-hidden="true" />
-              </EmptyMedia>
+              <EmptyBot place="lists" />
               <EmptyTitle>
                 <Trans>No CRM lists yet</Trans>
               </EmptyTitle>

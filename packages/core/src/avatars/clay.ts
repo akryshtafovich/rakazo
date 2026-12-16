@@ -1,4 +1,5 @@
-import { parseBotAvatarValue } from "@rakazo/contracts";
+import type { BotAvatarSet } from "@rakazo/contracts";
+import { isIllustratedSet, parseBotAvatarValue } from "@rakazo/contracts";
 import type { ClayRamp } from "@rakazo/ui-tokens/clay";
 import { clay, clayRamps } from "@rakazo/ui-tokens/clay";
 import { avatarIdentitySeed } from "./avatar-shape.js";
@@ -53,12 +54,22 @@ export function clayRamp(avatarValue: string | undefined, identity: string): Cla
   return RAMP_BY_PALETTE[def.id] ?? derivedRamp(def.hex);
 }
 
-/** The outline a bot wears: the one it was given, or a lasting one picked by its id. */
-export function clayBody(avatarValue: string | undefined, identity: string): string {
+/** Which of the shipped shapes a bot wears: the one it was given, or a lasting one picked by its id. */
+export function clayShapeIndex(avatarValue: string | undefined, identity: string): number {
   const parsed = avatarValue ? parseBotAvatarValue(avatarValue) : undefined;
-  return shippedBotAvatarShapePath(
-    parsed?.kind === "shape"
-      ? parsed.shapeIndex
-      : avatarIdentitySeed(identity) % SHIPPED_BOT_AVATAR_SHAPE_KEYS.length,
-  );
+  return parsed?.kind === "shape"
+    ? parsed.shapeIndex
+    : avatarIdentitySeed(identity) % SHIPPED_BOT_AVATAR_SHAPE_KEYS.length;
+}
+
+export function clayBody(avatarValue: string | undefined, identity: string): string {
+  return shippedBotAvatarShapePath(clayShapeIndex(avatarValue, identity));
+}
+
+/**
+ * The set as people see it. "organic" and "rakazo" are both drawn in clay, so both count as
+ * "organic" in pickers; either stays a valid stored value.
+ */
+export function shownAvatarSet(set: BotAvatarSet | null | undefined): BotAvatarSet {
+  return set && isIllustratedSet(set) ? set : "organic";
 }

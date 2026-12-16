@@ -1,6 +1,7 @@
 import { i18n } from "@lingui/core";
 import type { BotAvatarSet } from "@rakazo/contracts";
 import { BotAvatarSetSchema } from "@rakazo/contracts";
+import { shownAvatarSet } from "@rakazo/core";
 import { avatarMessage } from "./avatar-messages.js";
 import { avatarSetRequest } from "./avatar-set-request.prompt.js";
 
@@ -8,14 +9,17 @@ export function avatarPackOptions(
   value: BotAvatarSet | undefined,
   onChange: (set: BotAvatarSet) => void,
 ) {
-  const choices = BotAvatarSetSchema.options.map((key) => ({ key, label: avatarLabel(key) }));
+  const choices = BotAvatarSetSchema.options
+    .filter((key) => shownAvatarSet(key) === key)
+    .map((key) => ({ key, label: avatarLabel(key) }));
+  const shown = value && shownAvatarSet(value);
   return {
     choices,
-    value: value ?? "",
-    label: avatarLabel(value ?? "organic"),
+    value: shown ?? "",
+    label: avatarLabel(shown ?? "organic"),
     select(key: string) {
       const next = choices.find((choice) => choice.key === key);
-      if (next && next.key !== value) onChange(next.key);
+      if (next && next.key !== shown) onChange(next.key);
     },
   };
 }

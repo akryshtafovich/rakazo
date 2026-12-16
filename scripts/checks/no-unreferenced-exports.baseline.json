@@ -702,7 +702,6 @@
   "packages/core/src/avatars/logo-avatar-motion.ts:LOGO_AVATAR_MOTION_TRACKS",
   "packages/core/src/avatars/logo-avatar-motion.ts:LogoAvatarTraits",
   "packages/core/src/bots/bot-look.ts:BotLookState",
-  "packages/core/src/bots/bot-look.ts:NewBotLook",
   "packages/core/src/bots/bot-messages.ts:BotMessageContext",
   "packages/core/src/bots/bot-sections.ts:BotListSection",
   "packages/core/src/bots/display-name.ts:isOpaqueName",

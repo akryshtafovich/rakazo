@@ -103,7 +103,7 @@ function ChangelogPreview({ id }: { id: ProductChangelogPreviewId }) {
         className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/50 px-2.5 py-2"
       >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent text-foreground">
             <Laptop className="size-3.5" />
           </span>
           <div className="min-w-0">
@@ -126,7 +126,7 @@ function ChangelogPreview({ id }: { id: ProductChangelogPreviewId }) {
       >
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <Terminal className="size-3 text-sky-600 dark:text-sky-400" />
+            <Terminal className="size-3 text-muted-foreground" />
             <span className="text-foreground">linux-sandbox</span>
           </span>
           <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-sans text-emerald-700 dark:text-emerald-400">

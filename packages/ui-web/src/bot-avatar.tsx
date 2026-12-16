@@ -5,9 +5,8 @@ import {
   isIllustratedSet,
   parseBotAvatarValue,
 } from "@rakazo/contracts";
-import type { AvatarEyes, LogoAvatarActivity } from "@rakazo/core";
+import type { LogoAvatarActivity } from "@rakazo/core";
 import {
-  avatarEyeRects,
   botEyeTone,
   DEFAULT_BOT_AVATAR_COLOR,
   isRunWorking,
@@ -36,7 +35,7 @@ export type { BotColorDef };
 export { BOT_COLOR_LIST, BOT_COLORS, DEFAULT_BOT_AVATAR_COLOR, resolvePersonaColorDef };
 
 export const BOT_SHAPES = SHIPPED_BOT_AVATAR_SHAPES;
-export const SHIPPED_SHAPE_KEYS = SHIPPED_BOT_AVATAR_SHAPE_KEYS;
+const SHIPPED_SHAPE_KEYS = SHIPPED_BOT_AVATAR_SHAPE_KEYS;
 const _VIEWBOX = SHIPPED_BOT_AVATAR_VIEWBOX;
 
 export const BOT_MASCOT_SHAPES = SHIPPED_SHAPE_KEYS.map(
@@ -179,10 +178,6 @@ function LiveClayAvatar({
 }: ComponentProps<typeof ClayAvatar> & { status?: string }) {
   const activity = useBotAvatarActivity(props.identity, status);
   return <ClayAvatar {...props} state={activity} />;
-}
-
-export function BarEyes({ eyes }: { eyes: AvatarEyes }) {
-  return avatarEyeRects(eyes).map((rect) => <rect key={rect.x} {...rect} />);
 }
 
 /** Eyes are cut-outs in the page color unless the body is nearly white or black. */

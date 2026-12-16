@@ -179,7 +179,8 @@
   --clay-glow: 0.28;
 }
 
-.clay-paper {
+.clay-paper,
+.clay-paper[data-theme] {
   --background: var(--paper);
   --card: #fff;
   --foreground: var(--paper-ink);

@@ -4,7 +4,7 @@ import type { logoAvatarTraits } from "./logo-avatar-traits.js";
 
 type Track = readonly (readonly [number, number])[];
 export type LogoAvatarTraits = ReturnType<typeof logoAvatarTraits>;
-export interface LogoAvatarFrame {
+interface LogoAvatarFrame {
   eyeX: number;
   eyeY: number;
   lid: number;

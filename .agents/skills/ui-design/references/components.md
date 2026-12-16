@@ -151,5 +151,5 @@ media variant sits on `bg-muted`.
 ### Bot identity
 
 Bots carry the only hue in app chrome, from `botColors`. Use the avatar components in
-`packages/ui-web/src` (`bot-avatar`, `group-avatar`, `logo-avatar`, `notification-avatar`).
+`packages/ui-web/src` (`bot-avatar`, `group-avatar`, `notification-avatar`).
 Never tint other UI with a bot colour.
