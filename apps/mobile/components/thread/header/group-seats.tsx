@@ -19,9 +19,7 @@ import Svg, {
   Image,
   Mask,
   Path,
-  RadialGradient,
   Rect,
-  Stop,
   Text as SvgText,
 } from "react-native-svg";
 import type { GroupSeat } from "../../../lib/bots/group-seats";
@@ -33,6 +31,7 @@ import {
   groupSeatsWidth,
 } from "../../../lib/bots/group-seats";
 import { native, useResolvedAppearance } from "../../../lib/native/native";
+import { ClayLight } from "../../clay/clay-light";
 
 type SeatMember = { botId?: string; name?: string; color: string };
 
@@ -188,11 +187,7 @@ function seatArt(member: SeatMember, size: number, key: string): SeatArt {
     outline: (paint) => <Path d={body} {...paint} />,
     face: (
       <>
-        <RadialGradient id={`${key}-clay`} cx="34%" cy="22%" r="95%">
-          <Stop offset="0" stopColor={ramp.light} />
-          <Stop offset="0.5" stopColor={ramp.main} />
-          <Stop offset="1" stopColor={ramp.deep} />
-        </RadialGradient>
+        <ClayLight id={`${key}-clay`} ramp={ramp} />
         <Path d={body} fill={`url(#${key}-clay)`} />
         <G fill={clay.eye}>
           {avatarEyeRects(SHIPPED_BOT_AVATAR_EYES).map((rect) => (

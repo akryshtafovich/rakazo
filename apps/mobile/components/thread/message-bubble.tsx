@@ -48,6 +48,7 @@ import { FeedbackReceiptCard } from "../cards/feedback-receipt-card";
 import { ImportSetupCard } from "../cards/ImportSetupCard";
 import { McpApprovalCard } from "../cards/McpApprovalCard";
 import { OutgoingDraftCard } from "../cards/OutgoingDraftCard";
+import { isOpenApproval } from "../cards/open-approval";
 import { RoutineApprovalDetail } from "../cards/routine-approval-detail";
 import {
   formatApprovalAnswer,
@@ -129,17 +130,6 @@ function MessageBubbleWithMentions({
         }}
       />
     </MessageMentions>
-  );
-}
-
-/** An approval or a question with options, still open. A draft draws its own sheet. */
-function isOpenApproval(block: MessageBlock): boolean {
-  return (
-    block.kind === "ask" &&
-    Boolean(block.actions?.length) &&
-    block.status !== "answered" &&
-    !block.outgoingDraft &&
-    !isUndoableChange(block)
   );
 }
 

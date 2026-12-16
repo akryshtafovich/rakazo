@@ -35,6 +35,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
+import { ClayCrew } from "../components/clay/clay-crew";
+import { stageHeadline } from "../components/clay/stage-headline";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { SocialSignInButtons } from "../components/settings/social-sign-in-buttons";
 import { currentApiBase } from "../lib/api/api";
@@ -379,12 +381,8 @@ export default function SignIn() {
                 ) : null}
                 <Text
                   accessibilityRole="header"
-                  style={{
-                    color: tokens.foreground,
-                    fontSize: 32,
-                    fontWeight: "500",
-                    textAlign: "center",
-                  }}
+                  maxFontSizeMultiplier={1.4}
+                  style={[stageHeadline, { color: tokens.foreground }]}
                 >
                   {resetSent || codeStep
                     ? t`Check your email`
@@ -405,13 +403,13 @@ export default function SignIn() {
                     style={{
                       color: tokens.mutedForeground,
                       fontSize: 15,
-                      textAlign: "center",
                       marginTop: 8,
                     }}
                   >
                     {t`Your team of AI bots`}
                   </Text>
                 ) : null}
+                <ClayCrew />
                 {resetSent ? (
                   <View style={{ alignItems: "center", marginTop: 28 }}>
                     <Pressable

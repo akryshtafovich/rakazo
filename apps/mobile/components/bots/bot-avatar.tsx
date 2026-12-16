@@ -30,11 +30,12 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
 } from "react-native-reanimated";
-import Svg, { Defs, G, Path, RadialGradient, Rect, Stop, SvgXml } from "react-native-svg";
+import Svg, { Defs, G, Path, Rect, SvgXml } from "react-native-svg";
 import type { AvatarLife } from "../../lib/bots/avatar-life";
 import { useAvatarOnScreen, useLife, usePoke, useSettling } from "../../lib/bots/avatar-life";
 import { mobileLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
 import { useMobileTokens } from "../../lib/native/native";
+import { ClayLight } from "../clay/clay-light";
 import { NativeSymbol } from "../native/native-symbol";
 import { ActivityDots } from "./activity-dots";
 
@@ -410,7 +411,7 @@ function useBarEyes(eyes: AvatarEyes, viewBox: string, life: AvatarLife) {
   return [useAnimatedProps(eyeProps(eyes.leftCx)), useAnimatedProps(eyeProps(eyes.rightCx))];
 }
 
-/** The bot in its clay: the light falls from the top left, as on the web. */
+/** The bot in its clay. */
 function ClayBody({
   color,
   identity,
@@ -432,11 +433,7 @@ function ClayBody({
     <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
       <Svg width={size} height={size} viewBox={SHIPPED_BOT_AVATAR_VIEWBOX}>
         <Defs>
-          <RadialGradient id={gradient} cx="34%" cy="22%" r="95%">
-            <Stop offset="0" stopColor={ramp.light} />
-            <Stop offset="0.5" stopColor={ramp.main} />
-            <Stop offset="1" stopColor={ramp.deep} />
-          </RadialGradient>
+          <ClayLight id={gradient} ramp={ramp} />
         </Defs>
         <Path d={clayBody(color, identity)} fill={`url(#${gradient})`} />
         <G fill={clay.eye}>

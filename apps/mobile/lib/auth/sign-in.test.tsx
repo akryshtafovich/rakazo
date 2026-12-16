@@ -99,6 +99,7 @@ vi.mock("react-native", () => {
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+vi.mock("../../components/clay/clay-crew", () => ({ ClayCrew: () => null }));
 vi.mock("../../components/native/native-action-button", () => ({
   NativeActionButton: ({
     label,

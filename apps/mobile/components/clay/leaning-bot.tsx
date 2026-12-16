@@ -1,6 +1,7 @@
 import { clayRamp } from "@rakazo/core";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { BotAvatar } from "../bots/bot-avatar";
+import { ClayHand } from "./clay-hand";
 import type { ClayBot } from "./paper-card";
 
 /**
@@ -11,21 +12,19 @@ export function LeaningBot({
   bot,
   size,
   peek,
+  behind = false,
 }: {
   bot: ClayBot;
   size: number;
   /** How much of the bot shows above the edge, from 0 to 1. */
   peek: number;
+  /** The edge is drawn over the bot, so its hands stop at it. */
+  behind?: boolean;
 }) {
   const height = Math.round(size * peek);
   const width = size * 0.22;
-  const hand = {
-    top: height - width * 0.36,
-    width,
-    height: width * 0.72,
-    borderRadius: width / 2,
-    backgroundColor: clayRamp(bot.color, bot.id).main,
-  };
+  const ramp = clayRamp(bot.color, bot.id);
+  const top = height - width * (behind ? 0.66 : 0.36);
   return (
     <View
       pointerEvents="none"
@@ -36,10 +35,8 @@ export function LeaningBot({
       <View style={{ height, overflow: "hidden" }}>
         <BotAvatar {...bot} identity={bot.id} size={size} activity="idle" />
       </View>
-      <View style={[styles.hand, hand, { left: size * 0.05 }]} />
-      <View style={[styles.hand, hand, { left: size * 0.73 }]} />
+      <ClayHand ramp={ramp} width={width} style={{ top, left: size * 0.05 }} />
+      <ClayHand ramp={ramp} width={width} style={{ top, left: size * 0.73 }} />
     </View>
   );
 }
-
-const styles = StyleSheet.create({ hand: { position: "absolute" } });

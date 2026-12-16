@@ -18,7 +18,7 @@ export function FirstChat({
     <View style={styles.stage}>
       {asks ? null : <StageHeadline>{t`What do you want me on first?`}</StageHeadline>}
       <View style={styles.bot}>
-        <LeaningBot bot={{ id, color, avatarSet }} size={144} peek={0.74} />
+        <LeaningBot bot={{ id, color, avatarSet }} size={144} peek={0.74} behind />
       </View>
     </View>
   );
