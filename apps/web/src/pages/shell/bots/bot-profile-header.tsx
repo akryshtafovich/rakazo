@@ -27,11 +27,16 @@ export function BotProfileHeader({
 }) {
   const activity = useBotAvatarActivity(bot.id, bot.status);
   const resting = asleep && !isRunWorking(bot.status);
-  const look = { identity: bot.id, color: bot.color, size: SIZE };
+  const look = {
+    identity: bot.id,
+    color: bot.color,
+    avatarSet: bot.avatarSet,
+    size: SIZE,
+  };
   const state = resting ? "asleep" : activity;
   const picture =
     isIllustratedSet(bot.avatarSet) || parseBotAvatarValue(bot.color).kind === "image" ? (
-      <BotAvatar {...look} avatarSet={bot.avatarSet} status={bot.status} />
+      <BotAvatar {...look} status={bot.status} />
     ) : undefined;
   return (
     <div className="@container">

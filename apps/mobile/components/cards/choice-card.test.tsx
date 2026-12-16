@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const rpc = vi.hoisted(() => vi.fn());
 const alert = vi.hoisted(() => vi.fn());
 
+vi.mock("../clay/bot-hand", () => ({ BotHand: () => null }));
 vi.mock("../bots/bot-avatar", () => ({ BotAvatar: () => null }));
 vi.mock("react-native", async () => {
   const { createElement } = await import("react");

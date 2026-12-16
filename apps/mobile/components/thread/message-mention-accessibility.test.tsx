@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileSnapshot } from "../../lib/api/mobile-types";
 
+vi.mock("../clay/bot-hand", () => ({ BotHand: () => null }));
 vi.mock("../../lib/native/haptics", () => ({
   hapticImpact: vi.fn(),
   hapticSelection: vi.fn(),

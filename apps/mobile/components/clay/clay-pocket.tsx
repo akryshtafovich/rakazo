@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { BotAvatar } from "../bots/bot-avatar";
-import { ClayHand } from "./clay-hand";
+import { BotHand } from "./bot-hand";
 import type { ClayBot } from "./paper-card";
 
 const SIZES = {
@@ -159,13 +159,13 @@ export function ClayPocket({
         <View style={frontStyle}>{front}</View>
       )}
       <View pointerEvents="none" style={[styles.hands, { top: metrics.inside }]}>
-        <ClayHand
-          ramp={ramp}
+        <BotHand
+          bot={bot}
           width={handWidth}
           style={{ left: metrics.left + metrics.avatar * 0.18, bottom: -handWidth * 0.45 }}
         />
-        <ClayHand
-          ramp={ramp}
+        <BotHand
+          bot={bot}
           width={handWidth}
           style={{ left: metrics.left + metrics.avatar * 0.62, bottom: -handWidth * 0.45 }}
         />

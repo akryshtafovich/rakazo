@@ -10,6 +10,7 @@ import { queryClient } from "../../lib/query/query";
 import { ImportSetupCard } from "./ImportSetupCard";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("../clay/bot-hand", () => ({ BotHand: () => null }));
 vi.mock("../bots/bot-avatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../lib/api/api", () => ({
   rpc: mocks.rpc,

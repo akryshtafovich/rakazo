@@ -80,6 +80,8 @@ vi.mock("react-native-svg", () => {
     createElement("div", { "data-clay": stopColor }, children);
   return {
     default: element,
+    Circle: element,
+    ClipPath: element,
     Defs: element,
     G: element,
     Path: element,

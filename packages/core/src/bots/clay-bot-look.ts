@@ -1,5 +1,6 @@
+import { isIllustratedSet } from "@rakazo/contracts";
 import { SHIPPED_BOT_AVATAR_SHAPE_KEYS } from "../avatars/bot-avatar-shapes.js";
-import { clayShapeIndex, shownAvatarSet } from "../avatars/clay.js";
+import { clayShapeIndex } from "../avatars/clay.js";
 import type { ExistingBotLook, NewBotLook } from "./bot-look.js";
 import { botLookState, botLookWithShape, newBotLook, pickLeastUsed } from "./bot-look.js";
 
@@ -16,7 +17,7 @@ export function newClayBotLook(
   const look = newBotLook(existing, random);
   const worn = existing.flatMap((bot) => {
     const value = bot.color ?? "";
-    if (shownAvatarSet(bot.avatarSet) !== "organic" || botLookState(value).photo) return [];
+    if (isIllustratedSet(bot.avatarSet) || botLookState(value).photo) return [];
     return [clayShapeIndex(value, bot.id ?? "")];
   });
   return { ...look, color: botLookWithShape(look.color, pickLeastUsed(SHAPES, worn, random)) };

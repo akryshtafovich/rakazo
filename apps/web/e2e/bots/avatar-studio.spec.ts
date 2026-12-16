@@ -21,7 +21,7 @@ test("bot settings open Avatar Studio on the Bot tab", async ({ page }, testInfo
   await expect(studio.getByTestId("avatar-studio-bot-tab")).toBeVisible();
 
   const pack = studio.getByTestId("bot-style-select");
-  await expect(pack).toHaveText("Clay");
+  await expect(pack).toHaveText("Mudlings");
   const ownShape = studio.locator('button[aria-pressed="true"]').first();
   const own = (await ownShape.getAttribute("aria-label"))!;
   const other = own === "wedge" ? "hex" : "wedge";

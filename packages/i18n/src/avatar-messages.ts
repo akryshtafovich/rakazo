@@ -1,5 +1,7 @@
 const labels: Record<string, { id: string; message: string }> = {
-  organic: /* i18n */ { id: "Clay", message: "Clay" },
+  organic: /* i18n */ { id: "Mudlings", message: "Mudlings" },
+  fuzz: /* i18n */ { id: "Fuzzballs", message: "Fuzzballs" },
+  gummy: /* i18n */ { id: "Gummies", message: "Gummies" },
   graphic: /* i18n */ { id: "Graphic", message: "Graphic" },
   matte: /* i18n */ { id: "Matte", message: "Matte" },
   birds: /* i18n */ { id: "Birds", message: "Birds" },

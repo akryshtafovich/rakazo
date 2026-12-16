@@ -1,5 +1,5 @@
 import type { BotAvatarSet } from "@rakazo/contracts";
-import { isIllustratedSet, parseBotAvatarValue } from "@rakazo/contracts";
+import { parseBotAvatarValue } from "@rakazo/contracts";
 import type { ClayRamp } from "@rakazo/ui-tokens/clay";
 import { clay, clayRamps } from "@rakazo/ui-tokens/clay";
 import { avatarIdentitySeed } from "./avatar-shape.js";
@@ -67,9 +67,9 @@ export function clayBody(avatarValue: string | undefined, identity: string): str
 }
 
 /**
- * The set as people see it. "organic" and "rakazo" are both drawn in clay, so both count as
- * "organic" in pickers; either stays a valid stored value.
+ * The set as people see it. "rakazo" is drawn like "organic", so it counts as "organic" in
+ * pickers; it stays a valid stored value.
  */
 export function shownAvatarSet(set: BotAvatarSet | null | undefined): BotAvatarSet {
-  return set && isIllustratedSet(set) ? set : "organic";
+  return set && set !== "rakazo" ? set : "organic";
 }

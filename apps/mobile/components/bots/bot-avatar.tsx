@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { BotAvatarSet } from "@rakazo/contracts";
 import { botAvatarPhoto } from "@rakazo/contracts";
-import type { AvatarEyes, AvatarMotionMode, LogoAvatarActivity } from "@rakazo/core";
+import type { AvatarEyes, AvatarMotionMode, ClayEyes, LogoAvatarActivity } from "@rakazo/core";
 import {
   AVATAR_LID_CLOSE,
   AVATAR_MOTION_UNITS,
@@ -15,8 +15,12 @@ import {
   avatarSchedulePose,
   avatarThinkingDot,
   avatarWorkingDot,
+  CLAY_STAGE_SIZE,
   clayBody,
+  clayEyes,
+  clayMaterial,
   clayRamp,
+  GUMMY_SHINE,
   isRunWorking,
   SHIPPED_BOT_AVATAR_EYES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
@@ -30,16 +34,17 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
 } from "react-native-reanimated";
-import Svg, { Defs, G, Path, Rect, SvgXml } from "react-native-svg";
+import Svg, { Circle, G, Rect, SvgXml } from "react-native-svg";
 import type { AvatarLife } from "../../lib/bots/avatar-life";
 import { useAvatarOnScreen, useLife, usePoke, useSettling } from "../../lib/bots/avatar-life";
 import { mobileLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
 import { useMobileTokens } from "../../lib/native/native";
-import { ClayLight } from "../clay/clay-light";
+import { ClaySkin } from "../clay/clay-skin";
 import { NativeSymbol } from "../native/native-symbol";
 import { ActivityDots } from "./activity-dots";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 /** How far (0–1) the face has turned into the typing dots, for a morph of 0–1. */
 function morphGrow(morph: number): number {
@@ -261,6 +266,7 @@ function MutedBadge({ size }: { size: number }) {
 
 function DrawnBotAvatar({
   color,
+  avatarSet,
   size = 54,
   status,
   identity,
@@ -271,6 +277,7 @@ function DrawnBotAvatar({
   waiting = false,
 }: {
   color: string;
+  avatarSet?: BotAvatarSet;
   size?: number;
   status?: string;
   identity?: string;
@@ -329,6 +336,7 @@ function DrawnBotAvatar({
     <ClayBody
       color={color}
       identity={identity || color}
+      avatarSet={avatarSet}
       size={size}
       life={life}
       bodyStyle={bodyStyle}
@@ -411,35 +419,67 @@ function useBarEyes(eyes: AvatarEyes, viewBox: string, life: AvatarLife) {
   return [useAnimatedProps(eyeProps(eyes.leftCx)), useAnimatedProps(eyeProps(eyes.rightCx))];
 }
 
+/** The wet spot on each eye: it moves with the eye, and goes while the eye is shut. */
+function Glints({ eyes, life }: { eyes: ClayEyes; life: AvatarLife }) {
+  const scale = viewBoxUnits(SHIPPED_BOT_AVATAR_VIEWBOX) / AVATAR_MOTION_UNITS;
+  const { dx, dy, r } = eyes.glint;
+  const { cy } = eyes;
+  const glintProps = (cx: number) => () => {
+    "worklet";
+    const state = eyeState(life);
+    return {
+      cx: cx + dx + state.x * scale,
+      cy: cy + dy + state.y * scale,
+      opacity: state.hidden || state.lid < 0.7 ? 0 : 0.9,
+    };
+  };
+  const left = useAnimatedProps(glintProps(eyes.leftCx));
+  const right = useAnimatedProps(glintProps(eyes.rightCx));
+  return (
+    <G fill={GUMMY_SHINE.color}>
+      <AnimatedCircle animatedProps={left} r={r} />
+      <AnimatedCircle animatedProps={right} r={r} />
+    </G>
+  );
+}
+
 /** The bot in its clay. */
 function ClayBody({
   color,
   identity,
+  avatarSet,
   size,
   life,
   bodyStyle,
 }: {
   color: string;
   identity: string;
+  avatarSet?: BotAvatarSet;
   size: number;
   life: AvatarLife;
   bodyStyle: BodyStyle;
 }) {
   const gradient = `clay-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const ramp = clayRamp(color, identity);
-  const eyes = SHIPPED_BOT_AVATAR_EYES;
+  const material = clayMaterial(avatarSet);
+  const special = material === "clay" ? null : clayEyes(material, clayRamp(color, identity), size);
+  const eyes = special ?? SHIPPED_BOT_AVATAR_EYES;
   const [leftEye, rightEye] = useBarEyes(eyes, SHIPPED_BOT_AVATAR_VIEWBOX, life);
   return (
     <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
       <Svg width={size} height={size} viewBox={SHIPPED_BOT_AVATAR_VIEWBOX}>
-        <Defs>
-          <ClayLight id={gradient} ramp={ramp} />
-        </Defs>
-        <Path d={clayBody(color, identity)} fill={`url(#${gradient})`} />
-        <G fill={clay.eye}>
+        <ClaySkin
+          id={gradient}
+          color={color}
+          identity={identity}
+          avatarSet={avatarSet}
+          body={clayBody(color, identity)}
+          coat={size >= CLAY_STAGE_SIZE ? "fine" : "coarse"}
+        />
+        <G fill={special?.fill ?? clay.eye}>
           <AnimatedRect animatedProps={leftEye} width={eyes.width} rx={eyes.width / 2} />
           <AnimatedRect animatedProps={rightEye} width={eyes.width} rx={eyes.width / 2} />
         </G>
+        {special ? <Glints eyes={special} life={life} /> : null}
       </Svg>
     </Animated.View>
   );

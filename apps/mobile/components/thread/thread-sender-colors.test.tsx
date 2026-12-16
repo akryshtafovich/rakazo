@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type { MobileBot, MobileSnapshot } from "../../lib/api/mobile-types";
 
+vi.mock("../clay/bot-hand", () => ({ BotHand: () => null }));
 vi.mock("react-native", () => ({
   Alert: { alert: vi.fn() },
   Appearance: { getColorScheme: () => "dark", addChangeListener: () => ({ remove() {} }) },

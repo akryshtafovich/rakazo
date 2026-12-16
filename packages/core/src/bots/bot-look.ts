@@ -1,5 +1,11 @@
 import type { BotAvatarSet } from "@rakazo/contracts";
-import { BOT_COLORS, parseBotAvatarValue, parseWardrobe, wardrobeValue } from "@rakazo/contracts";
+import {
+  BOT_COLORS,
+  isIllustratedSet,
+  parseBotAvatarValue,
+  parseWardrobe,
+  wardrobeValue,
+} from "@rakazo/contracts";
 import {
   ORGANIC_AVATAR_HEART_FAMILY,
   ORGANIC_AVATAR_LOOKS,
@@ -109,8 +115,8 @@ export function newBotLookInput(
   avatarSet: BotAvatarSet,
   look: NewBotLook,
 ): { color: string; id?: string; avatarFamily?: number } {
-  // Only Original supports studio shapes, so a shape picked before the set was known is dropped.
-  if (avatarSet !== "organic")
+  // A drawn set has no studio shapes, so a shape picked before the set was known is dropped.
+  if (isIllustratedSet(avatarSet) || avatarSet === "rakazo")
     return {
       color: parseWardrobe(look.color) ? look.color : botLookState(look.color).color,
       id: look.id,

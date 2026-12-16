@@ -1,7 +1,10 @@
+import type { BotAvatarSet } from "@rakazo/contracts";
 import { botAvatarPhoto } from "@rakazo/contracts";
 import {
   avatarEyeRects,
   clayBody,
+  clayEyes,
+  clayMaterial,
   clayRamp,
   SHIPPED_BOT_AVATAR_EYES,
   SHIPPED_BOT_AVATAR_VIEWBOX,
@@ -31,9 +34,14 @@ import {
   groupSeatsWidth,
 } from "../../../lib/bots/group-seats";
 import { native, useResolvedAppearance } from "../../../lib/native/native";
-import { ClayLight } from "../../clay/clay-light";
+import { ClaySkin } from "../../clay/clay-skin";
 
-type SeatMember = { botId?: string; name?: string; color: string };
+type SeatMember = {
+  botId?: string;
+  name?: string;
+  color: string;
+  avatarSet?: BotAvatarSet;
+};
 
 type Paint = { fill: ColorValue; stroke?: string; strokeWidth?: number };
 
@@ -176,7 +184,9 @@ function seatArt(member: SeatMember, size: number, key: string): SeatArt {
   }
   const identity = member.botId ?? member.name ?? member.color;
   const body = clayBody(member.color, identity);
-  const ramp = clayRamp(member.color, identity);
+  const material = clayMaterial(member.avatarSet);
+  const eyes =
+    material === "clay" ? null : clayEyes(material, clayRamp(member.color, identity), size);
   const [x, y, units] = SHIPPED_BOT_AVATAR_VIEWBOX.split(" ").map(Number) as [
     number,
     number,
@@ -187,10 +197,16 @@ function seatArt(member: SeatMember, size: number, key: string): SeatArt {
     outline: (paint) => <Path d={body} {...paint} />,
     face: (
       <>
-        <ClayLight id={`${key}-clay`} ramp={ramp} />
-        <Path d={body} fill={`url(#${key}-clay)`} />
-        <G fill={clay.eye}>
-          {avatarEyeRects(SHIPPED_BOT_AVATAR_EYES).map((rect) => (
+        <ClaySkin
+          id={`${key}-clay`}
+          color={member.color}
+          identity={identity}
+          avatarSet={member.avatarSet}
+          body={body}
+          coat="coarse"
+        />
+        <G fill={eyes?.fill ?? clay.eye}>
+          {avatarEyeRects(eyes ?? SHIPPED_BOT_AVATAR_EYES).map((rect) => (
             <Rect key={rect.x} {...rect} />
           ))}
         </G>

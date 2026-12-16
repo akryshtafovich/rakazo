@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Api from "../../lib/api/api";
 import type { MobileMessage } from "../../lib/api/mobile-types";
 
+vi.mock("../clay/bot-hand", () => ({ BotHand: () => null }));
 vi.mock("react-native", async () => {
   const { createElement, useImperativeHandle } = await import("react");
   const flatten = (style: unknown): Record<string, unknown> =>

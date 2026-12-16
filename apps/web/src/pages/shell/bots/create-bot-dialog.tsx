@@ -151,6 +151,7 @@ export function CreateBotDialog({
               className="self-center overflow-clip rounded-3xl max-md:h-64!"
               identity={look.id}
               color={appearance.color}
+              avatarSet={shownSet}
               name={trimmed || t`Your bot`}
               line={description.trim() || t`Empty pocket. The first thing it makes goes here.`}
               fresh

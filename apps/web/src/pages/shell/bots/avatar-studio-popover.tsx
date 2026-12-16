@@ -1,14 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { BotAvatarSet } from "@rakazo/contracts";
-import { parseWardrobe } from "@rakazo/contracts";
+import { isIllustratedSet, parseWardrobe } from "@rakazo/contracts";
 import {
   botLookState,
   botLookWithColor,
   botLookWithShape,
   clayShapeIndex,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
-  shownAvatarSet,
 } from "@rakazo/core";
 import { wardrobeChoices } from "@rakazo/core/illustrated-avatar";
 import { avatarLabel, wardrobeSummaryLabel } from "@rakazo/i18n/avatar-label";
@@ -56,7 +55,7 @@ export function BotLookPicker({
   onChange: (value: string) => void;
 }) {
   const { photo, color: currentColor } = botLookState(value);
-  const clay = shownAvatarSet(avatarSet) === "organic";
+  const clay = !isIllustratedSet(avatarSet);
   const shape = photo ? null : clayShapeIndex(value, identity ?? "");
   const wardrobe = wardrobeChoices(avatarSet, value, identity ?? "");
   const wardrobeSummary = wardrobeSummaryLabel(avatarSet);
@@ -93,6 +92,7 @@ export function BotLookPicker({
                 key={key}
                 shapeIndex={index}
                 color={currentColor}
+                avatarSet={avatarSet}
                 selected={shape === index}
                 onClick={() => {
                   if (shape !== index) onChange(botLookWithShape(currentColor, index));

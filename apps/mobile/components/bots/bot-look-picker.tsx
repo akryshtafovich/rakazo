@@ -1,13 +1,12 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { BotAvatarSet } from "@rakazo/contracts";
-import { BOT_COLORS } from "@rakazo/contracts";
+import { BOT_COLORS, isIllustratedSet } from "@rakazo/contracts";
 import {
   botLookState,
   botLookWithColor,
   botLookWithShape,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
-  shownAvatarSet,
 } from "@rakazo/core";
 import { wardrobeChoices } from "@rakazo/core/illustrated-avatar";
 import { avatarLabel, wardrobeSummaryLabel } from "@rakazo/i18n/avatar-label";
@@ -48,7 +47,7 @@ export function BotLookPicker({
 
   return (
     <View style={{ gap: 20 }}>
-      {shownAvatarSet(avatarSet) === "organic" ? (
+      {!isIllustratedSet(avatarSet) ? (
         <View>
           {labeled ? <Label>{t`Shape`}</Label> : null}
           <View accessibilityRole="radiogroup" style={grid}>
@@ -61,7 +60,7 @@ export function BotLookPicker({
                   if (!defaultLook) onChange(color);
                 }}
               >
-                <BotAvatar color={color} identity={identity} size={40} />
+                <BotAvatar color={color} identity={identity} avatarSet={avatarSet} size={40} />
               </Choice>
             )}
             {SHIPPED_BOT_AVATAR_SHAPE_KEYS.map((key, index) => (
@@ -72,7 +71,12 @@ export function BotLookPicker({
                 selected={shape === index}
                 onPress={() => onChange(botLookWithShape(color, index))}
               >
-                <BotAvatar color={botLookWithShape(color, index)} identity={identity} size={40} />
+                <BotAvatar
+                  color={botLookWithShape(color, index)}
+                  identity={identity}
+                  avatarSet={avatarSet}
+                  size={40}
+                />
               </Choice>
             ))}
           </View>

@@ -654,7 +654,7 @@ describe("bot settings device voice menu", () => {
       [...setMenu().querySelectorAll<HTMLButtonElement>("button")].find(
         (button) => button.textContent === label,
       )!;
-    expect(option("Clay").dataset.state).toBe("on");
+    expect(option("Mudlings").dataset.state).toBe("on");
     expect(mocks.rpc).not.toHaveBeenCalled();
     await act(async () => option("Graphic").click());
     mocks.rpc.mockResolvedValueOnce({ avatarSet: "graphic" });
@@ -671,7 +671,7 @@ describe("bot settings device voice menu", () => {
       container.querySelector<HTMLButtonElement>('[aria-label="Edit avatar"]')!.click(),
     );
     expect(option("Graphic").dataset.state).toBe("on");
-    await act(async () => option("Clay").click());
+    await act(async () => option("Mudlings").click());
     mocks.rpc.mockResolvedValueOnce({ avatarSet: "organic" });
     await act(async () => headerButton("Save")!.click());
     expect(mocks.rpc).toHaveBeenLastCalledWith("bots/update", {
