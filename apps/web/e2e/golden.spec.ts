@@ -8,6 +8,7 @@ import {
   chooseOption,
   completeOnboarding,
   openBotPanel,
+  openBotSettings,
   openEmailSignIn,
   realSandboxTimeout,
   rpc,
@@ -386,10 +387,9 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   await page.getByRole("button", { name: "Close integrations" }).click();
 
   await page.getByText("Chief").first().click();
-  await openBotPanel(page);
+  await openBotSettings(page);
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Export" }).click();
+  await page.getByTestId("bot-actions").getByRole("button", { name: "Export" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/chief-export\.json/i);
   await page.getByRole("button", { name: "Close panel" }).click();
