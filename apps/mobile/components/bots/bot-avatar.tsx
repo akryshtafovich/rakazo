@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { BotAvatarSet } from "@rakazo/contracts";
+import { botAvatarPhoto } from "@rakazo/contracts";
 import type { AvatarEyes, AvatarMotionMode, LogoAvatarActivity } from "@rakazo/core";
 import {
   AVATAR_LID_CLOSE,
@@ -32,7 +33,6 @@ import Animated, {
 import Svg, { Defs, G, Path, RadialGradient, Rect, Stop, SvgXml } from "react-native-svg";
 import type { AvatarLife } from "../../lib/bots/avatar-life";
 import { useAvatarOnScreen, useLife, usePoke, useSettling } from "../../lib/bots/avatar-life";
-import { mobileBotAvatarPresentation } from "../../lib/bots/bot-avatar";
 import { mobileLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
 import { useMobileTokens } from "../../lib/native/native";
 import { NativeSymbol } from "../native/native-symbol";
@@ -294,7 +294,7 @@ function DrawnBotAvatar({
   // The working dot marks a bot at work, not one writing its reply; a running avatar is
   // itself that sign, so it carries none.
   const isWorking = isRunWorking(status) && !composing && motion !== "running";
-  const parsed = mobileBotAvatarPresentation(color);
+  const photo = botAvatarPhoto(color);
   const fillColor = clayRamp(color, identity || color).main;
   const onScreen = useAvatarOnScreen();
   const reducedMotion = useReducedMotion();
@@ -302,7 +302,7 @@ function DrawnBotAvatar({
   const clock = avatarClock({
     mode: motion,
     onScreen,
-    hasEyes: parsed.kind !== "image",
+    hasEyes: !photo,
     size,
     state,
     settling,
@@ -311,33 +311,32 @@ function DrawnBotAvatar({
   const life = useLife(state, clock, size, motion, identity || color);
   const poke = usePoke(life, pokeable && clock === "running");
   const bodyStyle = useBodyStyle(life, size);
-  const picture =
-    parsed.kind === "image" && parsed.imageUrl ? (
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          overflow: "hidden",
-          // A plain circle holds the photo's place while it loads, or if it fails to.
-          backgroundColor: tokens.secondary,
-        }}
-      >
-        <Image source={{ uri: parsed.imageUrl }} style={{ width: size, height: size }} />
-      </View>
-    ) : (
-      <ClayBody
-        color={color}
-        identity={identity || color}
-        size={size}
-        life={life}
-        bodyStyle={bodyStyle}
-      />
-    );
+  const picture = photo ? (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        overflow: "hidden",
+        // A plain circle holds the photo's place while it loads, or if it fails to.
+        backgroundColor: tokens.secondary,
+      }}
+    >
+      <Image source={{ uri: photo }} style={{ width: size, height: size }} />
+    </View>
+  ) : (
+    <ClayBody
+      color={color}
+      identity={identity || color}
+      size={size}
+      life={life}
+      bodyStyle={bodyStyle}
+    />
+  );
   const avatar = (
     <View style={{ width: size, height: size }}>
       {picture}
-      {parsed.kind !== "image" && clock !== "still" ? (
+      {!photo && clock !== "still" ? (
         <ThinkingDots color={fillColor} size={size} life={life} />
       ) : null}
       {isWorking ? <WorkingDot size={size} muted={muted} /> : null}

@@ -6,6 +6,8 @@ import { getLogger } from "@rakazo/logging";
 const MAX_AVATAR_BYTES = 1050;
 /** Largest that fits first; iOS draws the sender at about 40pt, so 40px alone looked blurry. */
 const AVATAR_SIZES = [96, 64, 40];
+/** A drawn body is shaded, so its busier shapes need one step just under 96px. */
+const DRAWN_AVATAR_SIZES = [96, 88, 64, 40];
 /** The iOS notification circle is 40pt, drawn at up to 120 physical pixels on a 3x screen. */
 const LARGE_AVATAR_SIDE = 120;
 const MAX_CACHED_AVATARS = 1000;
@@ -25,12 +27,13 @@ async function renderAvatar(bot: { id: string; color: string; avatarSet?: string
     : Buffer.from(source.slice(comma + 1), "base64");
   const { default: sharp } = await import("sharp");
   const image = sharp(bytes, { limitInputPixels: 16_777_216 }).rotate();
-  // Palette PNG keeps drawn edges sharp and transparent within the push payload budget.
+  // Palette PNG keeps drawn edges sharp and transparent within the push payload budget;
+  // dithering the shading would cost half as much again.
   const encode = (size: number) => {
     const resized = image.clone().resize(size, size, { fit: "cover" });
     return (
       drawn
-        ? resized.png({ palette: true, colours: 16, effort: 10 })
+        ? resized.png({ palette: true, colours: 16, effort: 10, dither: 0, compressionLevel: 9 })
         : resized.flatten({ background: "white" }).jpeg({ quality: 30, mozjpeg: true })
     ).toBuffer();
   };
@@ -41,11 +44,10 @@ async function renderAvatar(bot: { id: string; color: string; avatarSet?: string
     }
     return undefined;
   };
-  const avatar = await fits(AVATAR_SIZES);
+  const avatar = await fits(drawn ? DRAWN_AVATAR_SIZES : AVATAR_SIZES);
   // Only the 120px candidate can differ from `avatar`; a smaller fallback would repeat it
-  // byte for byte, and the identity below omits an equal one. A photo reaches the 120px
-  // candidate as JPEG when one fits the budget; a detailed photo that cannot keeps the
-  // thumbnail, since no harder encoding fits the budget at that detail.
+  // byte for byte, and the identity below omits an equal one. A picture whose 120px render
+  // does not fit the budget keeps the thumbnail.
   const avatarLarge = await fits([LARGE_AVATAR_SIDE]);
   return { avatar, avatarLarge };
 }

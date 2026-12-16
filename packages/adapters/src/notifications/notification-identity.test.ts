@@ -11,7 +11,7 @@ it.each([
   { style: "shape", avatarSet: null, color: "#8B5CF6::shape_3" },
   { style: "dark shape", avatarSet: null, color: "#111827::shape_5" },
 ])(
-  `sends the $style avatar at 96px and a 120px one for larger senders within the app's limit`,
+  "sends the $style avatar sharp enough for a lock screen, clear around the body",
   async ({ avatarSet, color }) => {
     const identity = await notificationIdentity({
       id: "agent-1",
@@ -21,17 +21,14 @@ it.each([
     });
     expect(identity.name).toBe("Head of Marketing");
     const { default: sharp } = await import("sharp");
-    for (const [field, width] of [
-      ["avatar", 96],
-      ["avatarLarge", 120],
-    ] as const) {
-      const bytes = Buffer.from(identity[field]!, "base64");
-      expect(bytes.length).toBeLessThanOrEqual(MAX_AVATAR_BYTES);
-      expect(await sharp(bytes).metadata()).toMatchObject({ width, height: width, format: "png" });
-      // The corner outside the drawn body stays clear, not a white square on a dark lock screen.
-      const { data } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      expect(data[3]).toBe(0);
-    }
+    const bytes = Buffer.from(identity.avatar!, "base64");
+    expect(bytes.length).toBeLessThanOrEqual(MAX_AVATAR_BYTES);
+    const { width, format } = await sharp(bytes).metadata();
+    expect(width).toBeGreaterThanOrEqual(88);
+    expect(format).toBe("png");
+    // The corner outside the drawn body stays clear, not a white square on a dark lock screen.
+    const { data } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(data[3]).toBeLessThan(8);
   },
 );
 

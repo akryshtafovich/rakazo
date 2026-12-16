@@ -21,8 +21,8 @@ export default function ComposeSwitch({
   const checkedTrack = trackColor?.true ?? tintColor ?? systemGreen(scheme);
   const checkedThumb = thumbColor ?? tokens.faviconPlate;
   const uncheckedTrack = trackColor?.false ?? tokens.secondary;
-  const uncheckedBorder = scheme === "light" ? tokens.ring : "transparent";
-  const uncheckedThumb = thumbColor ?? (scheme === "dark" ? tokens.mutedForeground : tokens.muted);
+  const uncheckedBorder = scheme === "light" ? tokens.mutedForeground : "transparent";
+  const uncheckedThumb = thumbColor ?? tokens.mutedForeground;
 
   return (
     // Expo UI's description modifier exposes a separate node from Material's toggle state.

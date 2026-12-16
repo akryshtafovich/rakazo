@@ -41,10 +41,8 @@ describe("avatar attention", () => {
   });
 
   it.each([
-    { ...bot, avatarSet: "organic" },
-    { color: "orange" },
     { ...bot, color: "data:image/png;base64,fixture" },
-    { ...bot, color: "orange::shape_3" },
+    { ...bot, avatarSet: "graphic" },
     { ...bot, archivedAt: "2026-01-01T00:00:00.000Z" },
   ])("excludes avatars without a visible waiting state: %j", (avatar) => {
     expect(logoAvatarNeedsAttention(botAvatarActivity(avatar, "waiting"))).toBe(false);
@@ -70,8 +68,13 @@ describe("avatar attention", () => {
     expect(needsAttention(store.getActivity("bot", "idle"))).toBe(true);
   });
 
-  it("uses the same avatar selection as rendering", () => {
-    expect(drawsActivity(bot)).toBe(true);
-    expect(botAvatarActivity(bot, "waiting")).toBe("waiting");
+  it.each([
+    bot,
+    { color: "orange" },
+    { color: "orange", avatarSet: "organic" },
+    { color: "orange::shape_3" },
+  ])("shows the wait on every body the app draws: %j", (avatar) => {
+    expect(drawsActivity(avatar)).toBe(true);
+    expect(botAvatarActivity(avatar, "waiting")).toBe("waiting");
   });
 });
