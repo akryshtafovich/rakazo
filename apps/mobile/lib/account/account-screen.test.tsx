@@ -721,7 +721,7 @@ it("saves an Original choice even when the saved style is absent", async () => {
 });
 
 it("puts the bot style back and releases it when the save fails", async () => {
-  account.me = { ...account.me, botAvatarSet: "rakazo" };
+  account.me = { ...account.me, botAvatarSet: "graphic" };
   const { screen } = await renderAccount(General);
   const { saving } = holdPreferenceSave();
   await act(async () => botStyleButton(screen).click());
@@ -732,7 +732,7 @@ it("puts the bot style back and releases it when the save fails", async () => {
   await act(async () => saving.reject(new Error("offline")));
   await act(flush);
   expect(Alert.alert).toHaveBeenCalledWith("Couldn't update bot style");
-  expect(botStyleButton(screen, "rakazo").dataset.state).toBe("on");
+  expect(botStyleButton(screen, "graphic").dataset.state).toBe("on");
   expect(String(botStyleButton(screen).disabled)).toBe("false");
 });
 
