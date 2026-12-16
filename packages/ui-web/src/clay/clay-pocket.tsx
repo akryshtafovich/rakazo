@@ -120,7 +120,9 @@ export function ClayHeld({
   identity,
   size = 78,
   left = 26,
+  peek = 0.64,
   state,
+  face,
   children,
   className,
 }: {
@@ -128,7 +130,11 @@ export function ClayHeld({
   identity: string;
   size?: number;
   left?: number | string;
+  /** How much of the bot shows above the edge, from 0 to 1. */
+  peek?: number;
   state?: ClayState;
+  /** A bot's own picture, which looks over the edge without hands. */
+  face?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -140,11 +146,20 @@ export function ClayHeld({
           ...clayVars(color, identity),
           "--clay-size": `${size}px`,
           "--clay-left": typeof left === "number" ? `${left}px` : left,
+          "--clay-peek": peek,
         } as CSSProperties
       }
     >
-      <ClayAvatar color={color} identity={identity} size={size} state={state} />
-      <ClayHands />
+      {face ? (
+        <span className="clay-avatar" style={{ width: size, height: size }}>
+          {face}
+        </span>
+      ) : (
+        <>
+          <ClayAvatar color={color} identity={identity} size={size} state={state} />
+          <ClayHands />
+        </>
+      )}
       <div className="clay-held-body">{children}</div>
     </div>
   );

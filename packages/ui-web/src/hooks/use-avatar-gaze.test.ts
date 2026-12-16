@@ -30,6 +30,7 @@ describe("avatarGaze", () => {
       [-280, 0],
       [0, 44],
       [100, -40],
+      [2000, 1200],
     ] as const) {
       const [x, y] = numbers(avatarGaze(dx, dy, 36, 100)?.eyes ?? "0 0");
       expect(Math.abs(x!)).toBeLessThanOrEqual(18.1);
@@ -37,10 +38,11 @@ describe("avatarGaze", () => {
     }
   });
 
-  it("ignores a pointer out of reach: far along the row, or a row away", () => {
-    expect(avatarGaze(36 * 8, 0, 36, 100)).toBeNull();
-    expect(avatarGaze(0, 36 * 1.25, 36, 100)).toBeNull();
-    expect(avatarGaze(0, -52, 36, 100)).toBeNull();
+  it("looks at a pointer anywhere on the page, and waits until it has a size", () => {
+    const [farX] = numbers(avatarGaze(1400, 0, 36, 100)!.eyes);
+    const [, farY] = numbers(avatarGaze(0, -900, 36, 100)!.eyes);
+    expect(farX).toBeGreaterThan(10);
+    expect(farY).toBeLessThan(-8);
     expect(avatarGaze(10, 10, 0, 100)).toBeNull();
   });
 
@@ -50,8 +52,7 @@ describe("avatarGaze", () => {
   });
 
   it("keeps the scale grid centred on one at any size", () => {
-    // 33.3 px: a grid anchored at zero would put the edge of the reach at 1.005, not 1.
-    expect(avatarGaze(33.3 * 7.99, 0, 33.3, 100)).toEqual({
+    expect(avatarGaze(0.1, 0, 33.3, 100)).toEqual({
       head: expect.stringMatching(/scale\(1, 1\)$/),
       eyes: expect.stringMatching(/scale\(1, 1\)$/),
     });

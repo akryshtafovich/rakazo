@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { Bot, ComputerStatus } from "@rakazo/contracts";
+import type { ComputerStatus } from "@rakazo/contracts";
 import { computerPreviewPlaceholder } from "@rakazo/i18n/computer-preview";
-import { BotAvatar, Button } from "@rakazo/ui-web";
+import { Button } from "@rakazo/ui-web";
 import { HardDrive, Maximize2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { ComputersUnavailableHint } from "../../../components/computers/ComputersUnavailableHint";
@@ -11,7 +11,6 @@ import { screenFrames, screenIframeSandbox } from "../../../lib/computers/comput
 import { DesktopKindEmptyState } from "./computer-view";
 
 type ComputerPanelProps = {
-  bot: Bot;
   computer: ComputerStatus | null;
   computerOpen: boolean;
   embeddedScreenUrl: string | null;
@@ -73,7 +72,6 @@ export function ComputerPanel({
 }
 
 function ComputerPreview({
-  bot,
   computer,
   computerOpen,
   embeddedScreenUrl,
@@ -105,13 +103,9 @@ function ComputerPreview({
       <div
         data-testid="computer-preview"
         data-state="idle"
-        className="flex aspect-[16/10] flex-col items-center justify-center gap-3 rounded-xl bg-muted/50 px-6"
+        className="grid aspect-[16/10] place-items-center rounded-2xl border border-border bg-muted"
       >
-        <BotAvatar avatarSet={bot.avatarSet} color={bot.color} identity={bot.id} size={48} asleep />
-        <span className="text-body text-muted-foreground">
-          <Trans>Asleep</Trans>
-        </span>
-        <Button variant="secondary" size="sm" data-testid="computer-preview-open" onClick={onOpen}>
+        <Button data-testid="computer-preview-open" onClick={onOpen}>
           <Trans>Wake</Trans>
         </Button>
       </div>
@@ -129,7 +123,7 @@ function ComputerPreview({
         data-state={
           computer?.state === "running" && !runsOnUserMachine(computer) ? "running" : undefined
         }
-        className={`group relative rounded-xl bg-muted/50 ${
+        className={`group relative rounded-2xl bg-muted ${
           showingRecoveryHint ? "" : "aspect-[16/10] overflow-hidden"
         }`}
       >

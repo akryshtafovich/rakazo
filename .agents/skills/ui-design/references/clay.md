@@ -63,12 +63,14 @@ New tokens: `paper` `#FAF6EF` and `paper-ink` `#211B16` (same in both themes), `
 - **Type.** System font. Add one size, `text-stage`: clamp(40px, 6.3cqw, 96px), weight 560, tracking -0.046em.
 - **Corners.** 11 control, 14 large control, 18 group and slip, 24 pocket and composer, 26 dialog.
 - **Light.** One lamp, top left. Gradients start there, the one pixel lip is on top, shadows fall down.
+- **Gaze.** Idle faces follow the pointer anywhere on the page, not only beside them.
 - **Motion.** What a bot does: 340 ms, cubic-bezier(.2, 1.2, .3, 1). What you do: 120 to 160 ms, flat. Only working bots loop, only on screen. Reduced motion stops all of it.
 
 ## Pieces
 
 - **Character.** idle, thinking, reading, writing, computer, working, waiting, error, asleep, listening, speaking, done. Clay light from 64 px. Under 24 px only eyes open or closed. People are letters in a circle, never characters. A bot with its own picture keeps it; paper in hand and words still apply.
-- **Pocket.** A bot's place. Drive home, cover, profile top, making or editing a bot. Not for folders, apps or categories.
+- **Pocket.** A bot's files. Drive home, cover, and the preview while making a bot. Never a profile: a profile is about the bot, not its files.
+- **At its computer.** The profile top: the name at stage size, then the bot looking over the top edge of its own screen (`ClayHeld`, 126 px, hands on the edge). One bot, one screen; a resting computer closes its eyes and shows only Wake. Files are plain rows below.
 - **Sheet.** The newest file in a chat. The next one, or an open request, folds it into a line.
 - **Request slip.** The only way a bot asks: mail, money, a choice, a secret, a connection, its computer. Never blocks the chat. Answered, it folds into one line.
 - **Empty place.** One character at 112 px, one sentence, one button.

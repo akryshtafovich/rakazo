@@ -223,6 +223,7 @@ vi.mock("react-native-svg", () => {
     default: None,
     Defs: None,
     Ellipse: None,
+    Path: None,
     LinearGradient: None,
     RadialGradient: None,
     Rect: None,
@@ -402,15 +403,15 @@ describe("bot profile", () => {
     expect(container.textContent).toContain("Fixture");
     const rows = [...container.querySelectorAll("button")].map((node) => node.textContent);
     expect(rows.slice(0, 6)).toEqual([
+      "Open computer",
       "Edit",
-      "Computer",
       "Routines0 on",
       "Pages",
       "Drive",
       "Meetings",
     ]);
     button("Edit").click();
-    button("Computer").click();
+    button("Open computer").click();
     routinesRow().click();
     button("Pages").click();
     button("Drive").click();
@@ -473,10 +474,10 @@ describe("bot profile", () => {
     ["running", "Running"],
     ["suspended", "Asleep"],
     ["stopped", ""],
-  ])("shows a %s computer on its row", async (state, value) => {
+  ])("says in words when a %s computer works or sleeps", async (state, value) => {
     profileRpc(async () => [], { computer: async () => ({ state }) });
     await render(createElement(BotProfile));
-    expect(button("Computer").textContent).toBe(`Computer${value}`);
+    expect(container.textContent!.match(/Running|Asleep/)?.[0] ?? "").toBe(value);
   });
 
   it("shows no computer state from an earlier visit until this one's read answers", async () => {
@@ -484,13 +485,13 @@ describe("bot profile", () => {
     profileRpc(async () => [], { computer: () => status.promise });
     await render(createElement(BotProfile));
     await act(async () => status.resolve({ state: "running" }));
-    expect(button("Computer").textContent).toBe("ComputerRunning");
+    expect(container.textContent).toContain("Running");
     await act(async () => root.render(null));
     status = deferred<unknown>();
     await render(createElement(BotProfile));
-    expect(button("Computer").textContent).toBe("Computer");
+    expect(container.textContent).not.toMatch(/Running|Asleep/);
     await act(async () => status.resolve({ state: "suspended" }));
-    expect(button("Computer").textContent).toBe("ComputerAsleep");
+    expect(container.textContent).toContain("Asleep");
   });
 
   it.each([

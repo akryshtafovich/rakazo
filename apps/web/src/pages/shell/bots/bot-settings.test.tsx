@@ -46,8 +46,9 @@ vi.mock("../../../lib/query/rpc", () => {
     selectedSpaceId: () => null,
   };
 });
-vi.mock("./bot-profile-pocket", () => ({
-  BotProfilePocket: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
+vi.mock("./bot-files", () => ({ BotFiles: () => null }));
+vi.mock("./bot-profile-header", () => ({
+  BotProfileHeader: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
     <>
       {editLook}
       {name}

@@ -1,14 +1,5 @@
-import {
-  avatarEyeRects,
-  clayBody,
-  clayRamp,
-  SHIPPED_BOT_AVATAR_EYES,
-  SHIPPED_BOT_AVATAR_VIEWBOX,
-} from "@rakazo/core";
-import { clay } from "@rakazo/ui-tokens/clay";
 import { StyleSheet, View } from "react-native";
-import Svg, { Defs, Path, Rect } from "react-native-svg";
-import { ClayLight } from "./clay-light";
+import { StillClay } from "./still-clay";
 
 const CREW = [
   { id: "mint", color: "cyan::shape_0", flex: 28.5 },
@@ -29,25 +20,7 @@ export function ClayCrew() {
     >
       {CREW.map(({ id, color, flex, awake }) => (
         <View key={id} style={{ flex, aspectRatio: 1 }}>
-          <Svg width="100%" height="100%" viewBox={SHIPPED_BOT_AVATAR_VIEWBOX}>
-            <Defs>
-              <ClayLight id={`crew-${id}`} ramp={clayRamp(color, id)} />
-            </Defs>
-            <Path d={clayBody(color, id)} fill={`url(#crew-${id})`} />
-            {awake ? (
-              avatarEyeRects(SHIPPED_BOT_AVATAR_EYES).map((eye) => (
-                <Rect key={eye.x} {...eye} fill={clay.eye} />
-              ))
-            ) : (
-              <Path
-                d="M72 108q16 15 32 0M124 108q16 15 32 0"
-                stroke={clay.eye}
-                strokeWidth={9}
-                strokeLinecap="round"
-                fill="none"
-              />
-            )}
-          </Svg>
+          <StillClay color={color} identity={id} awake={awake} />
         </View>
       ))}
     </View>

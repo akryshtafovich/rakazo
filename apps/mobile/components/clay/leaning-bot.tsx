@@ -1,4 +1,5 @@
 import { clayRamp } from "@rakazo/core";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { BotAvatar } from "../bots/bot-avatar";
 import { ClayHand } from "./clay-hand";
@@ -13,6 +14,7 @@ export function LeaningBot({
   size,
   peek,
   behind = false,
+  face,
 }: {
   bot: ClayBot;
   size: number;
@@ -20,6 +22,8 @@ export function LeaningBot({
   peek: number;
   /** The edge is drawn over the bot, so its hands stop at it. */
   behind?: boolean;
+  /** Drawn in place of its usual look, such as the bot asleep. */
+  face?: ReactNode;
 }) {
   const height = Math.round(size * peek);
   const width = size * 0.22;
@@ -33,7 +37,7 @@ export function LeaningBot({
       style={{ width: size, height }}
     >
       <View style={{ height, overflow: "hidden" }}>
-        <BotAvatar {...bot} identity={bot.id} size={size} activity="idle" />
+        {face ?? <BotAvatar {...bot} identity={bot.id} size={size} activity="idle" />}
       </View>
       <ClayHand ramp={ramp} width={width} style={{ top, left: size * 0.05 }} />
       <ClayHand ramp={ramp} width={width} style={{ top, left: size * 0.73 }} />
