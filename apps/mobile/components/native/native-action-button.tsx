@@ -1,7 +1,7 @@
 import { ActivityIndicator, Platform, Pressable, Text } from "react-native";
 import type { mobileTokens } from "../../lib/appearance/appearance";
 import { androidRipple, withAlpha } from "../../lib/appearance/ripple";
-import { native, useMobileTokens } from "../../lib/native/native";
+import { useMobileTokens } from "../../lib/native/native";
 import { actionPressHandler } from "../../lib/native/native-control-actions";
 import type { ActionProminence, NativeActionButtonProps } from "../../lib/native/native-controls";
 import {
@@ -133,10 +133,10 @@ function buttonColors(
     return { background: "transparent" as const, label: tokens.destructive, border: tokens.border };
   }
   if (prominence === "secondary") {
-    return { background: "transparent" as const, label: native.label, border: tokens.border };
+    return { background: "transparent" as const, label: tokens.foreground, border: tokens.border };
   }
   if (prominence === "quiet") {
     return { background: "transparent" as const, label: tokens.mutedForeground, border: undefined };
   }
-  return { background: "transparent" as const, label: native.label, border: undefined };
+  return { background: "transparent" as const, label: tokens.foreground, border: undefined };
 }

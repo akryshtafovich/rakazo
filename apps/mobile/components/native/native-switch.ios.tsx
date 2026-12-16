@@ -7,6 +7,7 @@ import {
   tint,
   toggleStyle,
 } from "@expo/ui/swift-ui/modifiers";
+import { useSurfaceAppearance } from "../../lib/appearance/paper";
 import { useResolvedAppearance } from "../../lib/native/native";
 import type { NativeSwitchProps } from "../../lib/native/native-controls";
 
@@ -19,7 +20,7 @@ export function NativeSwitch({
   accessibilityHint: hint,
   tintColor,
 }: NativeSwitchProps) {
-  const scheme = useResolvedAppearance();
+  const scheme = useSurfaceAppearance(useResolvedAppearance());
   return (
     <Host colorScheme={scheme} ignoreSafeArea="container" matchContents>
       <Toggle

@@ -9,6 +9,7 @@ import { typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import { paperTokens } from "../../lib/appearance/paper";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { useMobileTokens } from "../../lib/native/native";
 import { openExternalUrl } from "../../lib/platform/open-url";
@@ -33,7 +34,7 @@ export function OutgoingDraftCard({
 }) {
   const draft = block.outgoingDraft!;
   const { t } = useLingui();
-  const tokens = useMobileTokens();
+  const pageTokens = useMobileTokens();
   const readOnly = useThreadReadOnly();
   const [values, setValues] = useState(draft.values);
   const answer = useSave({
@@ -48,6 +49,7 @@ export function OutgoingDraftCard({
     !answer.pending && !answer.error ? answer.input?.answer : undefined,
   );
   const open = status === "pending";
+  const tokens = open ? paperTokens : pageTokens;
   const toLabel = t`To`;
   const caption = [typeScale.caption, { color: tokens.mutedForeground }];
   const body = [typeScale.body, { color: tokens.foreground }];
@@ -56,7 +58,7 @@ export function OutgoingDraftCard({
   const replyLink = isPost ? draft.replyLink : undefined;
 
   return (
-    <ThreadCard surface="fill" gap={10}>
+    <ThreadCard surface="fill" gap={10} paper={open}>
       <View style={styles.header}>
         <NativeSymbol
           ios={isEmail ? "envelope" : isPost ? "globe" : "bubble.left"}

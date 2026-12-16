@@ -9,6 +9,7 @@ import { fontWeight, typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import { paperTokens } from "../../lib/appearance/paper";
 import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { useMobileTokens } from "../../lib/native/native";
 import { useSave } from "../../lib/query/query";
@@ -146,7 +147,7 @@ export function ToolQuestionCard({
   canAnswer: boolean;
 }) {
   const { t } = useLingui();
-  const tokens = useMobileTokens();
+  const pageTokens = useMobileTokens();
   const readOnly = useThreadReadOnly();
   const { question } = block;
   const [values, setValues] = useState<ToolQuestionDraft>(() =>
@@ -164,8 +165,9 @@ export function ToolQuestionCard({
   const sent = answer.input && !answer.pending && !answer.error ? answer.input.action : undefined;
   const status = toolQuestionShownStatus(block.status, sent);
   const open = status === "pending" && canAnswer && !readOnly;
+  const tokens = open ? paperTokens : pageTokens;
   return (
-    <ThreadCard testID="tool-question-card" gap={10}>
+    <ThreadCard testID="tool-question-card" gap={10} paper={open}>
       <Text style={[typeScale.caption, { color: tokens.mutedForeground }]}>{question.source}</Text>
       <Text style={[typeScale.body, { color: tokens.foreground }]}>{question.message}</Text>
       {open ? (

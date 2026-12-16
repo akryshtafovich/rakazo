@@ -12,6 +12,7 @@ import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { ToolQuestionCard } from "./ToolQuestionCard";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("../bots/bot-avatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../lib/api/api", () => ({
   rpc,
   currentApiBase: () => "http://api.test",

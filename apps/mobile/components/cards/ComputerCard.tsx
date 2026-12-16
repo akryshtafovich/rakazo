@@ -12,7 +12,8 @@ import { useState } from "react";
 import type { ViewProps } from "react-native";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
-import { native, useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
+import { paperTokens } from "../../lib/appearance/paper";
+import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { useThreadReadOnly } from "../../lib/thread/thread-read-only";
@@ -68,9 +69,12 @@ export function ComputerCard({
 }) {
   const { t } = useLingui();
   const readOnly = useThreadReadOnly();
-  const tokens = useMobileTokens();
-  const colorScheme = useResolvedAppearance();
+  const pageTokens = useMobileTokens();
+  const appearance = useResolvedAppearance();
   const pending = block.state === TAKEOVER_COMPUTER_PENDING_STATE;
+  const paper = pending && canRelease && !readOnly;
+  const tokens = paper ? paperTokens : pageTokens;
+  const colorScheme = paper ? "light" : appearance;
   const [expanded, setExpanded] = useState(false);
   const image = useComputerPreview(pending && !readOnly && runId ? botId : undefined, runId);
   const label =
@@ -100,7 +104,7 @@ export function ComputerCard({
 
   const header = (
     <View style={styles.header}>
-      <View style={[styles.icon, { backgroundColor: native.fill }]}>
+      <View style={[styles.icon, { backgroundColor: tokens.muted }]}>
         <NativeSymbol
           ios="laptopcomputer"
           android="laptop-outline"
@@ -124,7 +128,7 @@ export function ComputerCard({
   );
 
   return (
-    <ThreadCard testID="computer-card" sizing="thread">
+    <ThreadCard testID="computer-card" sizing="thread" paper={paper}>
       {pending ? (
         header
       ) : (

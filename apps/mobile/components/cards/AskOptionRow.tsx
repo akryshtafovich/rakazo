@@ -2,7 +2,7 @@ import { fontWeight, mobileRadius, typeScale } from "@rakazo/ui-tokens";
 import type { ReactNode } from "react";
 import type { PressableProps } from "react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { native, useMobileTokens } from "../../lib/native/native";
+import { useMobileTokens } from "../../lib/native/native";
 
 const styles = StyleSheet.create({
   row: {
@@ -44,6 +44,8 @@ type AskOptionRowProps = {
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
   onPress?: () => void;
   trailing?: ReactNode;
+  /** On the page itself rather than on a card. */
+  onPage?: boolean;
   children?: ReactNode;
 };
 
@@ -61,6 +63,7 @@ export function AskOptionRow({
   onAccessibilityAction,
   onPress,
   trailing,
+  onPage = false,
   children,
 }: AskOptionRowProps) {
   const tokens = useMobileTokens();
@@ -96,7 +99,7 @@ export function AskOptionRow({
     return (
       <View
         accessibilityRole={children ? undefined : "text"}
-        style={[styles.row, { backgroundColor: native.page }]}
+        style={[styles.row, { backgroundColor: tokens.background }]}
       >
         {content}
       </View>
@@ -115,7 +118,7 @@ export function AskOptionRow({
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: pressed ? native.fillPressed : native.page,
+          backgroundColor: pressed ? tokens.accent : onPage ? tokens.card : tokens.background,
           opacity: dimmed ? 0.6 : 1,
         },
       ]}

@@ -1,9 +1,10 @@
 import { mobileRadius } from "@rakazo/ui-tokens";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { StyleProp, ViewProps, ViewStyle } from "react-native";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { threadCardWidth } from "../../lib/messages/message-presentation";
 import { native, useMobileTokens } from "../../lib/native/native";
+import { PaperCard } from "../clay/paper-card";
 
 type ThreadCardSizing = "thread" | "constrained" | "fill";
 type ThreadCardSurface = "fill" | "card";
@@ -19,6 +20,8 @@ type ThreadCardProps = ViewProps & {
   bordered?: boolean;
   gap?: number;
   style?: StyleProp<ViewStyle>;
+  /** Drawn as a sheet of paper: the bot waits for an answer here. */
+  paper?: boolean;
   children: ReactNode;
 };
 
@@ -60,16 +63,12 @@ export function ThreadCardActions({
   return <View style={[styles.actions, style]}>{children}</View>;
 }
 
-function ThreadSizedCard({
-  children,
-  style,
-  ...props
-}: ViewProps & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+function ThreadSizedCard({ children, style, ...props }: ComponentProps<typeof PaperCard>) {
   const { width: windowWidth } = useWindowDimensions();
   return (
-    <View {...props} style={[style, { width: threadCardWidth(windowWidth) }]}>
+    <PaperCard {...props} style={[style, { width: threadCardWidth(windowWidth) }]}>
       {children}
-    </View>
+    </PaperCard>
   );
 }
 
@@ -81,6 +80,7 @@ export function ThreadCard({
   bordered = false,
   gap,
   style,
+  paper = false,
   children,
   ...props
 }: ThreadCardProps) {
@@ -97,14 +97,14 @@ export function ThreadCard({
   ];
   if (sizing === "thread") {
     return (
-      <ThreadSizedCard {...props} style={baseStyle}>
+      <ThreadSizedCard {...props} on={paper} style={baseStyle}>
         {children}
       </ThreadSizedCard>
     );
   }
   return (
-    <View {...props} style={baseStyle}>
+    <PaperCard {...props} on={paper} style={baseStyle}>
       {children}
-    </View>
+    </PaperCard>
   );
 }
