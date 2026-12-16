@@ -2,7 +2,7 @@ import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ListedBot } from "@rakazo/contracts";
 import { isEmptyBotMemory } from "@rakazo/contracts/bot-memory";
-import { FieldLabel } from "@rakazo/ui-web";
+import { Button, FieldLabel } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
@@ -10,7 +10,14 @@ import { useId } from "react";
 import { useSpaceQueries } from "../../../lib/query/query";
 
 /** A setting with a page of its own, one step in from the sheet. */
-export type BotSettingPage = "instructions" | "people" | "memory" | "tools" | "bots" | "voice";
+export type BotSettingPage =
+  | "instructions"
+  | "people"
+  | "memory"
+  | "tools"
+  | "bots"
+  | "email"
+  | "voice";
 
 export function BotSettingPageTitle({ page }: { page: BotSettingPage }) {
   return page === "instructions" ? (
@@ -23,6 +30,8 @@ export function BotSettingPageTitle({ page }: { page: BotSettingPage }) {
     <Trans>Tools</Trans>
   ) : page === "bots" ? (
     <Trans>Other bots</Trans>
+  ) : page === "email" ? (
+    <Trans>Email address</Trans>
   ) : (
     <Trans>Voice</Trans>
   );
@@ -103,6 +112,38 @@ export function SettingPageRow({
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
     </button>
+  );
+}
+
+/** What can be done with the whole bot or its chat, last in the settings. */
+export function BotActions({
+  onExport,
+  onShare,
+  onClear,
+}: {
+  onExport: () => void;
+  onShare?: () => void;
+  onClear?: () => void;
+}) {
+  return (
+    <div
+      data-testid="bot-actions"
+      className="flex flex-wrap gap-2 pt-1 *:h-10 *:flex-auto *:rounded-[14px]"
+    >
+      <Button variant="secondary" onClick={onExport}>
+        <Trans>Export</Trans>
+      </Button>
+      {onShare ? (
+        <Button variant="secondary" onClick={onShare}>
+          <Trans>Share as template</Trans>
+        </Button>
+      ) : null}
+      {onClear ? (
+        <Button variant="secondary" className="text-destructive" onClick={onClear}>
+          <Trans>Clear conversation</Trans>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

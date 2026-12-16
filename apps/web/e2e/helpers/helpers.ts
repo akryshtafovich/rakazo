@@ -177,7 +177,7 @@ export async function openBotSettings(page: Page) {
 /** Opens one setting's own page from the bot's Settings tab. */
 export async function openBotSettingPage(
   page: Page,
-  setting: "instructions" | "people" | "memory" | "tools" | "bots",
+  setting: "instructions" | "people" | "memory" | "tools" | "bots" | "email",
 ) {
   await openBotSettings(page);
   const settings = page.getByTestId("bot-settings");

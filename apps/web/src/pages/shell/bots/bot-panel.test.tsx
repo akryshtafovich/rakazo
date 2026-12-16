@@ -478,14 +478,15 @@ it("asks once before switching who sees the bot's chats", async () => {
 });
 
 describe("BotSettings model choices", () => {
-  it("offers an email address under the name until the bot has one", async () => {
+  it("says whether the bot has an email address and opens a page to get one", async () => {
     vi.mocked(rpc.bots.emailAddress).mockResolvedValueOnce({ domain: "bots.test", address: null });
     await render();
-    const offer = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "Get an email address",
-    );
+    await openSettings();
+    const row = () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="bot-setting-email"]')!;
+    expect(row().textContent).toContain("No address");
     expect(document.querySelector('[data-testid="bot-email"]')).toBeNull();
-    await act(async () => offer?.click());
+    await act(async () => row().click());
     expect(document.querySelector<HTMLInputElement>('[data-testid="bot-email"] input')?.value).toBe(
       "ada",
     );
@@ -496,9 +497,8 @@ describe("BotSettings model choices", () => {
     });
     queryClient.clear();
     await render();
-    expect(document.querySelector('[data-testid="bot-email"]')?.textContent).toContain(
-      "scout@bots.test",
-    );
+    await openSettings();
+    expect(row().textContent).toContain("scout@bots.test");
   });
 
   it.each([

@@ -110,9 +110,8 @@ for (const shell of [false, true]) {
 
     const pill = page.getByTestId("bot-settings-trigger");
     await pill.click();
-    const panelMore = page.getByRole("button", { name: "More actions" });
     const panelClose = page.getByRole("button", { name: "Close panel" });
-    await expect(panelMore).toBeVisible();
+    await expect(panelClose).toBeVisible();
 
     const centreY = (await box(pill)).centreY;
     await expectIconButtons(
@@ -122,7 +121,6 @@ for (const shell of [false, true]) {
         page.getByRole("button", { name: "Activity" }),
         page.getByTestId("create-menu-trigger"),
         page.getByRole("button", { name: "Meetings" }),
-        panelMore,
         panelClose,
       ],
       centreY,
@@ -130,7 +128,7 @@ for (const shell of [false, true]) {
 
     // The panel header stays put while the panel body scrolls.
     expect(await scrollPanel(panelClose, "bottom")).toBeGreaterThan(0);
-    await expectIconButtons([panelMore, panelClose], centreY);
+    await expectIconButtons([panelClose], centreY);
     await expectFocusBelowHeader(page, panelClose);
     await scrollPanel(panelClose, "top");
 

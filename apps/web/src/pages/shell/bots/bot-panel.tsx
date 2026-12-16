@@ -12,16 +12,9 @@ import type {
 import { BOT_NAME_MAX_LENGTH, isBuiltinToolName, resolveBotAvatarSet } from "@rakazo/contracts";
 import { botModelKey, botModelState, composerDraftKey } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
-import {
-  Button,
-  clayVars,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@rakazo/ui-web";
+import { Button, clayVars } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { BotEmailAddressField } from "../../../components/BotEmailAddressField";
@@ -54,6 +47,7 @@ import {
 } from "./bot-settings-sections";
 import type { BotSettingPage } from "./bot-settings-sheet";
 import {
+  BotActions,
   BotSettingPageTitle,
   InstructionsCard,
   MemorySize,
@@ -218,7 +212,6 @@ export function BotSettings({
   if (!shortTexts && (briefUpdatesLab || bot.replyMode === "messages")) setShortTexts(true);
   const [askMode, setAskMode] = useState<ConversationMode | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [claimingEmail, setClaimingEmail] = useState(false);
   const [voiceId, setVoiceId] = useState(bot.voiceId ?? "");
   const [modelKey, setModelKey] = useState(botModelKey(bot));
   const [thinkingLevel, setThinkingLevel] = useState(bot.thinkingLevel ?? "");
@@ -649,46 +642,7 @@ export function BotSettings({
       ) : (
         // Buttons only, over the bot: the bar takes no room of its own.
         <div className="sticky top-0 z-20 h-0">
-          <div className="flex justify-end gap-2 pt-3 md:pt-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="floating" size="icon-lg" aria-label={t`More actions`} />}
-              >
-                <MoreHorizontal className="size-4.5" strokeWidth={1.75} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {email && !email.address && !claimingEmail ? (
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setClaimingEmail(true);
-                      if (inSettings) onViewChange?.("settings");
-                    }}
-                  >
-                    <Trans>Get an email address</Trans>
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem
-                  onClick={() => {
-                    setError(null);
-                    onExport().catch((err: unknown) => setError(errorText(err)));
-                  }}
-                >
-                  <Trans>Export</Trans>
-                </DropdownMenuItem>
-                {me?.templateSharingEnabled && bot.ownerId === me.userId ? (
-                  <DropdownMenuItem onClick={() => setSharing(true)}>
-                    <Trans>Share as template</Trans>
-                  </DropdownMenuItem>
-                ) : null}
-                {canEdit || bot.conversationMode === "private" ? (
-                  <DropdownMenuItem variant="destructive" onClick={onClear}>
-                    <Trans>Clear conversation</Trans>
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {headerButtons}
-          </div>
+          <div className="flex justify-end gap-2 pt-3 md:pt-2">{headerButtons}</div>
         </div>
       )}
       {view === "routines" && routines ? <RoutineList {...routines} /> : null}
@@ -745,15 +699,6 @@ export function BotSettings({
         className="relative z-1 pb-[17px] [&>*:not(:first-child)]:mt-6 [&>*:first-child]:mt-0"
       >
         {computer ? <div>{computer}</div> : null}
-        {email && (email.address || claimingEmail) ? (
-          <div data-testid="bot-email">
-            <BotEmailAddressField
-              bot={{ id: bot.id, name }}
-              domain={email.domain}
-              address={email.address}
-            />
-          </div>
-        ) : null}
         <ErrorBoundary fallback={<SectionLoadFailed />}>
           <Suspense fallback={null}>
             <ScratchpadSection botId={bot.id} conversationMode={bot.conversationMode} />
@@ -856,6 +801,13 @@ export function BotSettings({
               value={description.trim() || t`No description`}
               onOpen={openSetting}
             />
+            {email ? (
+              <SettingPageRow
+                page="email"
+                value={email.address ?? t`No address`}
+                onOpen={openSetting}
+              />
+            ) : null}
             {/* Read only once the settings are open: listing versions reads object storage. */}
             {inSettings ? (
               <div className="divide-y divide-border px-1 empty:hidden">
@@ -864,6 +816,18 @@ export function BotSettings({
               </div>
             ) : null}
           </nav>
+          <BotActions
+            onExport={() => {
+              setError(null);
+              onExport().catch((err: unknown) => setError(errorText(err)));
+            }}
+            onShare={
+              me?.templateSharingEnabled && bot.ownerId === me.userId
+                ? () => setSharing(true)
+                : undefined
+            }
+            onClear={canEdit || bot.conversationMode === "private" ? onClear : undefined}
+          />
         </div>
         <div hidden={page !== "instructions"}>
           <InstructionSettings key={bot.id} bot={bot} canEdit={canEdit} />
@@ -934,6 +898,15 @@ export function BotSettings({
             />
           </SettingsCard>
         </div>
+        {page === "email" && email ? (
+          <div data-testid="bot-email">
+            <BotEmailAddressField
+              bot={{ id: bot.id, name }}
+              domain={email.domain}
+              address={email.address}
+            />
+          </div>
+        ) : null}
         {page === "voice" && voices ? (
           <VoiceList
             voices={voices}
