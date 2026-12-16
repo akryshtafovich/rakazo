@@ -12,6 +12,7 @@ import {
   ArtifactFolderSummarySchema,
   ArtifactSchema,
   ArtifactWithContentSchema,
+  ListedArtifactSchema,
 } from "./artifacts.js";
 import {
   BoardSchema,
@@ -111,7 +112,16 @@ export const artifactsRpc = {
   artifacts: {
     list: oc.input(botId).output(z.array(ArtifactSchema)),
     /** Every folder that holds a file the caller can see, most recently changed first. */
-    folders: oc.output(z.array(ArtifactFolderSummarySchema)),
+    folders: oc
+      .input(
+        z
+          .object({
+            /** Also count and list what bots made, `made.sinceCount` from this moment on. */
+            since: z.iso.datetime().optional(),
+          })
+          .optional(),
+      )
+      .output(z.array(ArtifactFolderSummarySchema)),
     listSpace: oc
       .input(
         z.object({
@@ -125,7 +135,7 @@ export const artifactsRpc = {
       )
       .output(
         z.object({
-          items: z.array(ArtifactSchema.extend({ versionCount: z.number().int() })),
+          items: z.array(ListedArtifactSchema),
           nextCursor: z.string().nullable(),
         }),
       ),

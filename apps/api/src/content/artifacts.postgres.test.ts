@@ -171,6 +171,56 @@ describePostgres("artifact upload nonce (PostgreSQL)", () => {
     }
   });
 
+  it("counts and lists what bots made in each folder, leaving out uploads", async () => {
+    const bot = await system.bot.create({
+      data: { spaceId, userId, name: "Maker", color: "orange" },
+    });
+    const group = await system.chatGroup.create({ data: { spaceId, userId, name: "Studio" } });
+    const since = new Date("2026-05-02T00:00:00.000Z");
+    const make = (name: string, createdAt: string, more: object = {}) =>
+      system.artifact.create({
+        data: {
+          spaceId,
+          userId,
+          botId: bot.id,
+          runId: `run-${suffix}`,
+          name,
+          mimeType: "text/plain",
+          size: 5,
+          hash: name,
+          storageKey: `blob-${name}`,
+          createdAt: new Date(createdAt),
+          ...more,
+        },
+      });
+    await make("old.txt", "2026-04-28T10:00:00.000Z");
+    const plan = await make("plan.txt", "2026-04-29T10:00:00.000Z");
+    await make("plan.txt", "2026-05-02T00:00:00.000Z", { rootArtifactId: plan.id, version: 2 });
+    await make("draft.txt", "2026-05-01T23:59:59.999Z");
+    await make("today.txt", "2026-05-02T09:00:00.000Z");
+    await make("group.txt", "2026-05-02T10:00:00.000Z", { groupId: group.id });
+    await upload(undefined, { botId: bot.id });
+
+    const read = (from?: string) =>
+      runAsTenant(actor, () => listArtifactFolders({ prisma }, actor, from));
+    const folders = await read(since.toISOString());
+    const mine = folders.find((row) => row.botId === bot.id);
+    expect(mine).toMatchObject({ fileCount: 5, made: { count: 4, sinceCount: 2 } });
+    expect(mine?.made?.newest).toMatchObject([
+      { name: "today.txt", versionCount: 1 },
+      { id: plan.id, name: "plan.txt", version: 2, versionCount: 2 },
+      { name: "draft.txt" },
+    ]);
+    expect(folders.find((row) => row.groupId === group.id)?.made).toMatchObject({
+      count: 1,
+      sinceCount: 1,
+      newest: [{ name: "group.txt", botId: bot.id }],
+    });
+    // Uploads alone are not made by a bot, and a plain read leaves the extra part out.
+    expect(folders.find((row) => row.botId === otherBotId)?.made?.count ?? 0).toBe(0);
+    expect((await read()).every((row) => row.made === undefined)).toBe(true);
+  });
+
   it("refuses a cursor from another folder", async () => {
     const list = (folder: { botId: string; groupId: null }, cursor?: string) =>
       runAsTenant(actor, () => listSpaceArtifacts({ prisma }, actor, { folder, limit: 1, cursor }));

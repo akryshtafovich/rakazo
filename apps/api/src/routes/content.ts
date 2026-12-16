@@ -59,8 +59,8 @@ export function contentRoutes(ctx: RouterContext) {
           createdAt: row.createdAt.toISOString(),
         }));
       }),
-      folders: authed.artifacts.folders.handler(async ({ context }) =>
-        listArtifactFolders(deps, context.actor),
+      folders: authed.artifacts.folders.handler(async ({ context, input }) =>
+        listArtifactFolders(deps, context.actor, input?.since),
       ),
       listSpace: authed.artifacts.listSpace.handler(async ({ context, input }) => {
         if (input.botId) await repos.getBot(context.actor, input.botId);
