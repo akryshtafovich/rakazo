@@ -719,7 +719,6 @@ afterEach(() => {
 describe("chat settings model row", () => {
   const render = async () => {
     await act(async () => root.render(<BotSettingsScreen />));
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Advanced"]')!.click());
   };
 
   it("opens the searchable model list when there are too many models for a menu", async () => {

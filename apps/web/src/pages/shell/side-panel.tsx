@@ -15,7 +15,7 @@ import type { useComputerState } from "./computers/use-computer";
 import { PanelHeader } from "./panel-header";
 import { ResizableSidePanel } from "./resizable-side-panel";
 import type { Panel } from "./right-panel-state";
-import { panelClosesOnEscape } from "./right-panel-state";
+import { isBotPanelView, panelClosesOnEscape } from "./right-panel-state";
 import { firstThreadRoute } from "./use-shell-navigation";
 
 const PagesList = lazyComponent(() =>
@@ -87,7 +87,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
 }) {
   const { t } = useLingui();
   const open = Boolean(panel && (active || activeGroup));
-  const botView = panel === "routines" || panel === "pages" || panel === "settings" ? panel : null;
+  const botView = isBotPanelView(panel) ? panel : null;
 
   async function createGroup(input: { name: string; botIds: string[] }) {
     const group = await rpc.groups.create(input);
@@ -134,7 +134,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
             </PanelHeader>
           ) : null}
           <ErrorBoundary
-            key={panel ?? "closed"}
+            key={botView ? "bot" : (panel ?? "closed")}
             fallback={
               <div>
                 <PanelHeader>

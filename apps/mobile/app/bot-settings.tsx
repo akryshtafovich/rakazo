@@ -20,7 +20,6 @@ import {
 } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import { thinkingLevelLabel } from "@rakazo/i18n/thinking-level";
-import { typeScale } from "@rakazo/ui-tokens";
 import type { NativeStackNavigationProp } from "expo-router";
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import type { Voice } from "expo-speech";
@@ -48,7 +47,6 @@ import {
 import { GrowingTextInput } from "../components/ui/growing-text-input";
 import type { MenuPickerChoice } from "../components/ui/menu-picker";
 import { MenuPicker, MenuPickerMenu } from "../components/ui/menu-picker";
-import { Chevron } from "../components/ui/row-accessories";
 import type { MobileModel, MobileModelCredential } from "../lib/api/mobile-types";
 import { errorText } from "../lib/api/user-error";
 import { botReadsIn, useBotSetting, useNotifyOnFinish } from "../lib/bots/bot-setting";
@@ -86,7 +84,13 @@ function BotSettings() {
     useNavigation<NativeStackNavigationProp<{ "bot-settings": BotSettingsParams }>>();
   const { botId, model: pickedModel, focus } = useLocalSearchParams<BotSettingsParams>();
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const modelY = useRef(0);
+  // The model row's place is its own offset in the list plus the list's; either can be measured first.
+  const modelTop = useRef({ list: 0, row: 0 });
+  function showModel() {
+    if (focus !== "model") return;
+    const { list, row } = modelTop.current;
+    scrollRef.current?.scrollTo({ y: list + row, animated: true });
+  }
   const botQuery = useScreenQuery(formRead(rpcQuery("bots/get", { botId })), {
     enabled: Boolean(botId),
     onForeground: false,
@@ -98,7 +102,6 @@ function BotSettings() {
   const [computerMode, setComputerMode] = useState<ComputerMode>("team");
   const [avatarSet, setAvatarSet] = useState<BotAvatarSet>("organic");
   const [avatarOpen, setAvatarOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(focus === "model" || pickedModel !== undefined);
   const [modelKey, setModelKey] = useState("");
   const [thinkingLevel, setThinkingLevel] = useState("");
   const [autoSpeak, setAutoSpeak] = useState(false);
@@ -241,10 +244,6 @@ function BotSettings() {
     label: thinkingLevelLabel(level),
   }));
 
-  useEffect(() => {
-    if (focus === "model") setAdvancedOpen(true);
-  }, [focus]);
-
   function selectModel(key: string) {
     const connectChoice = connectChoices.find((choice) => choice.key === key);
     if (connectChoice) {
@@ -265,7 +264,6 @@ function BotSettings() {
   useEffect(() => {
     if (pickedModel === undefined) return;
     navigation.setParams({ model: undefined });
-    setAdvancedOpen(true);
     selectModel(pickedModel);
   }, [navigation, pickedModel]);
 
@@ -594,16 +592,6 @@ function BotSettings() {
             </Text>
           )}
         </View>
-        <View style={{ marginTop: 24 }}>
-          <SettingsGroup label={t`Notifications`}>
-            <SettingsSwitch
-              label={t`When it finishes or needs input`}
-              value={notify.value}
-              disabled={saving.pending || !canEdit}
-              onChange={notify.set}
-            />
-          </SettingsGroup>
-        </View>
         {botId ? (
           <BotContextCards
             key={`${botId}-work`}
@@ -613,42 +601,91 @@ function BotSettings() {
           />
         ) : null}
         {botId ? <MemorySuggestions key={`${botId}-suggestions`} botId={botId} /> : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t`Advanced`}
-          accessibilityState={{ expanded: advancedOpen }}
-          onPress={() => setAdvancedOpen((open) => !open)}
-          style={{
-            marginTop: 24,
-            minHeight: 44,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
+        <View
+          style={{ gap: 24, marginTop: 24 }}
+          onLayout={(event) => {
+            modelTop.current.list = event.nativeEvent.layout.y;
+            showModel();
           }}
         >
-          <Text style={{ color: native.secondaryLabel, ...typeScale.caption, paddingStart: 16 }}>
-            {t`Advanced`}
-          </Text>
-          <Chevron expanded={advancedOpen} />
-        </Pressable>
-        {advancedOpen ? (
+          <View style={{ gap: 7 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingEnd: 16,
+              }}
+            >
+              <SettingsLabel>{t`Instructions`}</SettingsLabel>
+              {bot?.instructionHistory?.length && instructions === bot.instructions ? (
+                <View style={{ width: 44 }}>
+                  <MenuPickerMenu
+                    label={t`Instruction history`}
+                    value=""
+                    choices={bot.instructionHistory.map((version) => ({
+                      key: version.id,
+                      label: `${new Date(version.createdAt).toLocaleString(dateLocale)} (${version.reason})`,
+                    }))}
+                    onChange={(versionId) => {
+                      if (pending || instructions !== bot.instructions) return;
+                      const version = bot.instructionHistory?.find((item) => item.id === versionId);
+                      if (version)
+                        Alert.alert(t`Restore`, version.instructions, [
+                          { text: t`Cancel`, style: "cancel" },
+                          {
+                            text: t`Restore`,
+                            onPress: () => {
+                              setError(null);
+                              if (saving.pending) return;
+                              restoring.run({
+                                versionId,
+                                expectedInstructions: bot.instructions ?? "",
+                              });
+                            },
+                          },
+                        ]);
+                    }}
+                  >
+                    <View
+                      accessible
+                      accessibilityRole="button"
+                      accessibilityLabel={t`Instruction history`}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        alignItems: "flex-end",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <NativeSymbol
+                        ios="clock.arrow.circlepath"
+                        android="time-outline"
+                        size={18}
+                        color={tokens.mutedForeground}
+                      />
+                    </View>
+                  </MenuPickerMenu>
+                </View>
+              ) : null}
+            </View>
+            <GrowingTextInput
+              label={t`Instructions`}
+              maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
+              value={instructions}
+              placeholder={t`What it does and how it should work`}
+              editable={canEdit && !pending}
+              onChangeText={setInstructions}
+              backgroundColor={native.groupedCell}
+              fontSize={17}
+            />
+          </View>
           <View
-            style={{ gap: 24, marginTop: 24 }}
             onLayout={(event) => {
-              modelY.current = event.nativeEvent.layout.y;
-              if (focus === "model" || pickedModel !== undefined)
-                scrollRef.current?.scrollTo({ y: modelY.current, animated: true });
+              modelTop.current.row = event.nativeEvent.layout.y;
+              showModel();
             }}
           >
-            {botId ? (
-              <BotContextCards
-                key={`${botId}-memory`}
-                botId={botId}
-                section="memory"
-                conversationMode={conversationMode.value}
-                canEditBotMemory={canEdit}
-              />
-            ) : null}
             <SettingsGroup label={t`Model`} footer={modelMetaError ?? undefined}>
               {lockedModelLabel ? (
                 // The Space runs every bot on this model.
@@ -691,236 +728,181 @@ function BotSettings() {
                 />
               ) : null}
             </SettingsGroup>
-            <SettingsGroup>
-              <SettingsSwitch
-                label={t`Own computer`}
-                value={computerMode === "dedicated"}
-                disabled={!canEdit || bot?.access === "selected"}
-                onChange={(value) => setComputerMode(value ? "dedicated" : "team")}
-              />
-              {computerMaintenanceRows}
-              {computerHomeVersionRows}
-            </SettingsGroup>
+          </View>
+          <SettingsGroup label={t`Chat`}>
+            <SettingsSwitch
+              label={t`Notifications`}
+              value={notify.value}
+              disabled={saving.pending || !canEdit}
+              onChange={notify.set}
+            />
             {/* Only someone who can switch it sees a shared bot's choice; a private bot always says so. */}
             {bot?.canChangeConversationMode || conversationMode.value === "private" ? (
-              <SettingsGroup>
-                <MenuPicker
-                  choices={[
-                    { key: "shared", label: t`Shared` },
-                    { key: "private", label: t`Private per member` },
-                  ]}
-                  label={t`Conversations`}
-                  disabled={!bot?.canChangeConversationMode || saving.pending}
-                  onChange={(mode) => {
-                    if (!botId || (mode !== "shared" && mode !== "private")) return;
-                    if (mode === conversationMode.value) return;
-                    // A switch changes where every member's next message goes, so it is confirmed.
-                    Alert.alert(
-                      mode === "private" ? t`Make chats private?` : t`Make chats shared?`,
-                      mode === "private"
-                        ? t`Each member gets their own chat and computer.`
-                        : t`Private chats stay private.`,
-                      [
-                        { text: t`Cancel`, style: "cancel" },
-                        {
-                          text: mode === "private" ? t`Make private` : t`Make shared`,
-                          onPress: () => {
-                            setError(null);
-                            conversationMode.set(mode);
-                          },
+              <MenuPicker
+                choices={[
+                  { key: "shared", label: t`Shared` },
+                  { key: "private", label: t`Private per member` },
+                ]}
+                label={t`Conversations`}
+                disabled={!bot?.canChangeConversationMode || saving.pending}
+                onChange={(mode) => {
+                  if (!botId || (mode !== "shared" && mode !== "private")) return;
+                  if (mode === conversationMode.value) return;
+                  // A switch changes where every member's next message goes, so it is confirmed.
+                  Alert.alert(
+                    mode === "private" ? t`Make chats private?` : t`Make chats shared?`,
+                    mode === "private"
+                      ? t`Each member gets their own chat and computer.`
+                      : t`Private chats stay private.`,
+                    [
+                      { text: t`Cancel`, style: "cancel" },
+                      {
+                        text: mode === "private" ? t`Make private` : t`Make shared`,
+                        onPress: () => {
+                          setError(null);
+                          conversationMode.set(mode);
                         },
-                      ],
-                    );
-                  }}
-                  value={conversationMode.value}
-                />
-              </SettingsGroup>
-            ) : null}
-            {changed?.readAloud || deviceVoiceEnabled ? (
-              <SettingsGroup label={t`Voice`}>
-                {changed?.readAloud ? (
-                  <SettingsSwitch
-                    label={t`Read replies aloud`}
-                    disabled={!canEdit}
-                    onChange={setAutoSpeak}
-                    value={autoSpeak}
-                  />
-                ) : null}
-                {deviceVoiceEnabled ? voiceRow : null}
-              </SettingsGroup>
+                      },
+                    ],
+                  );
+                }}
+                value={conversationMode.value}
+              />
             ) : null}
             {changed?.replyMode || hasLab(me?.labs, "brief_updates") ? (
-              <SettingsGroup>
+              <SettingsSwitch
+                label={t`Reply in short texts`}
+                value={replyMode.value === "messages"}
+                disabled={saving.pending || !canEdit}
+                onChange={(value) => {
+                  if (!botId) return;
+                  setError(null);
+                  replyMode.set(value ? "messages" : "chat");
+                }}
+              />
+            ) : null}
+            {changed?.readAloud ? (
+              <SettingsSwitch
+                label={t`Read replies aloud`}
+                disabled={!canEdit}
+                onChange={setAutoSpeak}
+                value={autoSpeak}
+              />
+            ) : null}
+            {deviceVoiceEnabled ? voiceRow : null}
+            {changed?.dailyCheckIns ? (
+              <SettingsSwitch
+                label={t`Daily check-ins on unfinished work`}
+                value={dailyCheckIns.value}
+                disabled={saving.pending || !canEdit}
+                onChange={(value) => {
+                  if (!botId) return;
+                  setError(null);
+                  dailyCheckIns.set(value);
+                }}
+              />
+            ) : null}
+          </SettingsGroup>
+          <SettingsGroup
+            label={t`Computer`}
+            footer={
+              conversationMode.value === "private"
+                ? undefined
+                : bot?.access === "selected"
+                  ? t`Stays on while only selected people can use this bot.`
+                  : computerMode === "dedicated"
+                    ? t`Keeps its files and sign-ins apart from other bots.`
+                    : t`Shares files and sign-ins with the Space's other bots.`
+            }
+          >
+            <SettingsSwitch
+              label={t`Own computer`}
+              value={computerMode === "dedicated"}
+              disabled={!canEdit || bot?.access === "selected"}
+              onChange={(value) => setComputerMode(value ? "dedicated" : "team")}
+            />
+            {computerMaintenanceRows}
+            {computerHomeVersionRows}
+          </SettingsGroup>
+          {botId ? (
+            <BotContextCards
+              key={`${botId}-memory`}
+              botId={botId}
+              section="memory"
+              conversationMode={conversationMode.value}
+              canEditBotMemory={canEdit}
+            />
+          ) : null}
+          <SettingsGroup label={t`How other bots see it`}>
+            <GrowingTextInput
+              label={t`How other bots see it`}
+              value={description}
+              maxLength={BOT_DESCRIPTION_MAX_LENGTH}
+              editable={canEdit && !pending}
+              onChangeText={setDescription}
+              placeholder={t`What this bot is for`}
+              fontSize={17}
+            />
+          </SettingsGroup>
+          {changed?.crossSpaceCommunication || changed?.fleetManagement ? (
+            <SettingsGroup>
+              {changed.crossSpaceCommunication ? (
                 <SettingsSwitch
-                  label={t`Reply in short texts`}
-                  value={replyMode.value === "messages"}
+                  label={t`Allow cross-space bot communication`}
+                  value={crossSpace.value}
                   disabled={saving.pending || !canEdit}
                   onChange={(value) => {
                     if (!botId) return;
                     setError(null);
-                    replyMode.set(value ? "messages" : "chat");
+                    crossSpace.set(value);
                   }}
                 />
-              </SettingsGroup>
-            ) : null}
-            {changed?.dailyCheckIns ||
-            changed?.crossSpaceCommunication ||
-            changed?.fleetManagement ? (
-              <SettingsGroup label={t`Permissions`}>
-                {changed.dailyCheckIns ? (
-                  <SettingsSwitch
-                    label={t`Daily check-ins on unfinished work`}
-                    value={dailyCheckIns.value}
-                    disabled={saving.pending || !canEdit}
-                    onChange={(value) => {
-                      if (!botId) return;
-                      setError(null);
-                      dailyCheckIns.set(value);
-                    }}
-                  />
-                ) : null}
-                {changed.crossSpaceCommunication ? (
-                  <SettingsSwitch
-                    label={t`Allow cross-space bot communication`}
-                    value={crossSpace.value}
-                    disabled={saving.pending || !canEdit}
-                    onChange={(value) => {
-                      if (!botId) return;
-                      setError(null);
-                      crossSpace.set(value);
-                    }}
-                  />
-                ) : null}
-                {changed.fleetManagement ? (
-                  <SettingsSwitch
-                    label={t`Manage other bots`}
-                    onChange={(value) => {
-                      if (!botId) return;
-                      setError(null);
-                      fleet.set(value);
-                    }}
-                    value={fleet.value}
-                    disabled={saving.pending || !canEdit}
-                  />
-                ) : null}
-              </SettingsGroup>
-            ) : null}
-            <View style={{ gap: 7 }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingEnd: 16,
-                }}
-              >
-                <SettingsLabel>{t`Instructions`}</SettingsLabel>
-                {bot?.instructionHistory?.length && instructions === bot.instructions ? (
-                  <View style={{ width: 44 }}>
-                    <MenuPickerMenu
-                      label={t`Instruction history`}
-                      value=""
-                      choices={bot.instructionHistory.map((version) => ({
-                        key: version.id,
-                        label: `${new Date(version.createdAt).toLocaleString(dateLocale)} (${version.reason})`,
-                      }))}
-                      onChange={(versionId) => {
-                        if (pending || instructions !== bot.instructions) return;
-                        const version = bot.instructionHistory?.find(
-                          (item) => item.id === versionId,
-                        );
-                        if (version)
-                          Alert.alert(t`Restore`, version.instructions, [
-                            { text: t`Cancel`, style: "cancel" },
-                            {
-                              text: t`Restore`,
-                              onPress: () => {
-                                setError(null);
-                                if (saving.pending) return;
-                                restoring.run({
-                                  versionId,
-                                  expectedInstructions: bot.instructions ?? "",
-                                });
-                              },
-                            },
-                          ]);
-                      }}
-                    >
-                      <View
-                        accessible
-                        accessibilityRole="button"
-                        accessibilityLabel={t`Instruction history`}
-                        style={{
-                          minHeight: 44,
-                          minWidth: 44,
-                          alignItems: "flex-end",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <NativeSymbol
-                          ios="clock.arrow.circlepath"
-                          android="time-outline"
-                          size={18}
-                          color={tokens.mutedForeground}
-                        />
-                      </View>
-                    </MenuPickerMenu>
-                  </View>
-                ) : null}
-              </View>
-              <GrowingTextInput
-                label={t`Instructions`}
-                maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
-                value={instructions}
-                editable={canEdit && !pending}
-                onChangeText={setInstructions}
-                backgroundColor={native.groupedCell}
-                fontSize={17}
-              />
-            </View>
-            <SettingsGroup label={t`How other bots see it`}>
-              <GrowingTextInput
-                label={t`How other bots see it`}
-                value={description}
-                maxLength={BOT_DESCRIPTION_MAX_LENGTH}
-                editable={canEdit && !pending}
-                onChangeText={setDescription}
-                placeholder={t`What this bot is for`}
-                fontSize={17}
-              />
+              ) : null}
+              {changed.fleetManagement ? (
+                <SettingsSwitch
+                  label={t`Manage other bots`}
+                  onChange={(value) => {
+                    if (!botId) return;
+                    setError(null);
+                    fleet.set(value);
+                  }}
+                  value={fleet.value}
+                  disabled={saving.pending || !canEdit}
+                />
+              ) : null}
             </SettingsGroup>
-            <SettingsGroup>
-              <SettingsRow
-                accessibilityRole="button"
-                title={t`Export`}
-                trailing={
-                  <NativeSymbol
-                    ios="square.and.arrow.down"
-                    android="download-outline"
-                    size={18}
-                    color={native.tertiaryLabel}
-                  />
-                }
-                onPress={() => exportBot.run()}
-              />
-              <SettingsRow
-                accessibilityRole="button"
-                destructive
-                title={t`Clear conversation`}
-                onPress={() =>
-                  Alert.alert(t`Clear conversation`, undefined, [
-                    { text: t`Cancel`, style: "cancel" },
-                    {
-                      text: t`Clear conversation`,
-                      style: "destructive",
-                      onPress: () => clearConversation.run(),
-                    },
-                  ])
-                }
-              />
-            </SettingsGroup>
-          </View>
-        ) : null}
+          ) : null}
+          <SettingsGroup>
+            <SettingsRow
+              accessibilityRole="button"
+              title={t`Export`}
+              trailing={
+                <NativeSymbol
+                  ios="square.and.arrow.down"
+                  android="download-outline"
+                  size={18}
+                  color={native.tertiaryLabel}
+                />
+              }
+              onPress={() => exportBot.run()}
+            />
+            <SettingsRow
+              accessibilityRole="button"
+              destructive
+              title={t`Clear conversation`}
+              onPress={() =>
+                Alert.alert(t`Clear conversation`, undefined, [
+                  { text: t`Cancel`, style: "cancel" },
+                  {
+                    text: t`Clear conversation`,
+                    style: "destructive",
+                    onPress: () => clearConversation.run(),
+                  },
+                ])
+              }
+            />
+          </SettingsGroup>
+        </View>
         {shownError ? (
           <Text style={{ color: tokens.destructive, marginTop: 16 }}>{shownError}</Text>
         ) : null}

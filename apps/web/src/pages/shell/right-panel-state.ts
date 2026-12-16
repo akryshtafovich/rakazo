@@ -2,20 +2,28 @@ export type Panel =
   | "routines"
   | "pages"
   | "settings"
+  | "options"
   | "routine"
   | "create-group"
   | "group-settings"
   | null;
 export type RightPanelState = { panel: Panel; routineId?: string };
 
+/** A bot's profile ("settings", as stored since before it was split), its settings, or a whole list. */
+export type BotPanelView = "settings" | "options" | "routines" | "pages";
+
+export function isBotPanelView(panel: Panel): panel is BotPanelView {
+  return panel === "settings" || panel === "options" || panel === "pages" || panel === "routines";
+}
+
 /**
  * Whether `ResizableSidePanel` should close `panel` on Escape.
- * Covers read-only bot views (settings, pages, routines) when the computer window is not on top;
+ * Covers a bot's own views (settings, options, pages, routines), which save as they change, when the computer window is not on top;
  * form panels (`routine`, `create-group`) stay open so unsaved input isn't discarded, and
  * `group-settings` handles Escape itself around in-flight saves.
  */
 export function panelClosesOnEscape(panel: Panel, computerOpen: boolean): boolean {
-  return !computerOpen && (panel === "settings" || panel === "pages" || panel === "routines");
+  return !computerOpen && isBotPanelView(panel);
 }
 
 /** Panels that are safe to remember across reloads. */
@@ -24,6 +32,7 @@ const durablePanels: readonly (string | null)[] = [
   "routines",
   "pages",
   "settings",
+  "options",
   "routine",
   "group-settings",
   null,
@@ -67,9 +76,7 @@ export function readRightPanelState(key: string): RightPanelState {
  * computer tab an older version stored is gone.
  */
 function restoredPanel(panel: string | null): Panel {
-  return panel === "computer" || panel === "routines" || panel === "pages"
-    ? "settings"
-    : (panel as Panel);
+  return panel === "computer" || isBotPanelView(panel as Panel) ? "settings" : (panel as Panel);
 }
 
 export function writeRightPanelState(key: string, panel: Panel, routineId?: string) {

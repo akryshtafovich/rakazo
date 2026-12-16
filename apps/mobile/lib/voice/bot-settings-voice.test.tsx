@@ -393,11 +393,8 @@ describe("bot settings device voice menu", () => {
     act(() => root.unmount());
     vi.unstubAllGlobals();
   });
-  const expand = async () =>
-    act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Advanced"]')!.click());
   const render = async () => {
     await act(async () => root.render(<BotSettingsScreen />));
-    await expand();
   };
   const menu = () => container.querySelector('[data-menu="Device voice"]');
 
@@ -446,41 +443,15 @@ describe("bot settings device voice menu", () => {
     });
   });
 
-  it.each(["ios", "android"])(
-    "uses muted section disclosure and nonrepeating labels on %s",
-    async (os) => {
-      mocks.os = os;
-      await act(async () => root.render(<BotSettingsScreen />));
-      const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Advanced"]')!;
-      expect(trigger.getAttribute("role")).toBe("button");
-      expect(trigger.getAttribute("aria-expanded")).toBe("false");
-      expect(JSON.parse(trigger.dataset.style!)).toMatchObject({ minHeight: 44 });
-      expect(JSON.parse(trigger.dataset.style!)).not.toHaveProperty("backgroundColor");
-      expect(JSON.parse(trigger.querySelector("span")!.dataset.style!)).toMatchObject({
-        color: "muted",
-        fontSize: 14,
-      });
-      const heading = [...container.querySelectorAll('[role="header"]')].find(
-        (node) => node.textContent === "Notifications",
-      )!;
-      expect(heading).toBeDefined();
-      expect(JSON.parse((heading.parentElement as HTMLElement).dataset.style!)).toMatchObject({
-        gap: 7,
-      });
-      expect(
-        container.querySelector('[role="switch"][aria-label="When it finishes or needs input"]'),
-      ).not.toBeNull();
-      await expand();
-      expect(trigger.getAttribute("aria-expanded")).toBe("true");
-      const model = container.querySelector('[data-menu="Model"]')!;
-      expect([...model.querySelectorAll("span")].some((node) => node.textContent === "Model")).toBe(
-        false,
-      );
-      expect(model.querySelector('[aria-label="Model"]')).not.toBeNull();
-      await expand();
-      expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    },
-  );
+  it.each(["ios", "android"])("names the model row without repeating it on %s", async (os) => {
+    mocks.os = os;
+    await render();
+    const model = container.querySelector('[data-menu="Model"]')!;
+    expect([...model.querySelectorAll("span")].some((node) => node.textContent === "Model")).toBe(
+      false,
+    );
+    expect(model.querySelector('[aria-label="Model"]')).not.toBeNull();
+  });
 
   it("adds work from the native prompt and completes it with a leading checkbox", async () => {
     mocks.work = [{ id: "first", title: "First task", notes: "", status: "open" }];
@@ -680,15 +651,6 @@ describe("bot settings device voice menu", () => {
     });
   });
 
-  it("expands Advanced for a native model deep link", async () => {
-    mocks.focus = "model";
-    await act(async () => root.render(<BotSettingsScreen />));
-    expect(container.querySelector('[aria-label="Advanced"]')?.getAttribute("aria-expanded")).toBe(
-      "true",
-    );
-    expect(container.textContent).toContain("Model");
-  });
-
   it("commits a native profile prompt immediately and leaves cancellation unchanged", async () => {
     mocks.rpc.mockResolvedValue(undefined);
     await act(async () => root.render(<BotSettingsScreen />));
@@ -731,8 +693,6 @@ describe("bot settings device voice menu", () => {
       content: "Fixture notes",
     }));
     await act(async () => root.render(<BotSettingsScreen />));
-    expect(container.textContent).not.toContain("notes/0.md");
-    await expand();
     expect(container.textContent).not.toContain("Task 6");
     expect(container.textContent).not.toContain("notes/6.md");
     for (const button of [...container.querySelectorAll("button")].filter(
@@ -800,37 +760,11 @@ describe("bot settings device voice menu", () => {
     }
   });
 
-  it("hides advanced controls until expanded and follows the shared order", async () => {
+  it("shows every setting at once, in the shared order", async () => {
     mocks.autoSpeak = true;
     mocks.dailyCheckIns = false;
     await act(async () => root.render(<BotSettingsScreen />));
-    for (const label of [
-      "Model",
-      "Thinking",
-      "Own computer",
-      "Read replies aloud",
-      "Device voice",
-      "Manage other bots",
-      "Instructions",
-    ]) {
-      expect(container.textContent).not.toContain(label);
-    }
-    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Advanced"]')!;
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger.getAttribute("role")).toBe("button");
-    expect(JSON.parse(trigger.dataset.style!)).toMatchObject({ marginTop: 24, minHeight: 44 });
-    const headings = [...container.querySelectorAll<HTMLElement>('[role="header"]')];
-    expect(headings.map((heading) => heading.textContent)).toEqual(["Notifications"]);
-    expect(trigger.querySelector('[data-ios="chevron.right"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="Instructions"]')).toBeNull();
-    await expand();
     expect(container.querySelector('[aria-label="Instructions"]')).not.toBeNull();
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(trigger.querySelector('[data-ios="chevron.down"]')).not.toBeNull();
-    expect(JSON.parse((trigger.nextElementSibling as HTMLElement).dataset.style!)).toMatchObject({
-      gap: 24,
-      marginTop: 24,
-    });
     const labels = {
       instructions: "Instructions",
       computer: "Own computer",
@@ -857,16 +791,13 @@ describe("bot settings device voice menu", () => {
     );
     expect(actual).toEqual([
       "model",
-      "computer",
       "readAloud",
       "voice",
       "dailyCheckIns",
+      "computer",
       "crossSpaceCommunication",
       "fleetManagement",
     ]);
-
-    await expand();
-    expect(container.textContent).not.toContain("Read replies aloud");
   });
 
   it("propagates each saved notification choice from chat settings only after the save succeeds", async () => {
@@ -887,9 +818,7 @@ describe("bot settings device voice menu", () => {
     const first = deferred<{ threadId: string }>();
     mocks.rpc.mockReturnValueOnce(first.promise);
     await render();
-    const toggle = container.querySelector<HTMLButtonElement>(
-      '[aria-label="When it finishes or needs input"]',
-    )!;
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
     await act(async () => toggle.click());
     expect(mocks.rpc).toHaveBeenCalledWith("bots/update", {
       botId: "bot-fixture",
@@ -944,9 +873,7 @@ describe("bot settings device voice menu", () => {
       },
     ] as never);
     await render();
-    const toggle = container.querySelector<HTMLButtonElement>(
-      '[aria-label="When it finishes or needs input"]',
-    )!;
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
     await act(async () => toggle.click());
     expect(mocks.rpc).toHaveBeenCalledWith("bots/update", {
       botId: "bot-fixture",
@@ -966,9 +893,7 @@ describe("bot settings device voice menu", () => {
   it("does not propagate a notification change when saving from chat settings fails", async () => {
     mocks.rpc.mockRejectedValueOnce(new Error("offline"));
     await render();
-    const toggle = container.querySelector<HTMLButtonElement>(
-      '[aria-label="When it finishes or needs input"]',
-    )!;
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
     await act(async () => toggle.click());
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(afterChatNotifyChange).not.toHaveBeenCalled();
@@ -980,9 +905,7 @@ describe("bot settings device voice menu", () => {
     const first = deferred();
     mocks.rpc.mockReturnValueOnce(first.promise);
     await render();
-    const toggle = container.querySelector<HTMLButtonElement>(
-      '[aria-label="When it finishes or needs input"]',
-    )!;
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Notifications"]')!;
     await act(async () => toggle.click());
     await act(async () => toggle.click());
     await act(async () => toggle.click());
@@ -1049,7 +972,7 @@ describe("bot settings device voice menu", () => {
     },
   );
 
-  it("saves read aloud and computer mode after expanding Advanced", async () => {
+  it("saves read aloud and computer mode with Save", async () => {
     mocks.rpc.mockResolvedValue(undefined);
     mocks.autoSpeak = true;
     await render();

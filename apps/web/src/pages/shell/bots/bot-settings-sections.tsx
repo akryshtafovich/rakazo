@@ -17,7 +17,7 @@ import {
   Textarea,
   Toggle,
 } from "@rakazo/ui-web";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -72,29 +72,88 @@ export function PanelSection({
 
 /** Rows of one card. */
 export function SettingsCard({ children }: { children: ReactNode }) {
-  return <div className="rounded-xl bg-muted/50 px-4 py-1">{children}</div>;
+  return (
+    <div className="divide-y divide-border rounded-xl bg-muted/50 px-4 empty:hidden">
+      {children}
+    </div>
+  );
+}
+
+/** A menu that reads as the row's value until it is pointed at. */
+export const VALUE_SELECT =
+  "-me-2 w-fit min-w-0 shrink-0 border-transparent text-muted-foreground hover:bg-accent hover:text-foreground dark:bg-transparent dark:hover:bg-accent";
+
+/** A row: what is set, what it means when the name alone does not say, and its control. */
+export function ControlRow({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  id: string;
+  label: ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="py-2">
+      <Field orientation="horizontal" className="min-h-8 justify-between gap-3">
+        <FieldLabel htmlFor={id} className="min-w-0 cursor-pointer font-normal text-foreground">
+          {label}
+        </FieldLabel>
+        {children}
+      </Field>
+      {hint ? (
+        <p id={`${id}-hint`} className="pe-12 pb-1 text-label text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The way from the profile to the bot's settings. */
+export function OpenSettingsRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="bot-settings-open"
+      onClick={onOpen}
+      className="mt-6 flex min-h-12 w-full items-center gap-3 rounded-xl bg-muted/50 px-4 text-start text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="flex-1">
+        <Trans>Settings</Trans>
+      </span>
+      <ChevronRight aria-hidden className="size-4 text-muted-foreground rtl:rotate-180" />
+    </button>
+  );
 }
 
 export function SwitchRow({
   id,
   label,
+  hint,
   checked,
   disabled,
   onChange,
 }: {
   id: string;
   label: ReactNode;
+  hint?: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <Field orientation="horizontal" className="min-h-12 justify-between gap-3">
-      <FieldLabel htmlFor={id} className="cursor-pointer font-normal text-foreground">
-        {label}
-      </FieldLabel>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
-    </Field>
+    <ControlRow id={id} label={label} hint={hint}>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        onCheckedChange={onChange}
+      />
+    </ControlRow>
   );
 }
 
@@ -148,13 +207,10 @@ export function ModelRow({
         />
       </div>
       {thinkingOptions.length && locked === undefined ? (
-        <Field orientation="horizontal" className="min-h-12 justify-between gap-3">
-          <FieldLabel htmlFor={`${ids}-thinking`} className="font-normal text-foreground">
-            <Trans>Thinking</Trans>
-          </FieldLabel>
+        <ControlRow id={`${ids}-thinking`} label={<Trans>Thinking</Trans>}>
           <OptionSelect
             id={`${ids}-thinking`}
-            className="w-fit max-w-2/3"
+            className={VALUE_SELECT}
             value={thinkingLevel}
             disabled={disabled}
             onValueChange={onThinkingLevelChange}
@@ -163,7 +219,7 @@ export function ModelRow({
               label: thinkingLevelLabel(level),
             }))}
           />
-        </Field>
+        </ControlRow>
       ) : null}
     </>
   );
@@ -185,13 +241,10 @@ export function VoiceRow({
 }) {
   const { t } = useLingui();
   return (
-    <Field orientation="horizontal" className="min-h-12 justify-between gap-3">
-      <FieldLabel htmlFor={`${ids}-voice`} className="font-normal text-foreground">
-        <Trans>Voice</Trans>
-      </FieldLabel>
+    <ControlRow id={`${ids}-voice`} label={<Trans>Voice</Trans>}>
       <OptionSelect
         id={`${ids}-voice`}
-        className="w-fit max-w-2/3"
+        className={`${VALUE_SELECT} max-w-2/3`}
         value={voiceId}
         disabled={disabled}
         onValueChange={onVoiceIdChange}
@@ -200,7 +253,7 @@ export function VoiceRow({
           ...voices.map((voice) => ({ value: voice.id, label: voice.label })),
         ]}
       />
-    </Field>
+    </ControlRow>
   );
 }
 
@@ -220,14 +273,11 @@ export function ConversationModeRow({
   // A switch changes where every member's next message goes, so it is confirmed once here.
   const [confirming, setConfirming] = useState<ConversationMode | null>(null);
   return (
-    <div className="py-2">
-      <Field orientation="horizontal" className="min-h-10 justify-between gap-3">
-        <FieldLabel htmlFor={`${ids}-conversations`} className="font-normal text-foreground">
-          <Trans>Conversations</Trans>
-        </FieldLabel>
+    <div>
+      <ControlRow id={`${ids}-conversations`} label={<Trans>Conversations</Trans>}>
         <OptionSelect
           id={`${ids}-conversations`}
-          className="w-fit max-w-2/3"
+          className={VALUE_SELECT}
           value={mode}
           disabled={disabled}
           onValueChange={(next) => {
@@ -238,7 +288,7 @@ export function ConversationModeRow({
             { value: "private", label: t`Private per member` },
           ]}
         />
-      </Field>
+      </ControlRow>
       {confirming ? (
         <ConfirmDialog
           variant="default"
