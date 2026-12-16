@@ -90,7 +90,7 @@ export function InstructionSettings({
   const ready = detail !== undefined || bot.instructions.length > 0;
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between pe-1">
+      <div className="flex min-h-6 items-center justify-between pe-1">
         <label
           htmlFor={`${id}-instructions`}
           className="text-label font-medium text-muted-foreground"
@@ -145,8 +145,9 @@ export function InstructionSettings({
       </div>
       <Textarea
         id={`${id}-instructions`}
-        className="min-h-20 max-h-96 resize-none field-sizing-content"
+        className="min-h-28 max-h-96 resize-none field-sizing-content"
         value={instructions}
+        placeholder={t`What it does and how it should work`}
         maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
         disabled={pending || !ready || !canEdit}
         onChange={(event) => setInstructions(event.target.value)}

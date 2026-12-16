@@ -120,7 +120,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   expect(new URL(page.url()).pathname).toBe(deletedBotPath);
   await captureScreenshot(page, testInfo, "27-created-bot");
 
-  await openBotSettings(page);
+  await openBotPanel(page);
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toBeVisible();
   async function editName(value: string) {
     await page.getByRole("button", { name: "Edit name", exact: true }).click();
@@ -132,8 +132,11 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
     name: "How other bots see it",
     exact: true,
   });
+  const back = page.getByTestId("bot-settings").getByRole("button", { name: "Back", exact: true });
   await editName("Researcher");
+  await openBotSettings(page);
   await descriptionInput.fill("Finds reliable sources and turns them into concise briefs.");
+  await back.click();
   await page.getByTestId("avatar-studio-trigger").click();
   const studio = page.getByTestId("avatar-studio");
   await expect(studio).toBeVisible();
@@ -145,14 +148,16 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(page.getByPlaceholder("Message Researcher")).toBeVisible();
 
   await page.getByRole("button", { name: "Close panel" }).click();
-  await openBotSettings(page);
+  await openBotPanel(page);
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toHaveText(
     "Researcher",
   );
+  await openBotSettings(page);
   await expect(descriptionInput).toHaveValue(
     "Finds reliable sources and turns them into concise briefs.",
   );
   const settings = page.getByTestId("bot-settings");
+  await back.click();
   await settings.getByTestId("avatar-studio-trigger").click();
   await expect(studio).toBeVisible();
   await expect(studio.getByRole("button", { name: "Color #FFAF38" })).toHaveClass(/ring-2/);
@@ -160,7 +165,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   const modelRow = settings.getByRole("button", { name: /^Model/ });
   const openWork = settings.getByTestId("bot-scratchpad");
   const notifications = settings.getByRole("switch", { name: "Notifications", exact: true });
-  // Settings fold away by default; the panel itself shows the profile, computer and routines.
+  // Settings are one step in; the panel itself shows the profile, computer and routines.
   await page.getByRole("button", { name: "Close panel" }).click();
   await openBotPanel(page);
   await expect(notifications).toHaveCount(0);
@@ -191,7 +196,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
     title: "First fixture task",
   });
   await page.getByRole("button", { name: "Close panel" }).click();
-  await openBotSettings(page);
+  await openBotPanel(page);
   await expect(openWork.getByText("First fixture task", { exact: true })).toBeVisible();
   await openWork.getByRole("button", { name: "Add open work" }).click();
   await openWork.getByRole("textbox", { name: "New open-work item" }).fill("Second fixture task");
@@ -260,8 +265,9 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await page.reload();
   await expect(botList.getByRole("button", { name: /^Atlas/ })).toBeVisible();
   await expect(page.getByPlaceholder("Message Atlas")).toBeVisible();
-  await openBotSettings(page);
+  await openBotPanel(page);
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toHaveText("Atlas");
+  await openBotSettings(page);
   await expect(descriptionInput).toHaveValue("Builds durable, source-backed research briefs.");
   await captureScreenshot(page, testInfo, "29-reloaded-bot-profile");
 
@@ -287,6 +293,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await captureScreenshot(page, testInfo, "29a-long-bot-instructions");
 
   // Wrap in the narrow dialog without pushing Delete below the Playwright viewport.
+  await back.click();
   const longUnbrokenName = "A".repeat(48);
   expect(longUnbrokenName.length).toBe(48);
   await editName(longUnbrokenName);
@@ -322,7 +329,7 @@ test("the sidebar displays a saved photo from its avatar file", async ({ page },
   await completeOnboarding(page);
   await page.goto("/app");
   await page.waitForURL(/\/app\/[^/]+$/);
-  await openBotSettings(page);
+  await openBotPanel(page);
   await page.getByTestId("avatar-studio-trigger").click();
   const studio = page.getByTestId("avatar-studio");
   await studio.getByRole("tab", { name: "Upload", exact: true }).click();

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { hasOpenDialog } from "../../lib/platform/has-open-dialog";
 import type { Panel } from "./right-panel-state";
+import { isBotPanelView } from "./right-panel-state";
 import type { ShellOverlay } from "./shell-overlay-url";
 import { cycleBotId, findPanelAction, useShellShortcuts } from "./shell-shortcuts";
 import { focusSidebarSearch } from "./sidebar/shell-sidebar";
@@ -72,7 +73,7 @@ export function useShellShortcutActions({
   const inGroup = Boolean(groupId);
   const chatPanelOpen = inGroup
     ? panel === "group-settings"
-    : panel === "routines" || panel === "pages" || panel === "settings" || panel === "routine";
+    : isBotPanelView(panel) || panel === "routine";
   const cycleBots = useMemo(
     () =>
       groupBotsForSidebar(

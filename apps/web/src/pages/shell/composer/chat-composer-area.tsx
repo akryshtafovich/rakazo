@@ -13,7 +13,7 @@ import { isFirstChat } from "../../../components/clay/chat-stage";
 import { ComposerLean } from "../../../components/clay/first-chat";
 import { forwardComposerOffers } from "../../../lib/composer/composer-draft";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
-import type { Panel } from "../right-panel-state";
+import type { BotPanelView, Panel } from "../right-panel-state";
 import type { SettingsSection } from "../shell-overlay-url";
 import { Composer } from "./composer";
 import { ComposerModelPicker } from "./composer-model-picker";
@@ -77,7 +77,7 @@ export function ChatComposerArea({
     spaceId?: string | null,
     provider?: string | null,
   ) => void;
-  openChatSettings: (kind: "bot" | "group", id: string) => void;
+  openChatSettings: (kind: "bot" | "group", id: string, botView?: BotPanelView) => void;
   setPanel: (panel: Panel) => void;
   setModelFocusRequest: (request: number) => void;
 }) {
@@ -143,10 +143,10 @@ export function ChatComposerArea({
           const failedBotId =
             inGroup && composer.displayedRunError ? activeSnapshot?.run?.botId : null;
           if (active && !inGroup) {
-            setPanel("settings");
+            setPanel("options");
             setModelFocusRequest(Date.now());
           } else if (failedBotId) {
-            openChatSettings("bot", failedBotId);
+            openChatSettings("bot", failedBotId, "options");
             setModelFocusRequest(Date.now());
           } else openSettings("models");
         }}

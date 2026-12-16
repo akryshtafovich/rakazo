@@ -244,10 +244,12 @@ const onSave = vi.fn(
 const onExport = vi.fn(async () => undefined);
 
 async function render(description = "Billing", overrides: Partial<Bot> = {}, focusModel = 0) {
-  await act(async () => {
+  const draw = (view: "settings" | "options") =>
     root.render(
       <QueryClientProvider client={queryClient}>
         <BotSettings
+          view={view}
+          onViewChange={(next) => draw(next as "settings" | "options")}
           focusModel={focusModel}
           bot={bot(description, overrides)}
           onSave={onSave}
@@ -256,7 +258,7 @@ async function render(description = "Billing", overrides: Partial<Bot> = {}, foc
         />
       </QueryClientProvider>,
     );
-  });
+  await act(async () => draw(focusModel ? "options" : "settings"));
   await act(flush);
 }
 
@@ -287,13 +289,13 @@ async function saveProfile() {
 }
 
 async function openSettings() {
-  await act(async () => settingsButton().click());
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('[data-testid="bot-settings-open"]')!.click(),
+  );
 }
 
-function settingsButton() {
-  return container.querySelector<HTMLButtonElement>(
-    '[data-testid="bot-settings-advanced"] button',
-  )!;
+function settingsScreen() {
+  return container.querySelector<HTMLElement>('[data-testid="bot-settings-options"]')!;
 }
 
 async function openModelPicker() {
@@ -336,7 +338,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("shows the profile and folds the settings away", async () => {
+it("shows the profile, with the settings a step in and back", async () => {
   await render("Billing");
   expect(container.querySelector('[data-testid="bot-profile-header"]')?.textContent).toContain(
     "Ada",
@@ -346,20 +348,21 @@ it("shows the profile and folds the settings away", async () => {
   expect(
     [...container.querySelectorAll("button")].some((button) => button.textContent === "Save"),
   ).toBe(false);
-  const settings = document.getElementById(settingsButton().getAttribute("aria-controls")!)!;
-  expect(settingsButton().getAttribute("aria-expanded")).toBe("false");
+  const settings = settingsScreen();
   expect(settings.hidden).toBe(true);
   await openSettings();
-  expect(settingsButton().getAttribute("aria-expanded")).toBe("true");
   expect(settings.hidden).toBe(false);
   expect(settings.querySelector('textarea[id$="-instructions"]')).not.toBeNull();
   expect(settings.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
-  const card = settings.firstElementChild!;
-  expect(
-    [...card.querySelectorAll('label, button[id$="-model"]')].map(
-      (node) => node.firstChild?.textContent,
-    ),
-  ).toEqual(["Model", "Notifications", "Own computer"]);
+  expect([...settings.querySelectorAll("label")].map((node) => node.textContent)).toEqual([
+    "Instructions",
+    "Notifications",
+    "Own computer",
+  ]);
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click(),
+  );
+  expect(settings.hidden).toBe(true);
 });
 
 it.each([
@@ -847,7 +850,7 @@ it("cancels an inline name edit", async () => {
 
 it("focuses the model control for a model deep link", async () => {
   await render("", {}, 1);
-  expect(settingsButton().getAttribute("aria-expanded")).toBe("true");
+  expect(settingsScreen().hidden).toBe(false);
   expect(document.activeElement?.id.endsWith("-model")).toBe(true);
 });
 

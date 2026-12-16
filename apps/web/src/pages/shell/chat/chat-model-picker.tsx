@@ -165,14 +165,19 @@ export function ChatModelPicker({
           aria-describedby={textOnly ? imagesHintId : undefined}
           className="flex min-h-12 w-full items-center justify-between gap-3 text-start text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="shrink-0 whitespace-nowrap">
-            <Trans>Model</Trans>
+          <span className="min-w-0 flex-1 py-2">
+            <span className="block">
+              <Trans>Model</Trans>
+            </span>
+            <span className="mt-0.5 flex items-center gap-2 text-label text-muted-foreground">
+              <span className="min-w-0 truncate">{model}</span>
+              {textOnly ? <TextOnlyMark /> : null}
+            </span>
           </span>
-          <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-            <span className="min-w-0 truncate">{model}</span>
-            {textOnly ? <TextOnlyMark /> : null}
-            <ChevronRightIcon className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
-          </span>
+          <ChevronRightIcon
+            className="size-4 shrink-0 text-muted-foreground rtl:rotate-180"
+            aria-hidden="true"
+          />
         </PopoverTrigger>
       )}
       {open ? (

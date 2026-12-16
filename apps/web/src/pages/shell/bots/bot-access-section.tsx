@@ -1,12 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BotAccess, BotMemberRole, SetBotAccessInput } from "@rakazo/contracts";
-import { Button, Field, FieldLabel, OptionSelect } from "@rakazo/ui-web";
+import { Button, OptionSelect } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useId } from "react";
-import { Notice } from "../../../components/Notice";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
-import { PanelSection, SettingsCard } from "./bot-settings-sections";
+import { ControlRow, PanelSection, SettingsCard, VALUE_SELECT } from "./bot-settings-sections";
 
 export function BotAccessSection({
   botId,
@@ -64,13 +63,20 @@ export function BotAccessSection({
   return (
     <PanelSection label={<Trans>Share</Trans>}>
       <SettingsCard>
-        <Field orientation="horizontal" className="min-h-12 justify-between gap-3">
-          <FieldLabel htmlFor={`${id}-access`} className="font-normal text-foreground">
-            <Trans>Who can use</Trans>
-          </FieldLabel>
+        <ControlRow
+          id={`${id}-access`}
+          label={<Trans>Who can use</Trans>}
+          hint={
+            !restrictDisabled ? undefined : data.canRestrictReason === "in_group_chat" ? (
+              <Trans>Remove from group chats to limit access.</Trans>
+            ) : (
+              <Trans>Switch to Own computer to limit access.</Trans>
+            )
+          }
+        >
           <OptionSelect
             id={`${id}-access`}
-            size="sm"
+            className={VALUE_SELECT}
             value={data.access}
             disabled={save.pending}
             options={[
@@ -99,16 +105,13 @@ export function BotAccessSection({
               });
             }}
           />
-        </Field>
+        </ControlRow>
 
         {data.access === "space" && !privateChats ? (
-          <Field orientation="horizontal" className="min-h-12 justify-between gap-3">
-            <FieldLabel htmlFor={`${id}-space-role`} className="font-normal text-foreground">
-              <Trans>Space members</Trans>
-            </FieldLabel>
+          <ControlRow id={`${id}-space-role`} label={<Trans>Space members</Trans>}>
             <OptionSelect
               id={`${id}-space-role`}
-              size="sm"
+              className={VALUE_SELECT}
               value={data.spaceRole}
               disabled={save.pending}
               options={roleChoices}
@@ -122,19 +125,7 @@ export function BotAccessSection({
                 });
               }}
             />
-          </Field>
-        ) : null}
-
-        {restrictDisabled ? (
-          <div className="pb-2">
-            <Notice tone="warning">
-              {data.canRestrictReason === "in_group_chat" ? (
-                <Trans>Remove from group chats to limit access.</Trans>
-              ) : (
-                <Trans>Switch to Own computer to limit access.</Trans>
-              )}
-            </Notice>
-          </div>
+          </ControlRow>
         ) : null}
 
         {data.access === "selected" ? (
@@ -165,6 +156,7 @@ export function BotAccessSection({
                     <OptionSelect
                       aria-label={t`Role for ${member.name}`}
                       size="sm"
+                      className={`${VALUE_SELECT} me-0`}
                       value={member.role}
                       disabled={save.pending}
                       options={roleChoices}
