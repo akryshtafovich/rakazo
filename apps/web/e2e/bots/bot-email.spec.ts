@@ -17,7 +17,7 @@ test("a bot gets its email address from its settings and lists it in the Vault",
   await completeOnboarding(page);
   const botId = activeBotId(page);
   await openBotPanel(page);
-  const header = page.getByTestId("bot-profile-header");
+  const header = page.getByTestId("bot-email");
 
   await page.getByTestId("bot-settings").getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Get an email address" }).click();
@@ -64,7 +64,7 @@ test("a bot email claim stays in its shell's Space when another tab switches Spa
   await page.goto(`/app/${scout.id}`);
   await expect(page.getByPlaceholder("Message Scout")).toBeVisible();
   await openBotPanel(page);
-  const header = page.getByTestId("bot-profile-header");
+  const header = page.getByTestId("bot-email");
   await page.getByTestId("bot-settings").getByRole("button", { name: "More actions" }).click();
   const getAddress = page.getByRole("menuitem", { name: "Get an email address" });
   await expect(getAddress).toBeVisible();

@@ -166,10 +166,10 @@ export function ChatModelPicker({
           className="flex min-h-12 w-full items-center justify-between gap-3 text-start text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="min-w-0 flex-1 py-2">
-            <span className="block">
+            <span className="block text-label text-muted-foreground">
               <Trans>Model</Trans>
             </span>
-            <span className="mt-0.5 flex items-center gap-2 text-label text-muted-foreground">
+            <span className="flex items-center gap-2 font-semibold">
               <span className="min-w-0 truncate">{model}</span>
               {textOnly ? <TextOnlyMark /> : null}
             </span>

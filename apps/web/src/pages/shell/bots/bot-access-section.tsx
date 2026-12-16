@@ -5,16 +5,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useId } from "react";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
-import { ControlRow, PanelSection, SettingsCard, VALUE_SELECT } from "./bot-settings-sections";
+import { BotChoice } from "./bot-choice";
+import { ControlRow, SettingsCard, VALUE_SELECT } from "./bot-settings-sections";
 
 export function BotAccessSection({
   botId,
   refreshKey,
   privateChats = false,
+  onUseOwnComputer,
 }: {
   botId: string;
   refreshKey?: string;
   privateChats?: boolean;
+  /** Gives the bot its own computer, which limiting access needs. */
+  onUseOwnComputer?: () => void;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -61,52 +65,55 @@ export function BotAccessSection({
   }
 
   return (
-    <PanelSection label={<Trans>Share</Trans>}>
-      <SettingsCard>
-        <ControlRow
+    <div className="space-y-3">
+      <div className="rounded-[18px] bg-background p-1">
+        <BotChoice<BotAccess>
           id={`${id}-access`}
-          label={<Trans>Who can use</Trans>}
-          hint={
-            !restrictDisabled ? undefined : data.canRestrictReason === "in_group_chat" ? (
-              <Trans>Remove from group chats to limit access.</Trans>
-            ) : (
-              <Trans>Switch to Own computer to limit access.</Trans>
-            )
-          }
-        >
-          <OptionSelect
-            id={`${id}-access`}
-            className={VALUE_SELECT}
-            value={data.access}
-            disabled={save.pending}
-            options={[
-              { value: "space", label: t`Everyone in Space` },
-              {
-                value: "selected",
-                label: t`Selected people`,
-                disabled: restrictDisabled,
-              },
-            ]}
-            onValueChange={(next) => {
-              if (!next || next === data.access) return;
-              const access = next as BotAccess;
-              save.run({
-                botId,
-                access,
-                expectedUpdatedAt: data.updatedAt,
-                ...(access === "space"
-                  ? { spaceRole: data.spaceRole }
-                  : {
-                      members: data.members.map((member) => ({
-                        userId: member.userId,
-                        role: member.role,
-                      })),
-                    }),
-              });
-            }}
-          />
-        </ControlRow>
-
+          label={<span className="sr-only">{t`Who can use it`}</span>}
+          value={data.access}
+          disabled={save.pending}
+          options={[
+            { value: "space", label: t`Everyone in Space` },
+            { value: "selected", label: t`Selected people`, disabled: restrictDisabled },
+          ]}
+          onChange={(next) => {
+            if (next === data.access) return;
+            const access: BotAccess = next;
+            save.run({
+              botId,
+              access,
+              expectedUpdatedAt: data.updatedAt,
+              ...(access === "space"
+                ? { spaceRole: data.spaceRole }
+                : {
+                    members: data.members.map((member) => ({
+                      userId: member.userId,
+                      role: member.role,
+                    })),
+                  }),
+            });
+          }}
+        />
+      </div>
+      {restrictDisabled ? (
+        <p className="px-1 text-label text-muted-foreground">
+          {data.canRestrictReason === "in_group_chat" ? (
+            <Trans>Remove from group chats to limit access.</Trans>
+          ) : (
+            <Trans>Only a bot with its own computer can be limited to selected people.</Trans>
+          )}{" "}
+          {data.canRestrictReason === "team_computer" && onUseOwnComputer ? (
+            <button
+              type="button"
+              className="rounded-sm text-foreground underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={onUseOwnComputer}
+            >
+              <Trans>Give it its own computer</Trans>
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      <SettingsCard>
         {data.access === "space" && !privateChats ? (
           <ControlRow id={`${id}-space-role`} label={<Trans>Space members</Trans>}>
             <OptionSelect
@@ -219,6 +226,6 @@ export function BotAccessSection({
           </div>
         ) : null}
       </SettingsCard>
-    </PanelSection>
+    </div>
   );
 }

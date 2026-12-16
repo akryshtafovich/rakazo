@@ -90,11 +90,9 @@ export function InstructionSettings({
   const ready = detail !== undefined || bot.instructions.length > 0;
   return (
     <div className="space-y-2">
-      <div className="flex min-h-6 items-center justify-between pe-1">
-        <label
-          htmlFor={`${id}-instructions`}
-          className="text-label font-medium text-muted-foreground"
-        >
+      <div className="flex items-center justify-end pe-1">
+        {/* The page is titled Instructions already. */}
+        <label htmlFor={`${id}-instructions`} className="sr-only">
           <Trans>Instructions</Trans>
         </label>
         {history?.length ? (
@@ -145,7 +143,7 @@ export function InstructionSettings({
       </div>
       <Textarea
         id={`${id}-instructions`}
-        className="min-h-28 max-h-96 resize-none field-sizing-content"
+        className="max-h-[60dvh] min-h-64 resize-none field-sizing-content"
         value={instructions}
         placeholder={t`What it does and how it should work`}
         maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}

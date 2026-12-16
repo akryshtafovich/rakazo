@@ -4,6 +4,7 @@ import {
   completeOnboarding,
   createBotFromPicker,
   openBotPanel,
+  openBotSettingPage,
   openBotSettings,
   openNewBot,
   rpc,
@@ -133,10 +134,12 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
     exact: true,
   });
   const back = page.getByTestId("bot-settings").getByRole("button", { name: "Back", exact: true });
+  const now = page.getByTestId("bot-profile-open");
   await editName("Researcher");
-  await openBotSettings(page);
+  await openBotSettingPage(page, "bots");
   await descriptionInput.fill("Finds reliable sources and turns them into concise briefs.");
   await back.click();
+  await now.click();
   await page.getByTestId("avatar-studio-trigger").click();
   const studio = page.getByTestId("avatar-studio");
   await expect(studio).toBeVisible();
@@ -152,12 +155,13 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toHaveText(
     "Researcher",
   );
-  await openBotSettings(page);
+  await openBotSettingPage(page, "bots");
   await expect(descriptionInput).toHaveValue(
     "Finds reliable sources and turns them into concise briefs.",
   );
   const settings = page.getByTestId("bot-settings");
   await back.click();
+  await now.click();
   await settings.getByTestId("avatar-studio-trigger").click();
   await expect(studio).toBeVisible();
   await expect(studio.getByRole("button", { name: "Color #FFAF38" })).toHaveClass(/ring-2/);
@@ -165,7 +169,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   const modelRow = settings.getByRole("button", { name: /^Model/ });
   const openWork = settings.getByTestId("bot-scratchpad");
   const notifications = settings.getByRole("switch", { name: "Notifications", exact: true });
-  // Settings are one step in; the panel itself shows the profile, computer and routines.
+  // Settings are their own tab; the panel opens on what the bot is at now.
   await page.getByRole("button", { name: "Close panel" }).click();
   await openBotPanel(page);
   await expect(notifications).toHaveCount(0);
@@ -180,16 +184,13 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(notifications).toBeVisible();
   await expect(openWork).toHaveCount(0);
   await expect(modelRow).toBeVisible();
-  await expect(settings.getByRole("switch", { name: "Own computer", exact: true })).toBeVisible();
-  // Rarely changed settings show only once the bot has them changed from the default.
-  for (const name of [
-    "Read replies aloud",
-    "Daily check-ins on unfinished work",
-    "Allow cross-space bot communication",
-    "Manage other bots",
-  ])
-    await expect(settings.getByRole("switch", { name, exact: true })).toHaveCount(0);
-  await expect(settings.getByLabel("Disable a tool")).toHaveCount(0);
+  for (const name of ["Read aloud", "Daily check-in", "Computer", "Chats"])
+    await expect(settings.getByRole("switch", { name, exact: true })).toBeVisible();
+  const readAloud = settings.getByRole("switch", { name: "Read aloud", exact: true });
+  await readAloud.click();
+  await expect(readAloud).toBeChecked();
+  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(readAloud).not.toBeChecked();
   await captureScreenshot(page, testInfo, "bot-settings-sections-advanced");
   await rpc(page, "scratchpad/create", {
     botId: deletedBotPath.split("/").at(-1),
@@ -229,15 +230,15 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await workRows.first().hover();
   await workRows.first().getByRole("button", { name: "Remove" }).click();
   await expect(openWork).toHaveCount(0);
-  // A bot that already has a tool turned off shows its tools, to turn it back on.
   await rpc(page, "bots/update", {
     botId: deletedBotPath.split("/").at(-1),
     disabledBuiltinTools: ["web_search"],
   });
   await page.reload();
-  await openBotSettings(page);
+  await openBotSettingPage(page, "tools");
   await expect(settings.getByRole("button", { name: "Enable Web search" })).toBeVisible();
   await captureScreenshot(page, testInfo, "27c-disabled-builtin-tools");
+  await back.click();
   await expect(modelRow).toBeVisible();
   await captureScreenshot(page, testInfo, "27a-bot-settings-model");
   await openBotPanel(page);
@@ -255,7 +256,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await captureScreenshot(page, testInfo, "27b-computer-panel");
 
   await editName("Atlas");
-  await openBotSettings(page);
+  await openBotSettingPage(page, "bots");
   await descriptionInput.fill("Builds durable, source-backed research briefs.");
   await descriptionInput.blur();
   await expect(botList.getByRole("button", { name: /^Atlas/ })).toBeVisible();
@@ -267,10 +268,12 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(page.getByPlaceholder("Message Atlas")).toBeVisible();
   await openBotPanel(page);
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toHaveText("Atlas");
-  await openBotSettings(page);
+  await openBotSettingPage(page, "bots");
   await expect(descriptionInput).toHaveValue("Builds durable, source-backed research briefs.");
   await captureScreenshot(page, testInfo, "29-reloaded-bot-profile");
 
+  await back.click();
+  await settings.getByTestId("bot-instructions-open").click();
   // Long instructions scroll inside their box instead of stretching the narrow panel.
   const instructionsInput = settings.getByRole("textbox", { name: "Instructions", exact: true });
   await instructionsInput.fill(
@@ -294,6 +297,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
 
   // Wrap in the narrow dialog without pushing Delete below the Playwright viewport.
   await back.click();
+  await now.click();
   const longUnbrokenName = "A".repeat(48);
   expect(longUnbrokenName.length).toBe(48);
   await editName(longUnbrokenName);

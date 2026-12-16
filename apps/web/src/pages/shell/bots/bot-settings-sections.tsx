@@ -17,11 +17,11 @@ import {
   Textarea,
   Toggle,
 } from "@rakazo/ui-web";
-import { ChevronRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
-import { useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ChatModelPicker } from "../chat/chat-model-picker";
+import { BotChoice } from "./bot-choice";
 
 export function ComputerModePicker({
   value,
@@ -112,23 +112,6 @@ export function ControlRow({
   );
 }
 
-/** The way from the profile to the bot's settings. */
-export function OpenSettingsRow({ onOpen }: { onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      data-testid="bot-settings-open"
-      onClick={onOpen}
-      className="mt-6 flex min-h-12 w-full items-center gap-3 rounded-xl bg-muted/50 px-4 text-start text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="flex-1">
-        <Trans>Settings</Trans>
-      </span>
-      <ChevronRight aria-hidden className="size-4 text-muted-foreground rtl:rotate-180" />
-    </button>
-  );
-}
-
 export function SwitchRow({
   id,
   label,
@@ -162,6 +145,9 @@ function humanizeTool(name: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** More levels than this do not fit beside each other in a narrow panel. */
+const THINKING_SIDE_BY_SIDE = 5;
+
 /** The model row and, when the model offers levels, a thinking row under it. */
 export function ModelRow({
   ids,
@@ -192,9 +178,13 @@ export function ModelRow({
   onThinkingLevelChange: (level: string) => void;
   disabled?: boolean;
 }) {
+  const levels = thinkingOptions.map((level) => ({
+    value: level,
+    label: thinkingLevelLabel(level),
+  }));
   return (
     <>
-      <div ref={containerRef}>
+      <div ref={containerRef} className="rounded-[14px] px-3 hover:bg-secondary">
         <ChatModelPicker
           id={`${ids}-model`}
           choices={choices}
@@ -206,107 +196,58 @@ export function ModelRow({
           selectedLabel={locked}
         />
       </div>
-      {thinkingOptions.length && locked === undefined ? (
-        <ControlRow id={`${ids}-thinking`} label={<Trans>Thinking</Trans>}>
-          <OptionSelect
-            id={`${ids}-thinking`}
-            className={VALUE_SELECT}
-            value={thinkingLevel}
-            disabled={disabled}
-            onValueChange={onThinkingLevelChange}
-            options={thinkingOptions.map((level) => ({
-              value: level,
-              label: thinkingLevelLabel(level),
-            }))}
-          />
-        </ControlRow>
-      ) : null}
+      {!thinkingOptions.length || locked !== undefined ? null : thinkingOptions.length >
+        THINKING_SIDE_BY_SIDE ? (
+        <div className="px-3">
+          <ControlRow id={`${ids}-thinking`} label={<Trans>Thinking</Trans>}>
+            <OptionSelect
+              id={`${ids}-thinking`}
+              className={VALUE_SELECT}
+              value={thinkingLevel}
+              disabled={disabled}
+              onValueChange={onThinkingLevelChange}
+              options={levels}
+            />
+          </ControlRow>
+        </div>
+      ) : (
+        <BotChoice
+          id={`${ids}-thinking`}
+          label={<Trans>Thinking</Trans>}
+          value={thinkingLevel}
+          disabled={disabled}
+          onChange={onThinkingLevelChange}
+          options={levels}
+        />
+      )}
     </>
   );
 }
 
-/** The voice that reads replies aloud. */
-export function VoiceRow({
-  ids,
-  voices,
-  voiceId,
-  onVoiceIdChange,
-  disabled,
+/** Asked before everyone's next message goes to a different chat than their last one. */
+export function ConversationModeConfirm({
+  next,
+  onCancel,
+  onConfirm,
 }: {
-  ids: string;
-  voices: ReadonlyArray<{ id: string; label: string }>;
-  voiceId: string;
-  onVoiceIdChange: (voiceId: string) => void;
-  disabled?: boolean;
+  next: ConversationMode;
+  onCancel: () => void;
+  onConfirm: () => void;
 }) {
   const { t } = useLingui();
   return (
-    <ControlRow id={`${ids}-voice`} label={<Trans>Voice</Trans>}>
-      <OptionSelect
-        id={`${ids}-voice`}
-        className={`${VALUE_SELECT} max-w-2/3`}
-        value={voiceId}
-        disabled={disabled}
-        onValueChange={onVoiceIdChange}
-        options={[
-          { value: "", label: t`Account default` },
-          ...voices.map((voice) => ({ value: voice.id, label: voice.label })),
-        ]}
-      />
-    </ControlRow>
-  );
-}
-
-/** Whether the Space shares one chat with the bot, or each member gets a private one. */
-export function ConversationModeRow({
-  ids,
-  mode,
-  disabled,
-  onModeChange,
-}: {
-  ids: string;
-  mode: ConversationMode;
-  disabled: boolean;
-  onModeChange: (mode: ConversationMode) => void;
-}) {
-  const { t } = useLingui();
-  // A switch changes where every member's next message goes, so it is confirmed once here.
-  const [confirming, setConfirming] = useState<ConversationMode | null>(null);
-  return (
-    <div>
-      <ControlRow id={`${ids}-conversations`} label={<Trans>Conversations</Trans>}>
-        <OptionSelect
-          id={`${ids}-conversations`}
-          className={VALUE_SELECT}
-          value={mode}
-          disabled={disabled}
-          onValueChange={(next) => {
-            if (next !== mode) setConfirming(next);
-          }}
-          options={[
-            { value: "shared", label: t`Shared` },
-            { value: "private", label: t`Private per member` },
-          ]}
-        />
-      </ControlRow>
-      {confirming ? (
-        <ConfirmDialog
-          variant="default"
-          onCancel={() => setConfirming(null)}
-          title={confirming === "private" ? t`Make chats private?` : t`Make chats shared?`}
-          description={
-            confirming === "private"
-              ? t`Each member gets their own chat and computer.`
-              : t`Private chats stay private.`
-          }
-          confirmLabel={confirming === "private" ? t`Make private` : t`Make shared`}
-          onConfirm={() => {
-            setConfirming(null);
-            onModeChange(confirming);
-          }}
-        />
-      ) : null}
-    </div>
+    <ConfirmDialog
+      variant="default"
+      onCancel={onCancel}
+      title={next === "private" ? t`Make chats private?` : t`Make chats shared?`}
+      description={
+        next === "private"
+          ? t`Each member gets their own chat and computer.`
+          : t`Private chats stay private.`
+      }
+      confirmLabel={next === "private" ? t`Make private` : t`Make shared`}
+      onConfirm={onConfirm}
+    />
   );
 }
 
@@ -358,47 +299,45 @@ export function ToolsGroup({
 }) {
   const { t } = useLingui();
   return (
-    <PanelSection label={t`Tools`}>
-      <section data-testid="bot-settings-tools">
-        <div className="space-y-2 [&>*]:mt-0">
-          <div>
-            <OptionSelect
-              id={`${ids}-disabled-tools`}
-              aria-label={t`Disable a tool`}
-              value=""
-              disabled={disabled}
-              onValueChange={(name) => {
-                if (name) onDisable(name);
-              }}
-              options={[
-                { value: "", label: t`Disable a tool` },
-                ...BUILTIN_TOOL_NAMES.filter((name) => !disabledBuiltinTools.includes(name)).map(
-                  (name) => ({ value: name, label: humanizeTool(name) }),
-                ),
-              ]}
-            />
-          </div>
-          {disabledBuiltinTools.map((toolName) => (
-            <div
-              key={toolName}
-              className="flex min-h-11 items-center justify-between gap-3 text-body"
-            >
-              <span>{humanizeTool(toolName)}</span>
-              <Button
-                id={`${ids}-disabled-${toolName}`}
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t`Enable ${humanizeTool(toolName)}`}
-                title={t`Enable ${humanizeTool(toolName)}`}
-                disabled={disabled}
-                onClick={() => onEnable(toolName)}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-          ))}
+    <section data-testid="bot-settings-tools">
+      <div className="space-y-2 [&>*]:mt-0">
+        <div>
+          <OptionSelect
+            id={`${ids}-disabled-tools`}
+            aria-label={t`Disable a tool`}
+            value=""
+            disabled={disabled}
+            onValueChange={(name) => {
+              if (name) onDisable(name);
+            }}
+            options={[
+              { value: "", label: t`Disable a tool` },
+              ...BUILTIN_TOOL_NAMES.filter((name) => !disabledBuiltinTools.includes(name)).map(
+                (name) => ({ value: name, label: humanizeTool(name) }),
+              ),
+            ]}
+          />
         </div>
-      </section>
-    </PanelSection>
+        {disabledBuiltinTools.map((toolName) => (
+          <div
+            key={toolName}
+            className="flex min-h-11 items-center justify-between gap-3 text-body"
+          >
+            <span>{humanizeTool(toolName)}</span>
+            <Button
+              id={`${ids}-disabled-${toolName}`}
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t`Enable ${humanizeTool(toolName)}`}
+              title={t`Enable ${humanizeTool(toolName)}`}
+              disabled={disabled}
+              onClick={() => onEnable(toolName)}
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type {
   Bot,
@@ -13,6 +14,7 @@ import { botModelKey, botModelState, composerDraftKey } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import {
   Button,
+  clayVars,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -39,22 +41,30 @@ import type { BotPanelView } from "../right-panel-state";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
 import { BotAccessSection } from "./bot-access-section";
 import { BotFiles } from "./bot-files";
-import { BotProfileHeader } from "./bot-profile-header";
+import { BotOnEdge, BotProfileHeader } from "./bot-profile-header";
+import { BotSettingTiles } from "./bot-setting-tiles";
 import {
-  ConversationModeRow,
+  ConversationModeConfirm,
   DescriptionGroup,
   ModelRow,
-  OpenSettingsRow,
   PanelSection,
   SettingsCard,
   SwitchRow,
   ToolsGroup,
-  VoiceRow,
 } from "./bot-settings-sections";
+import type { BotSettingPage } from "./bot-settings-sheet";
+import {
+  BotSettingPageTitle,
+  InstructionsCard,
+  MemorySize,
+  SettingPageRow,
+  VoiceList,
+} from "./bot-settings-sheet";
 import { BrowserRoutingSetting } from "./browser-routing-setting";
 import { InlineProfileField } from "./inline-profile-field";
 import { InstructionSettings } from "./instruction-settings";
 import { MemorySuggestionsSection } from "./memory-suggestions-section";
+import { useBotTiles } from "./use-bot-tiles";
 
 const ScratchpadSection = lazyComponent(() =>
   import("../../space/ScratchpadSection").then((module) => module.ScratchpadSection),
@@ -81,7 +91,8 @@ function advancedValues(bot: Bot) {
 }
 
 /**
- * A bot's panel: its profile with its computer, routines and pages, and one step in, its settings.
+ * A bot's panel: what it is at now (computer, open work, routines, files), and its settings on one
+ * sheet, with a page of its own for each setting that needs the room.
  */
 export function BotSettings({
   bot,
@@ -137,14 +148,21 @@ export function BotSettings({
   const modelRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inSettings = view === "options";
-  const profileScroll = useRef(0);
-  const shownView = useRef(view);
+  const [openPage, setOpenPage] = useState<BotSettingPage | null>(null);
+  const page = inSettings ? openPage : null;
+  if (!inSettings && openPage) setOpenPage(null);
+  // Coming back from a page or a whole list lands where you left; a tab starts at its top.
+  const place = page ?? view;
+  const shownPlace = useRef<string>(place);
+  const leftAt = useRef(0);
   useLayoutEffect(() => {
     const scroller = rootRef.current?.parentElement;
-    if (!scroller || shownView.current === view) return;
-    shownView.current = view;
-    scroller.scrollTop = view === "settings" ? profileScroll.current : 0;
-  }, [view]);
+    const from = shownPlace.current;
+    if (!scroller || from === place) return;
+    shownPlace.current = place;
+    const tabs = ["settings", "options"];
+    scroller.scrollTop = tabs.includes(place) && !tabs.includes(from) ? leftAt.current : 0;
+  }, [place]);
   // A model deep link opens the settings on the model.
   useEffect(() => {
     if (!inSettings || !focusModel) return;
@@ -152,8 +170,12 @@ export function BotSettings({
     modelRef.current?.querySelector<HTMLElement>('[id$="-model"]')?.focus();
   }, [inSettings, focusModel]);
   function openView(next: BotPanelView) {
-    profileScroll.current = rootRef.current?.parentElement?.scrollTop ?? 0;
+    leftAt.current = rootRef.current?.parentElement?.scrollTop ?? 0;
     onViewChange?.(next);
+  }
+  function openSetting(next: BotSettingPage) {
+    leftAt.current = rootRef.current?.parentElement?.scrollTop ?? 0;
+    setOpenPage(next);
   }
   const [name, setName] = useState(bot.name);
   const savedNameRef = useRef(bot.name);
@@ -190,31 +212,11 @@ export function BotSettings({
   useEffect(() => setReplyMode(bot.replyMode), [bot.replyMode]);
   const [conversationMode, setConversationMode] = useState(bot.conversationMode);
   useEffect(() => setConversationMode(bot.conversationMode), [bot.conversationMode]);
-  // A setting this panel no longer offers still shows while the bot has it changed from the
-  // default, so it can be put back. Decided once, so the row stays to undo a change.
-  const changedNow = {
-    readAloud: bot.autoSpeak || Boolean(bot.voiceId),
-    dailyCheckIns: bot.dailyCheckIns === false,
-    crossSpaceCommunication: bot.crossSpaceCommunication === false,
-    fleetManagement: !bot.fleetManagement,
-    tools: (bot.disabledBuiltinTools ?? []).length > 0,
-    replyMode: bot.replyMode === "messages",
-  };
-  // Once shown, a row stays, so newer bot data can reveal one but never hide one mid-edit.
-  const [changedBefore, setChangedBefore] = useState(changedNow);
-  const changed = {
-    readAloud: changedBefore.readAloud || changedNow.readAloud,
-    dailyCheckIns: changedBefore.dailyCheckIns || changedNow.dailyCheckIns,
-    crossSpaceCommunication:
-      changedBefore.crossSpaceCommunication || changedNow.crossSpaceCommunication,
-    fleetManagement: changedBefore.fleetManagement || changedNow.fleetManagement,
-    tools: changedBefore.tools || changedNow.tools,
-    replyMode: changedBefore.replyMode || changedNow.replyMode,
-  };
-  if (
-    Object.entries(changed).some(([key, on]) => on !== changedBefore[key as keyof typeof changed])
-  )
-    setChangedBefore(changed);
+  // Short texts are a lab; a bot that already answers so can still be switched back, and the tile
+  // stays once shown.
+  const [shortTexts, setShortTexts] = useState(false);
+  if (!shortTexts && (briefUpdatesLab || bot.replyMode === "messages")) setShortTexts(true);
+  const [askMode, setAskMode] = useState<ConversationMode | null>(null);
   const [sharing, setSharing] = useState(false);
   const [claimingEmail, setClaimingEmail] = useState(false);
   const [voiceId, setVoiceId] = useState(bot.voiceId ?? "");
@@ -577,336 +579,318 @@ export function BotSettings({
 
   const canEdit = bot.canEdit ?? true;
   const canManageAccess = bot.canManageAccess ?? false;
+  const tiles = useBotTiles({
+    ids,
+    bot,
+    voices,
+    canEdit,
+    shortTexts,
+    now: {
+      notifyOnFinish,
+      replyMode,
+      autoSpeak,
+      voiceId,
+      dailyCheckIns,
+      computerMode,
+      conversationMode,
+    },
+    set: {
+      notifyOnFinish: (next) => {
+        setNotifyOnFinish(next);
+        void enqueueSave({ notifyOnFinish: next });
+      },
+      replyMode: (next) => {
+        setReplyMode(next);
+        void enqueueSave({ replyMode: next });
+      },
+      autoSpeak: setAutoSpeak,
+      dailyCheckIns: (next) => {
+        setDailyCheckIns(next);
+        void enqueueSave({ dailyCheckIns: next });
+      },
+      computerMode: setComputerMode,
+      conversationMode: setAskMode,
+    },
+    onChooseVoice: () => openSetting("voice"),
+  });
+  const look = { ...bot, color, avatarSet };
   return (
-    <div ref={rootRef} data-testid="bot-settings">
-      {view !== "settings" ? (
+    <div
+      ref={rootRef}
+      data-testid="bot-settings"
+      // Fills the panel past its bottom padding, so the settings sheet reaches the edge.
+      className="-mb-[17px] flex min-h-[calc(100%+17px)] flex-col"
+      style={clayVars(color, bot.id)}
+    >
+      {page || view === "routines" || view === "pages" ? (
         <PanelHeader>
           <Button
             variant="floating"
             size="icon-lg"
             aria-label={t`Back`}
-            onClick={() => onViewChange?.("settings")}
+            onClick={() => (page ? setOpenPage(null) : onViewChange?.("settings"))}
           >
             <ChevronLeft className="size-4.5 rtl:rotate-180" strokeWidth={1.75} />
           </Button>
           <div className="text-body-lg font-medium text-foreground">
-            {view === "routines" ? (
+            {page ? (
+              <BotSettingPageTitle page={page} />
+            ) : view === "routines" ? (
               <Trans>Routines</Trans>
-            ) : view === "pages" ? (
-              <Trans>Pages</Trans>
             ) : (
-              <Trans>Settings</Trans>
+              <Trans>Pages</Trans>
             )}
           </div>
-          {headerButtons}
+          <div className="flex items-center gap-3">
+            {page ? <BotOnEdge bot={look} asleep={computerAsleep} /> : null}
+            {headerButtons}
+          </div>
         </PanelHeader>
-      ) : null}
+      ) : (
+        // Buttons only, over the bot: the bar takes no room of its own.
+        <div className="sticky top-0 z-20 h-0">
+          <div className="flex justify-end gap-2 pt-3 md:pt-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="floating" size="icon-lg" aria-label={t`More actions`} />}
+              >
+                <MoreHorizontal className="size-4.5" strokeWidth={1.75} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {email && !email.address && !claimingEmail ? (
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setClaimingEmail(true);
+                      if (inSettings) onViewChange?.("settings");
+                    }}
+                  >
+                    <Trans>Get an email address</Trans>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem
+                  onClick={() => {
+                    setError(null);
+                    onExport().catch((err: unknown) => setError(errorText(err)));
+                  }}
+                >
+                  <Trans>Export</Trans>
+                </DropdownMenuItem>
+                {me?.templateSharingEnabled && bot.ownerId === me.userId ? (
+                  <DropdownMenuItem onClick={() => setSharing(true)}>
+                    <Trans>Share as template</Trans>
+                  </DropdownMenuItem>
+                ) : null}
+                {canEdit || bot.conversationMode === "private" ? (
+                  <DropdownMenuItem variant="destructive" onClick={onClear}>
+                    <Trans>Clear conversation</Trans>
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {headerButtons}
+          </div>
+        </div>
+      )}
       {view === "routines" && routines ? <RoutineList {...routines} /> : null}
       {view === "pages" ? <PagesList botId={bot.id} /> : null}
-      {/* Stays mounted so drafts and the open sections survive a visit to a whole list. */}
-      <div hidden={view !== "settings"}>
-        <PanelHeader align="end">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="floating" size="icon-lg" aria-label={t`More actions`} />}
+      <div hidden={Boolean(page) || view === "routines" || view === "pages"}>
+        <BotProfileHeader
+          bot={look}
+          tab={inSettings ? "options" : "settings"}
+          onTabChange={(next) => onViewChange?.(next)}
+          asleep={computerAsleep}
+          nameLength={name.length}
+          editLook={
+            <AvatarStudioPopover
+              value={color}
+              identity={bot.id}
+              status={bot.status}
+              className="absolute inset-0 rounded-full"
+              onGenerate={canGenerateAvatar ? askForPictures : undefined}
+              avatarSet={avatarSet}
+              disabled={!canEdit}
+              onChange={(newColor, nextAvatarSet) => {
+                setColor(newColor);
+                if (nextAvatarSet !== undefined) setAvatarSet(nextAvatarSet);
+                void enqueueSave({
+                  color: newColor,
+                  ...(nextAvatarSet !== undefined ? { avatarSet: nextAvatarSet } : {}),
+                });
+              }}
             >
-              <MoreHorizontal className="size-4.5" strokeWidth={1.75} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              {email && !email.address && !claimingEmail ? (
-                <DropdownMenuItem onClick={() => setClaimingEmail(true)}>
-                  <Trans>Get an email address</Trans>
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                onClick={() => {
-                  setError(null);
-                  onExport().catch((err: unknown) => setError(errorText(err)));
-                }}
-              >
-                <Trans>Export</Trans>
-              </DropdownMenuItem>
-              {me?.templateSharingEnabled && bot.ownerId === me.userId ? (
-                <DropdownMenuItem onClick={() => setSharing(true)}>
-                  <Trans>Share as template</Trans>
-                </DropdownMenuItem>
-              ) : null}
-              {canEdit || bot.conversationMode === "private" ? (
-                <DropdownMenuItem variant="destructive" onClick={onClear}>
-                  <Trans>Clear conversation</Trans>
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {headerButtons}
-        </PanelHeader>
-        <div data-testid="bot-profile-header" className="pb-6">
-          <BotProfileHeader
-            bot={{ ...bot, color, avatarSet, description }}
-            asleep={computerAsleep}
-            computer={computer}
-            editLook={
-              <AvatarStudioPopover
-                value={color}
-                identity={bot.id}
-                status={bot.status}
-                className="absolute inset-x-0 top-0 bottom-5 rounded-full"
-                onGenerate={canGenerateAvatar ? askForPictures : undefined}
-                avatarSet={avatarSet}
-                disabled={!canEdit}
-                onChange={(newColor, nextAvatarSet) => {
-                  setColor(newColor);
-                  if (nextAvatarSet !== undefined) setAvatarSet(nextAvatarSet);
-                  void enqueueSave({
-                    color: newColor,
-                    ...(nextAvatarSet !== undefined ? { avatarSet: nextAvatarSet } : {}),
-                  });
-                }}
-              >
-                <span className="block size-full" />
-              </AvatarStudioPopover>
-            }
-            name={
-              <InlineProfileField
-                label={t`Name`}
-                editLabel={t`Edit name`}
-                value={name}
-                maxLength={BOT_NAME_MAX_LENGTH}
-                className="-mx-2 text-start"
-                disabled={!canEdit}
-                onCommit={(value) => {
-                  if (!value.trim()) return;
-                  setName(value.trim());
-                  void enqueueSave({ name: value });
-                }}
-              />
-            }
-          />
-          {email && (email.address || claimingEmail) ? (
-            <div data-testid="bot-email" className="mt-4 w-full">
-              <BotEmailAddressField
-                bot={{ id: bot.id, name }}
-                domain={email.domain}
-                address={email.address}
-              />
-            </div>
-          ) : null}
-        </div>
-        <div className="space-y-6">
-          {onOpenFiles ? <BotFiles botId={bot.id} onOpen={onOpenFiles} /> : null}
-          {routines ? (
-            <PanelSection
-              label={
-                routineCount > ROUTINE_PREVIEW_COUNT ? (
-                  <button
-                    type="button"
-                    onClick={() => openView("routines")}
-                    className="flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Trans>Routines</Trans>
-                    <ChevronRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
-                  </button>
-                ) : (
-                  <Trans>Routines</Trans>
-                )
-              }
-              action={
-                routineCount > 0 && canEdit ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    data-testid="routine-create-button"
-                    aria-label={t`Create routine`}
-                    onClick={routines.onCreate}
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                ) : null
-              }
-            >
-              <RoutineList {...routines} preview />
-            </PanelSection>
-          ) : null}
-          <PagesList botId={bot.id} preview={{ onOpenAll: () => openView("pages") }} />
-        </div>
+              <span className="block size-full" />
+            </AvatarStudioPopover>
+          }
+          name={
+            <InlineProfileField
+              label={t`Name`}
+              editLabel={t`Edit name`}
+              value={name}
+              maxLength={BOT_NAME_MAX_LENGTH}
+              className="-mx-2 text-start"
+              disabled={!canEdit}
+              onCommit={(value) => {
+                if (!value.trim()) return;
+                setName(value.trim());
+                void enqueueSave({ name: value });
+              }}
+            />
+          }
+        />
+      </div>
+      {/* Stays mounted so drafts and the open sections survive a visit elsewhere. */}
+      <div
+        hidden={view !== "settings"}
+        data-testid="bot-profile"
+        className="relative z-1 pb-[17px] [&>*:not(:first-child)]:mt-6 [&>*:first-child]:mt-0"
+      >
+        {computer ? <div>{computer}</div> : null}
+        {email && (email.address || claimingEmail) ? (
+          <div data-testid="bot-email">
+            <BotEmailAddressField
+              bot={{ id: bot.id, name }}
+              domain={email.domain}
+              address={email.address}
+            />
+          </div>
+        ) : null}
         <ErrorBoundary fallback={<SectionLoadFailed />}>
           <Suspense fallback={null}>
             <ScratchpadSection botId={bot.id} conversationMode={bot.conversationMode} />
           </Suspense>
         </ErrorBoundary>
         <MemorySuggestionsSection key={bot.id} botId={bot.id} />
-        <OpenSettingsRow onOpen={() => openView("options")} />
+        {routines ? (
+          <PanelSection
+            label={
+              routineCount > ROUTINE_PREVIEW_COUNT ? (
+                <button
+                  type="button"
+                  onClick={() => openView("routines")}
+                  className="flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Trans>Routines</Trans>
+                  <ChevronRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
+                </button>
+              ) : (
+                <Trans>Routines</Trans>
+              )
+            }
+            action={
+              routineCount > 0 && canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  data-testid="routine-create-button"
+                  aria-label={t`Create routine`}
+                  onClick={routines.onCreate}
+                >
+                  <Plus className="size-4" />
+                </Button>
+              ) : null
+            }
+          >
+            <RoutineList {...routines} preview />
+          </PanelSection>
+        ) : null}
+        {onOpenFiles ? <BotFiles botId={bot.id} onOpen={onOpenFiles} /> : null}
+        <PagesList botId={bot.id} preview={{ onOpenAll: () => openView("pages") }} />
       </div>
       {/* Stays mounted so an instructions or description draft survives a step back. */}
-      <div hidden={!inSettings} data-testid="bot-settings-options" className="space-y-6 pb-6">
-        <InstructionSettings key={bot.id} bot={bot} canEdit={canEdit} />
-        <SettingsCard>
-          <ModelRow
-            ids={ids}
-            containerRef={modelRef}
-            locked={lockedModelLabel}
-            choices={modelChoices}
-            connectProviders={connectableCliProviders}
-            onConnectProvider={onConnectProvider}
-            value={shownKey}
-            onModelChange={(key) => {
-              const picked = pickedModelKey(key);
-              if (picked === undefined) return;
-              setModelKey(picked);
-              setThinkingLevel("");
-            }}
-            thinkingOptions={thinkingOptions}
-            thinkingLevel={(thinkingLevel || defaultThinkingLevel) as ThinkingLevel}
-            onThinkingLevelChange={(level) =>
-              setThinkingLevel(savedThinkingLevel(level as ThinkingLevel) ?? "")
-            }
-            disabled={saving || !canEdit}
-          />
-        </SettingsCard>
-        <PanelSection label={<Trans>Chat</Trans>}>
-          <SettingsCard>
-            <SwitchRow
-              id={`${ids}-notify-finish`}
-              label={<Trans>Notifications</Trans>}
-              checked={notifyOnFinish}
-              disabled={saving || !canEdit}
-              onChange={(checked) => {
-                setNotifyOnFinish(checked);
-                void enqueueSave({ notifyOnFinish: checked });
+      <div
+        hidden={!inSettings}
+        data-testid="bot-settings-options"
+        className="relative z-1 -mx-5 flex-1 rounded-t-3xl bg-popover px-4 pt-4 pb-5 shadow-[inset_0_1px_0_var(--clay-lip)]"
+      >
+        <div hidden={page !== null} className="space-y-3">
+          <InstructionsCard bot={bot} onOpen={() => openSetting("instructions")} />
+          <div className="space-y-1.5 rounded-[18px] bg-background p-1">
+            <ModelRow
+              ids={ids}
+              containerRef={modelRef}
+              locked={lockedModelLabel}
+              choices={modelChoices}
+              connectProviders={connectableCliProviders}
+              onConnectProvider={onConnectProvider}
+              value={shownKey}
+              onModelChange={(key) => {
+                const picked = pickedModelKey(key);
+                if (picked === undefined) return;
+                setModelKey(picked);
+                setThinkingLevel("");
               }}
-            />
-            {changed.replyMode || briefUpdatesLab ? (
-              <SwitchRow
-                id={`${ids}-brief-updates`}
-                label={<Trans>Reply in short texts</Trans>}
-                checked={replyMode === "messages"}
-                disabled={saving || !canEdit}
-                onChange={(checked) => {
-                  const next = checked ? "messages" : "chat";
-                  setReplyMode(next);
-                  void enqueueSave({ replyMode: next });
-                }}
-              />
-            ) : null}
-            {/* Only someone who can switch it sees a shared bot's choice; a private bot always says so. */}
-            {bot.canChangeConversationMode || conversationMode === "private" ? (
-              <ConversationModeRow
-                ids={ids}
-                mode={conversationMode}
-                disabled={saving || !bot.canChangeConversationMode}
-                onModeChange={(next) => {
-                  setConversationMode(next);
-                  void enqueueSave({ conversationMode: next });
-                }}
-              />
-            ) : null}
-            {changed.readAloud ? (
-              <SwitchRow
-                id={`${ids}-auto-speak`}
-                label={<Trans>Read replies aloud</Trans>}
-                checked={autoSpeak}
-                disabled={saving || !canEdit}
-                onChange={setAutoSpeak}
-              />
-            ) : null}
-            {changed.readAloud && voices?.length ? (
-              <VoiceRow
-                ids={ids}
-                voices={voices}
-                voiceId={voiceId}
-                disabled={saving || !canEdit}
-                onVoiceIdChange={setVoiceId}
-              />
-            ) : null}
-            {changed.dailyCheckIns ? (
-              <SwitchRow
-                id={`${ids}-daily-check-ins`}
-                label={<Trans>Daily check-ins on unfinished work</Trans>}
-                checked={dailyCheckIns}
-                disabled={saving || !canEdit}
-                onChange={(checked) => {
-                  setDailyCheckIns(checked);
-                  void enqueueSave({ dailyCheckIns: checked });
-                }}
-              />
-            ) : null}
-          </SettingsCard>
-        </PanelSection>
-        <PanelSection label={<Trans>Computer</Trans>}>
-          <SettingsCard>
-            <SwitchRow
-              id={`${ids}-own-computer`}
-              label={<Trans>Own computer</Trans>}
-              hint={
-                conversationMode === "private" ? undefined : bot.access === "selected" ? (
-                  <Trans>Stays on while only selected people can use this bot.</Trans>
-                ) : computerMode === "dedicated" ? (
-                  <Trans>Keeps its files and sign-ins apart from other bots.</Trans>
-                ) : (
-                  <Trans>Shares files and sign-ins with the Space's other bots.</Trans>
-                )
+              thinkingOptions={thinkingOptions}
+              thinkingLevel={(thinkingLevel || defaultThinkingLevel) as ThinkingLevel}
+              onThinkingLevelChange={(level) =>
+                setThinkingLevel(savedThinkingLevel(level as ThinkingLevel) ?? "")
               }
-              checked={computerMode === "dedicated"}
-              disabled={saving || !canEdit || bot.access === "selected"}
-              onChange={(checked) => setComputerMode(checked ? "dedicated" : "team")}
+              disabled={!canEdit}
+            />
+          </div>
+          <BotSettingTiles tiles={tiles} />
+          <nav aria-label={t`More settings`} className="divide-y divide-border">
+            {canManageAccess ? (
+              <SettingPageRow
+                page="people"
+                value={bot.access === "selected" ? t`Selected people` : t`Everyone in Space`}
+                onOpen={openSetting}
+              />
+            ) : null}
+            <SettingPageRow
+              page="memory"
+              // Read only once the settings are open.
+              value={inSettings ? <MemorySize botId={bot.id} /> : null}
+              onOpen={openSetting}
+            />
+            <SettingPageRow
+              page="tools"
+              value={
+                disabledBuiltinTools.length
+                  ? t`${plural(disabledBuiltinTools.length, { one: "# off", other: "# off" })}`
+                  : t`All on`
+              }
+              onOpen={openSetting}
+            />
+            <SettingPageRow
+              page="bots"
+              value={description.trim() || t`No description`}
+              onOpen={openSetting}
             />
             {/* Read only once the settings are open: listing versions reads object storage. */}
-            {inSettings ? <ComputerHomeVersions botId={bot.id} /> : null}
-            {inSettings ? <BrowserRoutingSetting key={bot.id} botId={bot.id} /> : null}
-          </SettingsCard>
-        </PanelSection>
-        {canManageAccess && inSettings ? (
+            {inSettings ? (
+              <div className="divide-y divide-border px-1 empty:hidden">
+                <ComputerHomeVersions botId={bot.id} />
+                <BrowserRoutingSetting key={bot.id} botId={bot.id} />
+              </div>
+            ) : null}
+          </nav>
+        </div>
+        <div hidden={page !== "instructions"}>
+          <InstructionSettings key={bot.id} bot={bot} canEdit={canEdit} />
+        </div>
+        {page === "people" ? (
           <BotAccessSection
             botId={bot.id}
             refreshKey={`${bot.computerMode ?? ""}:${bot.updatedAt}`}
             privateChats={bot.conversationMode === "private"}
+            onUseOwnComputer={canEdit ? () => setComputerMode("dedicated") : undefined}
           />
         ) : null}
-        <ErrorBoundary fallback={<SectionLoadFailed />}>
-          <Suspense fallback={null}>
-            <KnowledgeSection
-              botId={bot.id}
-              privateChats={bot.conversationMode === "private"}
-              canEditBotMemory={canEdit}
-            />
-          </Suspense>
-        </ErrorBoundary>
-        <DescriptionGroup
-          ids={ids}
-          description={description}
-          onDescriptionChange={setDescription}
-          onCommit={() => void enqueueSave()}
-          disabled={!canEdit}
-        />
-        {changed.crossSpaceCommunication || changed.fleetManagement ? (
-          <SettingsCard>
-            {changed.crossSpaceCommunication ? (
-              <SwitchRow
-                id={`${ids}-cross-space`}
-                label={<Trans>Allow cross-space bot communication</Trans>}
-                checked={crossSpaceCommunication}
-                disabled={saving || !canEdit}
-                onChange={(checked) => {
-                  setCrossSpaceCommunication(checked);
-                  void enqueueSave({ crossSpaceCommunication: checked });
-                }}
-              />
-            ) : null}
-            {changed.fleetManagement ? (
-              <SwitchRow
-                id={`${ids}-fleet-management`}
-                label={<Trans>Manage other bots</Trans>}
-                checked={fleetManagement}
-                disabled={saving || !canEdit}
-                onChange={(checked) => {
-                  setFleetManagement(checked);
-                  void enqueueSave({ fleetManagement: checked });
-                }}
-              />
-            ) : null}
-          </SettingsCard>
+        {page === "memory" ? (
+          <div className="[&>*:first-child]:mt-0">
+            <ErrorBoundary fallback={<SectionLoadFailed />}>
+              <Suspense fallback={null}>
+                <KnowledgeSection
+                  botId={bot.id}
+                  privateChats={bot.conversationMode === "private"}
+                  canEditBotMemory={canEdit}
+                  titled
+                />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
         ) : null}
-        {changed.tools ? (
+        <div hidden={page !== "tools"}>
           <ToolsGroup
             ids={ids}
             disabledBuiltinTools={disabledBuiltinTools}
@@ -918,9 +902,67 @@ export function BotSettings({
               void enqueueSave({ disabledBuiltinTools: next });
             }}
           />
+        </div>
+        <div hidden={page !== "bots"} className="space-y-6">
+          <DescriptionGroup
+            ids={ids}
+            description={description}
+            onDescriptionChange={setDescription}
+            onCommit={() => void enqueueSave()}
+            disabled={!canEdit}
+          />
+          <SettingsCard>
+            <SwitchRow
+              id={`${ids}-cross-space`}
+              label={<Trans>Allow cross-space bot communication</Trans>}
+              checked={crossSpaceCommunication}
+              disabled={saving || !canEdit}
+              onChange={(checked) => {
+                setCrossSpaceCommunication(checked);
+                void enqueueSave({ crossSpaceCommunication: checked });
+              }}
+            />
+            <SwitchRow
+              id={`${ids}-fleet-management`}
+              label={<Trans>Manage other bots</Trans>}
+              checked={fleetManagement}
+              disabled={saving || !canEdit}
+              onChange={(checked) => {
+                setFleetManagement(checked);
+                void enqueueSave({ fleetManagement: checked });
+              }}
+            />
+          </SettingsCard>
+        </div>
+        {page === "voice" && voices ? (
+          <VoiceList
+            voices={voices}
+            voiceId={voiceId}
+            disabled={!canEdit}
+            onVoiceIdChange={setVoiceId}
+          />
         ) : null}
       </div>
-      {error ? <p className="mt-2 text-body-sm text-destructive">{error}</p> : null}
+      {askMode ? (
+        <ConversationModeConfirm
+          next={askMode}
+          onCancel={() => setAskMode(null)}
+          onConfirm={() => {
+            setAskMode(null);
+            setConversationMode(askMode);
+            void enqueueSave({ conversationMode: askMode });
+          }}
+        />
+      ) : null}
+      {/* Stays in sight wherever the panel is scrolled, since every change saves at once. */}
+      {error ? (
+        <p
+          role="alert"
+          className="sticky bottom-3 z-20 mt-2 mb-3 rounded-xl border border-border bg-popover px-3 py-2 text-body-sm text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
       {sharing ? (
         <Suspense fallback={null}>
           <ShareBotTemplateDialog botId={bot.id} onClose={() => setSharing(false)} />

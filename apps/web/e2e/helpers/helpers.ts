@@ -151,7 +151,7 @@ export async function openIntegrationsAdd(page: Page, item: string) {
  */
 export async function openBotPanel(page: Page) {
   const pill = page.getByTestId("bot-settings-trigger");
-  const profile = page.getByTestId("bot-settings").getByTestId("bot-profile-header");
+  const profile = page.getByTestId("bot-settings").getByTestId("bot-profile");
   // A reloaded page restores its saved panel a moment after it draws, so a single pass can
   // race that restore; the sequence is retried until the panel shows.
   await expect(async () => {
@@ -167,11 +167,23 @@ export async function openBotPanel(page: Page) {
   }).toPass({ timeout: 20_000 });
 }
 
-/** Opens the bot panel, then its Settings screen (model, switches, instructions, memory). */
+/** Opens the bot panel, then its Settings tab (model, quick settings, and rows that open more). */
 export async function openBotSettings(page: Page) {
   await openBotPanel(page);
   await page.getByTestId("bot-settings-open").click();
   await expect(page.getByTestId("bot-settings-options")).toBeVisible();
+}
+
+/** Opens one setting's own page from the bot's Settings tab. */
+export async function openBotSettingPage(
+  page: Page,
+  setting: "instructions" | "people" | "memory" | "tools" | "bots",
+) {
+  await openBotSettings(page);
+  const settings = page.getByTestId("bot-settings");
+  await settings
+    .getByTestId(setting === "instructions" ? "bot-instructions-open" : `bot-setting-${setting}`)
+    .click();
 }
 
 /** Waits for fold-outs to settle before clicking or dragging their contents. */

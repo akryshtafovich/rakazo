@@ -93,7 +93,7 @@ it.each([null, computer("stopped"), computer("suspended")])(
   async (status) => {
     const onOpen = await render(status);
     expect(container.querySelector("iframe")).toBeNull();
-    expect(container.querySelector('[data-state="idle"]')?.textContent).toBe("Wake");
+    expect(container.querySelector('[data-state="idle"]')?.textContent).toContain("Wake");
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[data-testid="computer-preview-open"]')?.click(),
     );
@@ -136,7 +136,7 @@ it("still shows the person's own machine when an older server names it only by k
 
 it("shows a computer of a kind this build does not know like any other", async () => {
   await render({ ...computer("stopped"), kind: "a-provider-since-removed" });
-  expect(container.querySelector('[data-state="idle"]')?.textContent).toBe("Wake");
+  expect(container.querySelector('[data-state="idle"]')?.textContent).toContain("Wake");
   await render({ ...computer("running"), kind: "a-provider-since-removed" });
   expect(container.querySelector('[data-state="running"]')?.textContent).toContain(
     "Connecting to the screen…",

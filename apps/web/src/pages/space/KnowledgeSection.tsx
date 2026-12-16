@@ -57,10 +57,13 @@ export function KnowledgeSection({
   botId,
   privateChats = false,
   canEditBotMemory = true,
+  titled = false,
 }: {
   botId: string;
   privateChats?: boolean;
   canEditBotMemory?: boolean;
+  /** On a page already titled Memory, which also says when there is none yet. */
+  titled?: boolean;
 }) {
   return (
     <>
@@ -71,13 +74,15 @@ export function KnowledgeSection({
           testId="bot-member-memory"
           label={<Trans>Your private memory</Trans>}
           compact
+          sayEmpty={titled}
         />
       ) : null}
       <MemoryDocumentList
         key={botId}
         input={{ botId, scope: "bot" }}
         testId="bot-knowledge-memory"
-        label={privateChats ? <Trans>Bot memory</Trans> : undefined}
+        label={privateChats ? <Trans>Bot memory</Trans> : titled ? null : undefined}
+        sayEmpty={titled}
         readOnly={!canEditBotMemory}
         compact
       />
@@ -91,12 +96,15 @@ function MemoryDocumentList({
   label,
   compact = false,
   readOnly = false,
+  sayEmpty = false,
 }: {
   input: { botId?: string; scope: MemoryScope };
   testId: string;
   label?: ReactNode;
   compact?: boolean;
   readOnly?: boolean;
+  /** Says there is nothing yet, where the list would otherwise be left out. */
+  sayEmpty?: boolean;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
@@ -156,10 +164,12 @@ function MemoryDocumentList({
     else setConfirmingDelete(true);
   }
 
-  if (compact && !memoryVisible && !error) return null;
+  const nothingYet = sayEmpty ? !memoryVisible : !compact && docs.length === 0;
+  if (compact && !memoryVisible && !error && (!sayEmpty || loading)) return null;
+  const shownDocs = nothingYet ? NO_DOCS : compact && !showAll ? docs.slice(0, 5) : docs;
   return (
     <section className={compact ? "mt-6" : undefined}>
-      {compact ? (
+      {compact && label !== null ? (
         <SectionHeading variant="label" className="mb-2">
           {label ?? <Trans>Memory</Trans>}
         </SectionHeading>
@@ -184,13 +194,13 @@ function MemoryDocumentList({
             <Skeleton className="h-9 w-full" />
           </div>
         ) : null}
-        {!compact && !loading && docs.length === 0 && !error ? (
+        {nothingYet && !loading && !error ? (
           <div className="px-4 py-3 text-body-sm text-muted-foreground">
             <Trans>Nothing remembered yet</Trans>
           </div>
         ) : null}
         <div>
-          {(compact && !showAll ? docs.slice(0, 5) : docs).map((doc) => {
+          {shownDocs.map((doc) => {
             const isOpen = openId === doc.id;
             const title = memoryDocumentLabel(
               doc.path,
