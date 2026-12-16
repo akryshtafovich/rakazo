@@ -22,10 +22,12 @@ test("opens Drive from the rail and keeps created files in the bot's folder", as
   await expect(sidebar.getByRole("button", { name: "Connect apps" })).toBeVisible();
   await page.getByTestId("app-rail").getByRole("link", { name: "Drive" }).click();
   await expect(page).toHaveURL(/\/app\/artifacts$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Drive" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nothing sent to you yet" }),
+  ).toBeVisible();
   const main = page.getByRole("main");
-  const folder = main.locator(`a[href$="folder=bot-${chiefId}"]`);
-  await expect(folder).toBeVisible();
+  const pocket = main.getByRole("button", { name: /^Open .+'s files/ }).first();
+  await expect(pocket).toBeVisible();
   await captureScreenshot(page, testInfo, "drive-no-sent-files");
 
   await rpc(page, "artifacts/create", {
@@ -59,23 +61,23 @@ test("opens Drive from the rail and keeps created files in the bot's folder", as
   ).toBe(true);
   await preview.getByRole("button", { name: "Close preview" }).click();
   await page.goto("/app/artifacts");
-  await folder.click();
-  await expect(page.getByRole("complementary", { name: "Details" })).toContainText("weekly.md");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "One thing made for you today" }),
+  ).toBeVisible();
+  await expect(main.getByRole("link", { name: /weekly\.md/ })).toContainText("Weekly report");
   for (const theme of ["dark", "light"]) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
     await captureScreenshot(page, testInfo, `drive-folders-${theme}`);
   }
-  await folder.dblclick();
+  await pocket.click();
   await expect(page).toHaveURL(/\/app\/artifacts\?folder=bot-/);
   // The file the bot wrote is on its computer too, in the folder it chose.
-  await main.getByRole("link", { name: "reports" }).dblclick();
+  await main.getByRole("link", { name: "reports" }).click();
   await expect(page).toHaveURL(/folder=bot-[^&]+&path=reports$/);
-  await main.getByRole("link", { name: /weekly\.md/ }).click();
-  await expect(page.getByRole("button", { name: "Download weekly.md" })).toBeVisible();
   await captureScreenshot(page, testInfo, "drive-computer-folder");
-  await main.getByRole("link", { name: /weekly\.md/ }).click();
+  await main.locator('[data-drive-row="file"][title="weekly.md"]').last().click();
   await expect(page).toHaveURL(/&file=reports%2Fweekly\.md$/);
   await expect(page.getByRole("heading", { name: "Weekly report" })).toBeVisible();
   await captureScreenshot(page, testInfo, "drive-computer-file");
@@ -92,37 +94,37 @@ test("opens Drive from the rail and keeps created files in the bot's folder", as
   });
   await captureScreenshot(page, testInfo, "drive-files-dark");
 
-  await page.getByRole("textbox", { name: "Search files" }).fill("nothing-matches-this");
+  await page.getByRole("link", { name: "Close file" }).click();
+
+  // Everything sent to the person leaves out what was uploaded, until that is asked for.
+  await page.getByRole("link", { name: /^Sent to you/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sent to you" })).toBeVisible();
+  const rows = main.locator("[data-drive-row]");
+  await expect(rows.filter({ hasText: "weekly.md" })).toBeVisible();
+  await expect(rows.filter({ hasText: "artifacts-tab.md" })).toBeHidden();
+  await captureScreenshot(page, testInfo, "drive-sent");
+  await page.getByRole("button", { name: "Filter sent files" }).click();
+  await page.getByRole("menuitemradio", { name: "All files" }).click();
+  await page.keyboard.press("Escape");
+  await expect(rows.filter({ hasText: "artifacts-tab.md" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Filter files" }).fill("nothing-matches-this");
   await expect(page.getByText("No matching files")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(files.getByText("notes/artifacts-tab.md")).toBeVisible();
+  await expect(rows.filter({ hasText: "weekly.md" })).toBeVisible();
 
-  const source = page.getByRole("combobox", { name: "Filter by who made it" });
-  await source.click();
-  await page.getByRole("option", { name: "Made by bots" }).click();
-  await expect(files.getByText("notes/artifacts-tab.md")).toBeHidden();
-  await expect(files.getByRole("link", { name: /weekly\.md/ })).toBeVisible();
-  await captureScreenshot(page, testInfo, "artifacts-made-by-bots");
-  await source.click();
-  await page.getByRole("option", { name: "All files" }).click();
-  await expect(files.getByText("notes/artifacts-tab.md")).toBeVisible();
-
+  // A phone shows one thing at a time.
   await page.setViewportSize({ width: 360, height: 700 });
-  const narrowHeading = page.getByRole("heading", { level: 1 });
-  const narrowCardView = page.getByRole("button", { name: "Icon view" });
-  await expect(narrowHeading).toBeVisible();
-  await expect(narrowCardView).toBeVisible();
-  const headingBox = await narrowHeading.boundingBox();
-  const cardViewBox = await narrowCardView.boundingBox();
-  expect(headingBox?.width).toBeGreaterThan(20);
-  expect(headingBox?.x).toBeGreaterThanOrEqual(0);
-  expect((headingBox?.x ?? 0) + (headingBox?.width ?? 0)).toBeLessThanOrEqual(360);
-  expect(cardViewBox?.x).toBeGreaterThanOrEqual(0);
-  expect((cardViewBox?.x ?? 0) + (cardViewBox?.width ?? 0)).toBeLessThanOrEqual(360);
+  await expect(main.locator(".drive-fan")).toBeHidden();
   await captureScreenshot(page, testInfo, "drive-files-narrow");
+  await rows.filter({ hasText: "weekly.md" }).click();
+  await expect(page.getByRole("heading", { name: "Weekly report" })).toBeVisible();
+  await expect(rows.first()).toBeHidden();
+  await captureScreenshot(page, testInfo, "drive-file-narrow");
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  await files.getByRole("link", { name: /notes\/artifacts-tab\.md/ }).dblclick();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox", { name: "Find a file or bot" }).fill("artifacts-tab");
+  await page.getByRole("option", { name: /artifacts-tab\.md/ }).click();
   await expect(page).toHaveURL(/\/app\/artifacts\/[^/?]+\?folder=bot-/);
   await expect(page.getByRole("heading", { name: "notes/artifacts-tab.md" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Artifacts tab" })).toBeVisible();

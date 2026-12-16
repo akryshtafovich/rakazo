@@ -1,4 +1,9 @@
-import type { Actor, ArtifactFolder, ArtifactFolderSummary } from "@rakazo/contracts";
+import type {
+  Actor,
+  ArtifactFolder,
+  ArtifactFolderSummary,
+  ListedArtifact,
+} from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { artifactVisibilitySql, HIDDEN_ARTIFACT_MIME_TYPES, Prisma } from "@rakazo/db";
@@ -102,14 +107,59 @@ function visibleArtifactsSql(actor: Actor, botVisibilityFilter: Prisma.Sql): Pri
         AND "mimeType" NOT IN (${Prisma.join(HIDDEN_ARTIFACT_MIME_TYPES)})`;
 }
 
+/** CTEs over the artifact rows in `scope`: each file's newest version, and how many it has. */
+function newestVersionsSql(scope: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`scoped AS (
+      SELECT * FROM "artifacts" WHERE ${scope}
+    ),
+    latest AS (
+      SELECT DISTINCT ON (COALESCE("rootArtifactId", id))
+        id, "botId", "groupId", "runId", "meetingSessionId", name, description, "mimeType", size, version, "createdAt", "rootArtifactId"
+      FROM scoped
+      ORDER BY COALESCE("rootArtifactId", id), version DESC
+    ),
+    counts AS (
+      SELECT COALESCE("rootArtifactId", id) AS "familyId", COUNT(*)::int AS "versionCount"
+      FROM scoped
+      GROUP BY COALESCE("rootArtifactId", id)
+    )`;
+}
+
+const LISTED_COLUMNS_SQL = Prisma.sql`latest.id, COALESCE(latest."rootArtifactId", latest.id) AS "familyId",
+           latest."botId", latest."groupId", latest."runId", latest.name,
+           latest.description, latest."mimeType", latest.size, latest.version, latest."createdAt",
+           counts."versionCount"`;
+
+/** A file a bot attached, not one a person uploaded. */
+const MADE_BY_BOT_SQL = Prisma.sql`(latest."runId" IS NOT NULL OR latest."meetingSessionId" IS NOT NULL)`;
+
+function listedArtifact(row: ListSpaceRow): ListedArtifact {
+  return {
+    // id is the family root so the card URL stays stable across versions.
+    id: row.familyId,
+    botId: row.botId,
+    groupId: row.groupId,
+    runId: row.runId,
+    name: row.name,
+    description: row.description,
+    mimeType: row.mimeType,
+    size: row.size,
+    version: row.version,
+    versionCount: Number(row.versionCount),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 export async function listArtifactFolders(
   deps: { prisma: Pick<PrismaClient, "$queryRaw"> & Partial<Pick<PrismaClient, "spaceMember">> },
   actor: Actor,
+  since?: string,
 ): Promise<ArtifactFolderSummary[]> {
   const visible = visibleArtifactsSql(actor, await artifactVisibilitySql(deps.prisma, actor, null));
-  const rows = await deps.prisma.$queryRaw<
-    (Omit<ArtifactFolderSummary, "latestAt"> & { latestAt: Date })[]
-  >(Prisma.sql`
+  const [rows, made] = await Promise.all([
+    deps.prisma.$queryRaw<
+      (Omit<ArtifactFolderSummary, "latestAt" | "made"> & { latestAt: Date })[]
+    >(Prisma.sql`
     WITH latest AS (
       SELECT DISTINCT ON (COALESCE("rootArtifactId", id))
         id, CASE WHEN "groupId" IS NULL THEN "botId" END AS "botId", "groupId", name, "createdAt"
@@ -128,8 +178,52 @@ export async function listArtifactFolders(
     LEFT JOIN "bots" b ON b.id = folders."botId"
     LEFT JOIN "chat_groups" g ON g.id = folders."groupId"
     ORDER BY folders."latestAt" DESC, folders."groupId", folders."botId"
-  `);
-  return rows.map((row) => ({ ...row, latestAt: row.latestAt.toISOString() }));
+  `),
+    since ? madeByFolder(deps.prisma, visible, new Date(since)) : undefined,
+  ]);
+  return rows.map((row) => ({
+    ...row,
+    latestAt: row.latestAt.toISOString(),
+    ...(made && {
+      made: made.get(folderKey(row)) ?? { count: 0, sinceCount: 0, newest: [] },
+    }),
+  }));
+}
+
+const NEWEST_PER_FOLDER = 3;
+
+async function madeByFolder(
+  prisma: Pick<PrismaClient, "$queryRaw">,
+  visible: Prisma.Sql,
+  since: Date,
+): Promise<Map<string, NonNullable<ArtifactFolderSummary["made"]>>> {
+  const folder = Prisma.sql`latest."groupId", CASE WHEN latest."groupId" IS NULL THEN latest."botId" END`;
+  const rows = await prisma.$queryRaw<(ListSpaceRow & { count: number; sinceCount: number })[]>(
+    Prisma.sql`
+    WITH ${newestVersionsSql(visible)},
+    made AS (
+      SELECT ${LISTED_COLUMNS_SQL},
+             (COUNT(*) OVER (PARTITION BY ${folder}))::int AS count,
+             (COUNT(*) FILTER (WHERE latest."createdAt" >= ${since})
+               OVER (PARTITION BY ${folder}))::int AS "sinceCount",
+             ROW_NUMBER() OVER (
+               PARTITION BY ${folder} ORDER BY latest."createdAt" DESC, latest.id DESC
+             ) AS place
+      FROM latest
+      JOIN counts ON counts."familyId" = COALESCE(latest."rootArtifactId", latest.id)
+      WHERE ${MADE_BY_BOT_SQL}
+    )
+    SELECT * FROM made WHERE place <= ${NEWEST_PER_FOLDER} ORDER BY place
+  `,
+  );
+  const made = new Map<string, NonNullable<ArtifactFolderSummary["made"]>>();
+  for (const row of rows) {
+    const key = folderKey(row);
+    const entry = made.get(key) ?? { count: row.count, sinceCount: row.sinceCount, newest: [] };
+    entry.newest.push(listedArtifact(row));
+    made.set(key, entry);
+  }
+  return made;
 }
 
 export async function listSpaceArtifacts(
@@ -150,9 +244,7 @@ export async function listSpaceArtifacts(
   const scopeBotId = input.botId ?? null;
   const botFilter = scopeBotId ? Prisma.sql`AND "botId" = ${scopeBotId}` : Prisma.empty;
   const madeByBots = input.madeByBots ?? false;
-  const madeByBotsFilter = madeByBots
-    ? Prisma.sql`AND (latest."runId" IS NOT NULL OR latest."meetingSessionId" IS NOT NULL)`
-    : Prisma.empty;
+  const madeByBotsFilter = madeByBots ? Prisma.sql`AND ${MADE_BY_BOT_SQL}` : Prisma.empty;
   const folder = input.folder && folderKey(input.folder);
   const folderFilter = !input.folder
     ? Prisma.empty
@@ -174,26 +266,10 @@ export async function listSpaceArtifacts(
   const botVisibilityFilter = await artifactVisibilitySql(deps.prisma, actor, scopeBotId);
 
   const rows = await deps.prisma.$queryRaw<ListSpaceRow[]>(Prisma.sql`
-    WITH scoped AS (
-      SELECT * FROM "artifacts"
-      WHERE ${visibleArtifactsSql(actor, botVisibilityFilter)} ${botFilter}
-        AND "createdAt" <= ${asOf}
-    ),
-    latest AS (
-      SELECT DISTINCT ON (COALESCE("rootArtifactId", id))
-        id, "botId", "groupId", "runId", "meetingSessionId", name, description, "mimeType", size, version, "createdAt", "rootArtifactId"
-      FROM scoped
-      ORDER BY COALESCE("rootArtifactId", id), version DESC
-    ),
-    counts AS (
-      SELECT COALESCE("rootArtifactId", id) AS "familyId", COUNT(*)::int AS "versionCount"
-      FROM scoped
-      GROUP BY COALESCE("rootArtifactId", id)
-    )
-    SELECT latest.id, COALESCE(latest."rootArtifactId", latest.id) AS "familyId",
-           latest."botId", latest."groupId", latest."runId", latest.name,
-           latest.description, latest."mimeType", latest.size, latest.version, latest."createdAt",
-           counts."versionCount"
+    WITH ${newestVersionsSql(
+      Prisma.sql`${visibleArtifactsSql(actor, botVisibilityFilter)} ${botFilter} AND "createdAt" <= ${asOf}`,
+    )}
+    SELECT ${LISTED_COLUMNS_SQL}
     FROM latest
     JOIN counts ON counts."familyId" = COALESCE(latest."rootArtifactId", latest.id)
     WHERE true ${madeByBotsFilter} ${folderFilter} ${cursorFilter}
@@ -206,20 +282,7 @@ export async function listSpaceArtifacts(
   const last = page.at(-1);
 
   return {
-    // id is the family root so the card URL stays stable across versions.
-    items: page.map((row) => ({
-      id: row.familyId,
-      botId: row.botId,
-      groupId: row.groupId,
-      runId: row.runId,
-      name: row.name,
-      description: row.description,
-      mimeType: row.mimeType,
-      size: row.size,
-      version: row.version,
-      versionCount: Number(row.versionCount),
-      createdAt: row.createdAt.toISOString(),
-    })),
+    items: page.map(listedArtifact),
     nextCursor:
       hasMore && last
         ? encodeArtifactListCursor({
