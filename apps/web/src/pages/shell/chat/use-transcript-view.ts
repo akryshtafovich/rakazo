@@ -10,6 +10,7 @@ import {
 } from "@rakazo/core";
 import type { GroupAvatarMember } from "@rakazo/ui-web";
 import { useCallback, useMemo } from "react";
+import { isFirstChat } from "../../../components/clay/chat-stage";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import { FALLBACK_BOT_COLOR } from "./chat-shared";
 import { resolveTranscriptMemberName as groupTranscriptMemberName } from "./transcript-member-name";
@@ -109,6 +110,7 @@ export function useTranscriptView({
       olderCursor: activeSnapshot?.olderCursor ?? null,
       answerableAskIds,
       dismissableAskIds,
+      firstChat: isFirstChat(activeSnapshot),
       running: workingRuns.length > 0,
       workingBots,
       workingRoutine: workingRoutineName(workingRuns),

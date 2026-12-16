@@ -95,13 +95,10 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
     .getByRole("button", { name: /^Draft team/ })
     .locator(".rakazo-group-avatar");
   await expect(groupAvatar).toBeVisible();
-  await expect(groupAvatar.locator(".rakazo-organic-avatar")).toHaveCount(2);
+  await expect(groupAvatar.locator(".clay-avatar")).toHaveCount(2);
   const workingAvatar = groupAvatar.locator('[data-working="true"]');
   await expect(workingAvatar).toHaveCount(1);
-  await expect(workingAvatar.locator(".rakazo-mascot-avatar-body-working")).toHaveCSS(
-    "animation-name",
-    /rakazo-mascot-/,
-  );
+  await expect(workingAvatar.locator(".clay-avatar-body")).toHaveCSS("animation-name", /^clay-/);
   await captureScreenshot(page, testInfo, "group-avatar-active");
   await page.unroute("**/rpc/groups/list");
   await page.unroute("**/rpc/threads/get");
@@ -229,9 +226,9 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   const cityAnswer = page.getByTestId("message-user-bubble").filter({ hasText: /^Paris$/ });
   await expect(cityAnswer).toBeVisible({ timeout: 30_000 });
   const answeredQuestion = page
-    .getByTestId("question-card")
+    .getByTestId("settled-request")
     .filter({ hasText: "Which city should I use?" });
-  await expect(answeredQuestion).toHaveClass(/opacity-50/);
+  await expect(answeredQuestion).toBeVisible();
   await expect(answeredQuestion).not.toContainText("Paris");
   await captureScreenshot(page, testInfo, "answered-question-composer-reply");
 
@@ -285,7 +282,6 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   await expect(markdownDialog.getByRole("heading", { name: "Group artifact" })).toBeVisible();
   await markdownDialog.getByRole("button", { name: "Close preview" }).click();
 
-  await expect(page.getByTestId("chat-top-fade")).toBeVisible();
   await transcript.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
@@ -296,7 +292,7 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
       (value) => document.documentElement.setAttribute("data-theme", value),
       theme,
     );
-    await captureScreenshot(page, testInfo, `chat-top-fade-scrolled-${theme}`);
+    await captureScreenshot(page, testInfo, `chat-scrolled-${theme}`);
   }
   await page.evaluate((theme) => {
     if (theme === null) document.documentElement.removeAttribute("data-theme");

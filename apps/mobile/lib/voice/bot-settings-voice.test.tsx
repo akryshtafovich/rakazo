@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   autoSpeak: false,
   dailyCheckIns: undefined as boolean | undefined,
   fleetManagement: false,
-  avatarSet: undefined as "organic" | "rakazo" | undefined,
+  avatarSet: undefined as "organic" | "graphic" | undefined,
   focus: undefined as string | undefined,
   os: "ios",
   work: [] as unknown[],
@@ -286,7 +286,10 @@ vi.mock("../native/native", () => ({
   useResolvedAppearance: () => "light",
   useThemedStyles: (createStyles: () => unknown) => createStyles(),
 }));
-vi.mock("../../components/bots/bot-avatar", () => ({ BotAvatar: () => null }));
+vi.mock("../../components/bots/bot-avatar", () => ({
+  AvatarArtwork: () => null,
+  BotAvatar: () => null,
+}));
 vi.mock("../../components/native/native-action-button", () => ({
   NativeActionButton: ({
     label,
@@ -651,24 +654,24 @@ describe("bot settings device voice menu", () => {
       [...setMenu().querySelectorAll<HTMLButtonElement>("button")].find(
         (button) => button.textContent === label,
       )!;
-    expect(option("Original").dataset.state).toBe("on");
+    expect(option("Clay").dataset.state).toBe("on");
     expect(mocks.rpc).not.toHaveBeenCalled();
-    await act(async () => option("Minimal").click());
-    mocks.rpc.mockResolvedValueOnce({ avatarSet: "rakazo" });
+    await act(async () => option("Graphic").click());
+    mocks.rpc.mockResolvedValueOnce({ avatarSet: "graphic" });
     await act(async () => headerButton("Save")!.click());
     expect(mocks.rpc).toHaveBeenCalledWith("bots/update", {
       botId: "bot-fixture",
-      avatarSet: "rakazo",
+      avatarSet: "graphic",
     });
     act(() => root.unmount());
     root = createRoot(container);
-    mocks.avatarSet = "rakazo";
+    mocks.avatarSet = "graphic";
     await render();
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Edit avatar"]')!.click(),
     );
-    expect(option("Minimal").dataset.state).toBe("on");
-    await act(async () => option("Original").click());
+    expect(option("Graphic").dataset.state).toBe("on");
+    await act(async () => option("Clay").click());
     mocks.rpc.mockResolvedValueOnce({ avatarSet: "organic" });
     await act(async () => headerButton("Save")!.click());
     expect(mocks.rpc).toHaveBeenLastCalledWith("bots/update", {

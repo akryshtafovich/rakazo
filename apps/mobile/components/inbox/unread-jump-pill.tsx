@@ -7,7 +7,7 @@ import { NativeSymbol } from "../native/native-symbol";
 
 export const UNREAD_JUMP_PILL_HEIGHT = 38;
 
-/** An unread-blue glass capsule with a label and a directional chevron after it. */
+/** An unread-coloured glass capsule with a label and a directional chevron after it. */
 export function UnreadJumpPill({
   direction,
   label,
@@ -20,8 +20,7 @@ export function UnreadJumpPill({
   onPress: () => void;
 }) {
   const tokens = useMobileTokens();
-  // White on the tinted glass in both themes, like the user bubble's text.
-  const onFill = tokens.chatUserForeground;
+  const onFill = tokens.primaryForeground;
   return (
     <Pressable
       accessibilityRole="button"

@@ -22,6 +22,7 @@ import {
   View,
 } from "react-native";
 import { BotAvatar } from "../components/bots/bot-avatar";
+import { DriveHome } from "../components/drive/drive-home";
 import { NativeSegmentedControl } from "../components/native/native-segmented-control";
 import { NativeSymbol } from "../components/native/native-symbol";
 import { EmptyState } from "../components/ui/empty-state";
@@ -43,7 +44,13 @@ import { useBackToSettings } from "../lib/settings/back-to-settings";
 
 const PAGE_SIZE = 30;
 
-export default function ArtifactsScreen() {
+/** Every bot with its newest files, or the list behind one of them and behind "All files". */
+export default function Drive() {
+  const { botId, all } = useLocalSearchParams<{ botId?: string; all?: string }>();
+  return botId || all ? <ArtifactsScreen /> : <DriveHome />;
+}
+
+function ArtifactsScreen() {
   useBackToSettings();
   const sideInsets = useSideInsets();
   const navigation = useNavigation();

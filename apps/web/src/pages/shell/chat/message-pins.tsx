@@ -72,11 +72,11 @@ export function MessagePinsMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={t`Pinned messages`}
-        render={<Button variant="floating" size="icon-lg" className="app-no-drag" />}
+        render={<Button variant="ghost" size="icon-lg" className="app-no-drag" />}
       >
         <Pin strokeWidth={1.75} className="size-4.5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-72 w-72 overflow-y-auto">
+      <DropdownMenuContent align="end" className="max-h-72 w-72 overflow-y-auto">
         {model.pins.map((pin) => (
           <DropdownMenuItem key={pin.messageId} onClick={() => model.onJump?.(pin.messageId)}>
             <span className="truncate" dir="auto">

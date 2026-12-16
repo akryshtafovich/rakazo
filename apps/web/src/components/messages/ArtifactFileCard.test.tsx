@@ -243,7 +243,7 @@ it("translates every size unit and rolls up instead of 1,024.0 KB or 1,536.0 MB"
       </>,
     ),
   );
-  const sizes = [...container.querySelectorAll("button span:last-child")].map(
+  const sizes = [...container.querySelectorAll("button span span:last-child")].map(
     (el) => el.textContent,
   );
   expect(sizes).toEqual(["512 o", "1 Ko", "1 Mo", "1,5 Go", "1,5 To"]);

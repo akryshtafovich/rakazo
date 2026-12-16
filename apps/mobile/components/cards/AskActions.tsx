@@ -14,7 +14,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from
 import { errorText } from "../../lib/api/user-error";
 import type { AskAction } from "../../lib/cards/ask-action-label";
 import { askActionLabel } from "../../lib/cards/ask-action-label";
-import { native, useMobileTokens } from "../../lib/native/native";
+import { useMobileTokens } from "../../lib/native/native";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
 import { AskOptionRow } from "./AskOptionRow";
@@ -102,7 +102,7 @@ export function AskActions({
           maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
           value={draft}
           onChangeText={setDraft}
-          style={{ color: tokens.foreground, backgroundColor: native.fill, padding: 12 }}
+          style={{ color: tokens.foreground, backgroundColor: tokens.muted, padding: 12 }}
         />
       ) : null}
       <View

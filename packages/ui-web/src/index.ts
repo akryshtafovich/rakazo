@@ -11,7 +11,10 @@ export {
   Wordmark,
 } from "./bot-avatar.js";
 export type { BotAvatarActivitySource } from "./bot-avatar-activity.js";
-export { BotAvatarActivityProvider } from "./bot-avatar-activity.js";
+export { BotAvatarActivityProvider, useBotAvatarActivity } from "./bot-avatar-activity.js";
+export type { ClayState } from "./clay/clay-avatar.js";
+export { ClayAvatar, clayVars } from "./clay/clay-avatar.js";
+export { ClayHeld, ClayPocket } from "./clay/clay-pocket.js";
 export * from "./components/ui/alert-dialog.js";
 export * from "./components/ui/badge.js";
 export * from "./components/ui/button.js";
@@ -60,6 +63,5 @@ export { CopyTextFallback } from "./copy-text-fallback";
 export { GroupAvatar, type GroupAvatarMember, type GroupAvatarProps } from "./group-avatar.js";
 export { useColumnDrag } from "./hooks/use-column-drag.js";
 export { cn } from "./lib/utils.js";
-export { LogoAvatar } from "./logo-avatar.js";
 export { ModelSettingsFields } from "./model-settings-fields.js";
 export { SectionHeading } from "./section-heading.js";

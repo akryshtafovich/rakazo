@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { McpApprovalCard } from "./McpApprovalCard";
 
 const { rpc, alert } = vi.hoisted(() => ({ rpc: vi.fn(), alert: vi.fn() }));
+vi.mock("../bots/bot-avatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../lib/api/api", () => ({
   rpc,
   currentApiBase: () => "http://api.test",

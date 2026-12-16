@@ -78,6 +78,7 @@ export function JoinOrganizationPage() {
   if (state.kind === "refused" || state.kind === "error") {
     return (
       <AuthFrame
+        failed
         title={
           state.kind === "error"
             ? state.message
@@ -105,7 +106,7 @@ export function JoinOrganizationPage() {
         join.run(invitationId);
       }}
     >
-      <p className="-mt-6 text-center text-muted-foreground">
+      <p className="text-center text-muted-foreground">
         <Trans>{inviterName} invited you</Trans>
       </p>
       {joinError ? (

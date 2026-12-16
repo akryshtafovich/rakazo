@@ -6,11 +6,11 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   Spinner,
 } from "@rakazo/ui-web";
 import { Archive, ArchiveRestore, Mail as MailIcon, MailOpen, Paperclip } from "lucide-react";
+import { EmptyBot } from "../../../components/clay/EmptyBot";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { Notice } from "../../../components/Notice";
 import { errorText } from "../../../lib/query/user-error";
@@ -70,9 +70,7 @@ export function MailThreadList({
       <div className="p-6">
         <Empty>
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <MailIcon className="size-5" />
-            </EmptyMedia>
+            <EmptyBot place="mail" />
             <EmptyTitle>
               <Trans>No conversations</Trans>
             </EmptyTitle>

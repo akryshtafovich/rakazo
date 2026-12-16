@@ -10,9 +10,10 @@ import {
 } from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
 import { routineEventFilterText, routineMessageTriggerLabel } from "@rakazo/i18n/routine-event";
-import { Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle, Switch } from "@rakazo/ui-web";
+import { Button, Empty, EmptyHeader, EmptyTitle, Switch } from "@rakazo/ui-web";
 import type { LucideIcon } from "lucide-react";
-import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus, Repeat } from "lucide-react";
+import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus } from "lucide-react";
+import { EmptyBot } from "../../components/clay/EmptyBot";
 import { OwnerLabel } from "./routine-editor/access-note";
 
 export function routineTriggerSummary(
@@ -131,9 +132,7 @@ export function RoutineList({
     return (
       <Empty>
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Repeat />
-          </EmptyMedia>
+          <EmptyBot place="routines" />
           <EmptyTitle>
             <Trans>No routines yet</Trans>
           </EmptyTitle>

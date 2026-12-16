@@ -1,0 +1,300 @@
+/* Drive in narrower windows and on phones. Loaded after drive.css, whose rules it changes. */
+/* ---- narrower windows ---- */
+@container drive-home (max-width: 1180px) {
+  .drive-wall:not([data-bots="1"]) > .clay-pocket[data-size="lg"] {
+    --clay-size: 140px !important;
+    --clay-left: 16px !important;
+  }
+
+  .drive-wall > .clay-pocket[data-size="lg"] .drive-sheet:nth-child(3) {
+    display: none;
+  }
+
+  .drive-wall > .clay-pocket[data-size="md"] {
+    --clay-size: 88px !important;
+    --clay-left: 4px !important;
+  }
+
+  .drive-wall > .clay-pocket[data-size="md"] .clay-pocket-front {
+    padding: 0 16px 16px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="sm"] {
+    grid-column: span 3;
+  }
+}
+
+@container drive-home (max-width: 840px) {
+  .drive-wall > .clay-pocket[data-size="lg"],
+  .drive-wall[data-bots="1"] > .clay-pocket {
+    grid-column: span 12;
+  }
+
+  .drive-wall > .clay-pocket[data-size="md"] {
+    grid-column: span 6;
+  }
+
+  .drive-wall > .clay-pocket[data-size="sm"] {
+    grid-column: span 4;
+  }
+}
+
+@container drive-work (max-width: 1190px) {
+  .drive-shelf {
+    width: 204px;
+  }
+
+  .drive-column {
+    width: 276px;
+  }
+}
+
+@container drive-work (max-width: 850px) {
+  .drive-shelf {
+    width: 64px;
+  }
+
+  .drive-shelf-row > :not(:first-child) {
+    display: none;
+  }
+
+  .drive-column {
+    width: 250px;
+  }
+}
+
+/* ---- phones: one thing at a time ---- */
+@media (max-width: 47.99rem) {
+  .drive-top,
+  .drive[data-home] .drive-top {
+    gap: 2px;
+    height: 56px;
+    padding: 0 12px;
+  }
+
+  .drive-crumb:not(:last-child),
+  .drive-crumb::before {
+    display: none;
+  }
+
+  .drive-crumb a {
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+
+  /* The name of the list is its own heading below, so the bar names where Back leads. */
+  .drive:not([data-home], [data-reading]) .drive-crumb:last-child {
+    display: none;
+  }
+
+  .drive:not([data-home], [data-reading]) .drive-crumb:nth-last-child(2) {
+    display: flex;
+  }
+
+  .drive-search {
+    position: static;
+    width: 44px;
+  }
+
+  .drive-search-field {
+    position: relative;
+    justify-content: center;
+    height: 44px;
+    border-color: transparent;
+    background: none;
+  }
+
+  .drive-search-field kbd {
+    display: none;
+  }
+
+  .drive-search:not([data-open]) input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  .drive-search-field input {
+    font-size: 16px;
+  }
+
+  .drive-search[data-open] .drive-search-field {
+    position: absolute;
+    inset: 6px 12px auto;
+    z-index: 2;
+    border-color: var(--input);
+    background: var(--popover);
+  }
+
+  .drive-search[data-open] .drive-search-cancel {
+    display: inline-flex;
+  }
+
+  .drive-hits {
+    inset: 56px 12px auto;
+    width: auto;
+    max-height: calc(100dvh - 80px);
+  }
+
+  .drive-home {
+    padding: 6px 16px 28px;
+  }
+
+  .drive-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 26px;
+  }
+
+  .drive-hero h1 {
+    font-size: 46px;
+  }
+
+  .drive-wall {
+    gap: 20px 12px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="lg"],
+  .drive-wall[data-bots="1"] > .clay-pocket[data-size="lg"] {
+    --clay-size: 118px !important;
+    --clay-left: 8px !important;
+    height: 340px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="md"] {
+    --clay-front: 44%;
+    --clay-size: 76px !important;
+    height: 250px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="md"] .clay-pocket-front {
+    padding: 0 13px 13px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="md"] .clay-pocket-name {
+    font-size: 20px;
+    line-height: 22px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="lg"] .clay-pocket-name {
+    font-size: 44px;
+  }
+
+  .drive-wall > .clay-pocket[data-size="sm"] {
+    grid-column: span 6;
+    height: 142px;
+  }
+
+  .drive-other {
+    width: 100%;
+    max-width: none;
+  }
+
+  .drive-work {
+    border: 0;
+  }
+
+  .drive-shelf,
+  .drive-grip,
+  .drive:not([data-reading]) .drive-pane,
+  .drive[data-reading] .drive-browser {
+    display: none;
+  }
+
+  .drive-browser,
+  .drive-columns {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .drive-column {
+    flex: 1;
+    width: 100% !important;
+    border: 0;
+  }
+
+  .drive-column-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 18px 12px;
+  }
+
+  .drive-column-head :is(h1, h2) {
+    font-size: 32px;
+    line-height: 34px;
+    letter-spacing: -0.05em;
+  }
+
+  .drive-tools {
+    padding-inline: 16px;
+  }
+
+  .drive-row {
+    gap: 13px;
+    min-height: 52px;
+    padding: 6px 12px;
+    font-size: 16px;
+    line-height: 21px;
+  }
+
+  .drive-file-glyph {
+    width: 28px;
+    height: 33px;
+  }
+
+  .drive-folder-glyph {
+    width: 31px;
+    height: 29px;
+  }
+
+  .drive-reader-head {
+    gap: 4px 8px;
+    padding: 2px 18px 0;
+  }
+
+  .drive-reader-head > :first-child {
+    flex-basis: 180px;
+  }
+
+  .drive-pocket .drive-sheet-row > span:nth-child(2):not(:last-child) {
+    display: none;
+  }
+
+  .drive-holder {
+    margin-inline: 10px;
+  }
+
+  .drive-holder[data-bot] {
+    min-height: 72px;
+    padding-inline-end: 104px;
+  }
+
+  .drive-holder-face {
+    inset-inline-end: 4px;
+  }
+
+  .drive-holder > .clay-hand {
+    inset-inline-end: 72px;
+  }
+
+  .drive-holder > .clay-hand + .clay-hand {
+    inset-inline-end: 12px;
+  }
+
+  .drive-paper {
+    margin-inline: 10px;
+  }
+
+  .drive-prose {
+    padding: 28px 22px 60px;
+    font-size: 17px;
+    line-height: 27px;
+  }
+
+  .drive-prose .rk-chat-markdown h1 {
+    font-size: 32px;
+    line-height: 35px;
+  }
+}

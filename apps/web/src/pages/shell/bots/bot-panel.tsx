@@ -39,6 +39,7 @@ import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
 import { PanelHeader } from "../panel-header";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
 import { BotAccessSection } from "./bot-access-section";
+import { BotProfilePocket } from "./bot-profile-pocket";
 import {
   ConversationModeRow,
   DescriptionGroup,
@@ -90,6 +91,8 @@ export function BotSettings({
   onViewChange,
   onClose,
   computer,
+  computerAsleep = false,
+  onOpenFiles,
   routines,
   onSave,
   onExport,
@@ -102,6 +105,8 @@ export function BotSettings({
   onViewChange?: (view: BotPanelView) => void;
   onClose?: () => void;
   computer?: ReactNode;
+  computerAsleep?: boolean;
+  onOpenFiles?: (path: string) => void;
   routines?: Omit<ComponentProps<typeof RoutineList>, "preview">;
   focusModel?: number;
   onSave: (patch: {
@@ -627,44 +632,50 @@ export function BotSettings({
           </DropdownMenu>
           {headerButtons}
         </PanelHeader>
-        <div
-          data-testid="bot-profile-header"
-          className="flex flex-col items-center pb-5 text-center"
-        >
-          <div className="flex justify-center pb-4">
-            <AvatarStudioPopover
-              value={color}
-              identity={bot.id}
-              status={bot.status}
-              size={76}
-              onGenerate={canGenerateAvatar ? askForPictures : undefined}
-              avatarSet={avatarSet}
-              disabled={!canEdit}
-              onChange={(newColor, nextAvatarSet) => {
-                setColor(newColor);
-                if (nextAvatarSet !== undefined) setAvatarSet(nextAvatarSet);
-                void enqueueSave({
-                  color: newColor,
-                  ...(nextAvatarSet !== undefined ? { avatarSet: nextAvatarSet } : {}),
-                });
-              }}
-            />
-          </div>
-          <InlineProfileField
-            label={t`Name`}
-            editLabel={t`Edit name`}
-            value={name}
-            maxLength={BOT_NAME_MAX_LENGTH}
-            className="text-heading2 font-semibold"
-            disabled={!canEdit}
-            onCommit={(value) => {
-              if (!value.trim()) return;
-              setName(value.trim());
-              void enqueueSave({ name: value });
-            }}
+        <div data-testid="bot-profile-header" className="pb-6">
+          <BotProfilePocket
+            bot={{ ...bot, color, avatarSet, description }}
+            asleep={computerAsleep}
+            onOpenFiles={onOpenFiles}
+            editLook={
+              <AvatarStudioPopover
+                value={color}
+                identity={bot.id}
+                status={bot.status}
+                className="absolute bottom-[40%] left-4 z-10"
+                onGenerate={canGenerateAvatar ? askForPictures : undefined}
+                avatarSet={avatarSet}
+                disabled={!canEdit}
+                onChange={(newColor, nextAvatarSet) => {
+                  setColor(newColor);
+                  if (nextAvatarSet !== undefined) setAvatarSet(nextAvatarSet);
+                  void enqueueSave({
+                    color: newColor,
+                    ...(nextAvatarSet !== undefined ? { avatarSet: nextAvatarSet } : {}),
+                  });
+                }}
+              >
+                <span className="block size-24" />
+              </AvatarStudioPopover>
+            }
+            name={
+              <InlineProfileField
+                label={t`Name`}
+                editLabel={t`Edit name`}
+                value={name}
+                maxLength={BOT_NAME_MAX_LENGTH}
+                className="-mx-2 text-start"
+                disabled={!canEdit}
+                onCommit={(value) => {
+                  if (!value.trim()) return;
+                  setName(value.trim());
+                  void enqueueSave({ name: value });
+                }}
+              />
+            }
           />
           {email && (email.address || claimingEmail) ? (
-            <div data-testid="bot-email" className="mt-2 w-full max-w-sm text-left">
+            <div data-testid="bot-email" className="mt-4 w-full">
               <BotEmailAddressField
                 bot={{ id: bot.id, name }}
                 domain={email.domain}

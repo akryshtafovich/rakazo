@@ -6,10 +6,12 @@ import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react"
 import { memo, Suspense } from "react";
 import { ErrorBoundary, SectionLoadFailed } from "../../components/ErrorBoundary";
 import { forgetUnsavedDrafts } from "../../lib/composer/composer-draft";
+import { isComputerAsleep } from "../../lib/computers/computer-sandbox";
 import { lazyComponent } from "../../lib/platform/preload-recovery";
 import type { createSpaceRpc } from "../../lib/query/rpc";
 import type { RoutineEditor as RoutineEditorComponent } from "../routines/RoutineEditor";
 import type { RoutineList } from "../routines/RoutineList";
+import type { useComputerState } from "./computers/use-computer";
 import { PanelHeader } from "./panel-header";
 import { ResizableSidePanel } from "./resizable-side-panel";
 import type { Panel } from "./right-panel-state";
@@ -46,7 +48,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
   navigate,
   refreshBots,
   refreshGroupThread,
-  computerOpen,
+  computerState,
   computerPanel,
   routineList,
   routineEditorProps,
@@ -70,7 +72,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
   navigate: (path: string, options?: { replace?: boolean }) => void;
   refreshBots: (includeArchived?: boolean) => Promise<void>;
   refreshGroupThread: (groupId: string) => Promise<ThreadSnapshot>;
-  computerOpen: boolean;
+  computerState: Pick<ReturnType<typeof useComputerState>, "computer" | "computerOpen">;
   computerPanel: ReactNode;
   routineList: Omit<ComponentProps<typeof RoutineList>, "preview">;
   routineEditorProps: ComponentProps<typeof RoutineEditorComponent> | null;
@@ -103,7 +105,9 @@ export const ShellSidePanel = memo(function ShellSidePanel({
       panel={panel ?? "closed"}
       onCoversChat={onCoversChat}
       onOverlays={onOverlays}
-      onEscape={panelClosesOnEscape(panel, computerOpen) ? () => setPanel(null) : undefined}
+      onEscape={
+        panelClosesOnEscape(panel, computerState.computerOpen) ? () => setPanel(null) : undefined
+      }
     >
       {open ? (
         <div className="rk-scroll h-full w-full scroll-pt-15.5 overflow-y-auto px-5 pb-[17px]">
@@ -203,7 +207,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
                   }}
                   onClose={() => setPanel(null)}
                   onOpenBot={openBot}
-                  covered={computerOpen}
+                  covered={computerState.computerOpen}
                 />
               ) : null}
               {botView && active ? (
@@ -215,6 +219,8 @@ export const ShellSidePanel = memo(function ShellSidePanel({
                   onClose={() => setPanel(null)}
                   onConnectProvider={onConnectModelProvider}
                   computer={computerPanel}
+                  computerAsleep={isComputerAsleep(computerState.computer)}
+                  onOpenFiles={navigate}
                   routines={routineList}
                   focusModel={modelFocusRequest}
                   onSave={async ({ computerMode, ...patch }) => {

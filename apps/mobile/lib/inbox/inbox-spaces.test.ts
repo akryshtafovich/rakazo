@@ -630,38 +630,6 @@ describe("removeInboxSpace", () => {
 describe("inbox attention pills", () => {
   beforeEach(() => mobileLogoAvatarActivity.clear());
 
-  it("does not count a read legacy row with a routine wait and no waiting indicator", () => {
-    const waiting = { ...bot, status: "waiting_input", sectionId: "custom" };
-    const items = spaceInboxItems([
-      space({
-        isDefault: true,
-        bots: [
-          waiting,
-          ...Array.from({ length: 20 }, (_, index) => ({ ...bot, id: `loose-${index}` })),
-        ],
-        botSections: [
-          {
-            id: "custom",
-            name: "Research",
-            position: 0,
-            createdAt: bot.updatedAt,
-            updatedAt: bot.updatedAt,
-          },
-        ],
-      }),
-    ]);
-    const signals = items.map(inboxSignal);
-    expect(signals.every((signal) => signal.unread === 0 && signal.attention === 0)).toBe(true);
-    expect(offscreenUnreads(signals, { first: 0, last: 0 })).toEqual({
-      above: undefined,
-      below: undefined,
-    });
-    expect(offscreenUnreads(signals, { first: 10, last: 20 })).toEqual({
-      above: undefined,
-      below: undefined,
-    });
-  });
-
   it("still jumps to a genuinely waiting avatar above or below the viewport", () => {
     const waiting = { ...bot, avatarSet: "rakazo" as const, status: "waiting_input" };
     const signals = [

@@ -7,28 +7,27 @@ import {
   signup,
 } from "../helpers/helpers";
 
-test("onboarding choices show borderless rows in both themes", async ({ page }, testInfo) => {
+test("the first chat asks one question and folds it once answered", async ({ page }, testInfo) => {
   await signup(page, `onboarding-rows-${Date.now()}@rakazo.test`, "password12", "Sample");
   await completeOnboarding(page);
-  const question = page.getByText("What do you want me on first?", { exact: true });
-  await expect(question).toBeVisible();
-  const card = question.locator("xpath=ancestor::div[contains(@class,'bg-card')][1]");
-  const option = card.getByRole("button", { name: /Inbox & email/ });
+  const stage = page.getByTestId("first-chat");
+  await expect(
+    stage.getByRole("heading", { name: "What do you want me on first?", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("composer-lean").locator(".clay-avatar")).toBeVisible();
+  const option = stage.getByRole("button", { name: /Inbox & email/ });
   for (const theme of ["light", "dark"]) {
     await page.evaluate(
       (value) => document.documentElement.setAttribute("data-theme", value),
       theme,
     );
-    await expect(option).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
-    await expect(option).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await captureScreenshot(page, testInfo, `onboarding-choice-rows-${theme}`);
+    await captureScreenshot(page, testInfo, `first-chat-${theme}`);
   }
   await option.focus();
   await expect(option).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(option).toBeDisabled();
-  await expect(option).toHaveAttribute("aria-pressed", "true");
-  await captureScreenshot(page, testInfo, "onboarding-choice-rows-answered");
+  await expect(page.getByTestId("settled-request").getByText("Inbox & email")).toBeVisible();
+  await expect(page.getByTestId("composer-lean")).toHaveCount(0);
 });
 
 test("renders tappable choice buttons and submits the offered action id", async ({
@@ -82,10 +81,6 @@ test("renders tappable choice buttons and submits the offered action id", async 
   expect(torontoBox!.y).toBeGreaterThan(seoulBox!.y + seoulBox!.height - 2);
   expect(Math.abs(berlinBox!.x - seoulBox!.x)).toBeLessThan(2);
   expect(Math.abs(berlinBox!.width - seoulBox!.width)).toBeLessThan(2);
-  // Rows bleed past the list so the hover fill frames the letter and label.
-  const listBox = await berlin.locator("xpath=..").boundingBox();
-  expect(listBox).toBeTruthy();
-  expect(berlinBox!.width).toBeGreaterThanOrEqual(listBox!.width);
   await captureScreenshot(page, testInfo, "choice-card");
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -102,8 +97,10 @@ test("renders tappable choice buttons and submits the offered action id", async 
   await page.setViewportSize({ width: 1280, height: 720 });
   await seoul.click();
 
-  await expect(seoul).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
-  await expect(seoul).toBeDisabled();
+  const settled = page
+    .getByTestId("settled-request")
+    .filter({ hasText: "Which city should I use?" });
+  await expect(settled.getByText("Seoul", { exact: true })).toBeVisible({ timeout: 30_000 });
 
   await expect
     .poll(
@@ -147,8 +144,9 @@ test("renders tappable choice buttons and submits the offered action id", async 
   await expect(
     page.getByTestId("message-user-bubble").filter({ hasText: /^Somewhere else$/ }),
   ).toBeVisible();
-  await expect(customQuestion).toHaveClass(/opacity-50/);
-  await expect(customQuestion).not.toContainText("Somewhere else");
+  await expect(settled).toHaveCount(2);
+  await expect(settled.last()).not.toContainText("Somewhere else");
+  await settled.last().getByRole("button").click();
   for (const name of ["Berlin", "Seoul", "Toronto", "Lisbon"]) {
     await expect(customQuestion.getByRole("button", { name, exact: true })).toBeDisabled();
   }

@@ -4,9 +4,9 @@ import { displayName } from "@rakazo/core";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import { BotAvatar } from "../components/bots/bot-avatar";
 import { useBotEmail, useBotEmailRows } from "../components/bots/bot-email";
 import { botProfileMenuOptions, useBotProfileActions } from "../components/bots/bot-profile-menu";
+import { BotProfilePocket } from "../components/drive/bot-profile-pocket";
 import { glassHeaderOptions } from "../components/native/glass-title";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { NativeSymbol } from "../components/native/native-symbol";
@@ -68,26 +68,18 @@ function BotProfileScreen() {
       <Stack.Screen
         options={{
           ...glassHeaderOptions(name),
-          // The avatar and name below name the page; the bar title stays for the back menu.
+          // The bot's pocket below names the page; the bar title stays for the back menu.
           ...(Platform.OS === "ios" ? { headerTitle: "" } : null),
           ...(botId ? botProfileMenuOptions(actions, t`Bot actions`, tokens.foreground) : null),
         }}
       />
       <View style={styles.identity}>
-        {bot ? (
-          <BotAvatar
-            color={bot.color}
-            avatarSet={bot.avatarSet}
-            identity={bot.id}
-            size={96}
-            status={bot.status}
-          />
-        ) : (
-          <View style={styles.avatarSpace} />
-        )}
-        <Text accessibilityRole="header" style={styles.name}>
-          {name}
-        </Text>
+        {bot ? <BotProfilePocket bot={bot} name={name} /> : <View style={styles.pocketSpace} />}
+        {bot?.description ? (
+          <Text numberOfLines={3} style={styles.description}>
+            {bot.description}
+          </Text>
+        ) : null}
         <NativeActionButton
           label={t`Edit`}
           prominence="secondary"
@@ -190,10 +182,10 @@ function createStyles() {
     screen: { flex: 1, backgroundColor: native.groupedPage },
     content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32, gap: 28 },
     compactContent: { paddingHorizontal: 8 },
-    identity: { alignItems: "center", gap: 8 },
-    edit: { alignSelf: "center", marginTop: 4 },
-    avatarSpace: { width: 96, height: 96 },
-    name: { color: native.label, fontSize: 22, fontWeight: "600", textAlign: "center" },
+    identity: { gap: 8 },
+    edit: { alignSelf: "flex-start", marginTop: 4 },
+    pocketSpace: { height: 346 },
+    description: { color: native.label, fontSize: 16, lineHeight: 22 },
   });
 }
 

@@ -13,7 +13,6 @@ import {
   Empty,
   EmptyContent,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   Field,
   FieldGroup,
@@ -29,18 +28,11 @@ import {
   toast,
 } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Calendar as CalendarIcon,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { EmptyBot } from "../../components/clay/EmptyBot";
 import { IconTooltip } from "../../components/IconTooltip";
 import { Notice } from "../../components/Notice";
 import { AskBotButton } from "../../components/spaces/AskBotButton";
@@ -59,6 +51,7 @@ import { spaceChanged } from "../../lib/query/space-changes";
 import { errorText } from "../../lib/query/user-error";
 import { useWorkspaceApps } from "../../lib/use-lab";
 import { useAppRail } from "../shell/app-rail";
+import { CalendarEntryMark } from "./calendar-entry-mark";
 
 type CalendarMode = "month" | "agenda";
 
@@ -98,32 +91,8 @@ function formatEntryTime(entry: CalendarEntry, allDayLabel: string): string {
   return `${startLabel} - ${endLabel}`;
 }
 
-function entryPillClasses(entry: CalendarEntry): string {
-  if (entry.status === "cancelled" || entry.status === "done") {
-    return "border-s-2 border-muted-foreground/40 bg-muted/60 text-muted-foreground line-through hover:bg-muted";
-  }
-  switch (entry.source) {
-    case "routine":
-      return "border-s-2 border-violet-500 bg-violet-500/12 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300";
-    case "meeting":
-    case "meeting_booking":
-      return "border-s-2 border-emerald-500 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300";
-    default:
-      return "border-s-2 border-blue-500 bg-blue-500/12 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300";
-  }
-}
-
-function entryDotClasses(entry: CalendarEntry): string {
-  if (entry.status === "cancelled" || entry.status === "done") return "bg-muted-foreground/40";
-  switch (entry.source) {
-    case "routine":
-      return "bg-violet-500";
-    case "meeting":
-    case "meeting_booking":
-      return "bg-emerald-500";
-    default:
-      return "bg-blue-500";
-  }
+function entryIsOver(entry: CalendarEntry): boolean {
+  return entry.status === "cancelled" || entry.status === "done";
 }
 
 export function CalendarPage() {
@@ -343,8 +312,9 @@ export function CalendarPage() {
                           key={entry.id}
                           type="button"
                           onClick={() => setSelectedEntry(entry)}
-                          className={`flex items-center gap-1 truncate rounded-sm px-1.5 py-0.5 text-start text-caption font-medium transition-colors ${entryPillClasses(entry)}`}
+                          className={`flex items-center gap-1.5 truncate rounded-md px-1 py-0.5 text-start text-body-sm transition-colors hover:bg-accent ${entryIsOver(entry) ? "text-muted-foreground line-through" : "text-foreground"}`}
                         >
+                          <CalendarEntryMark entry={entry} bots={bots} size={16} />
                           <span className="truncate">{entry.title}</span>
                         </button>
                       ))}
@@ -362,9 +332,7 @@ export function CalendarPage() {
         ) : entries.length === 0 ? (
           <Empty className="py-16">
             <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <CalendarIcon aria-hidden="true" />
-              </EmptyMedia>
+              <EmptyBot place="calendar" />
               <EmptyTitle>
                 <Trans>Nothing scheduled</Trans>
               </EmptyTitle>
@@ -401,10 +369,7 @@ export function CalendarPage() {
                         className="flex w-full items-center justify-between gap-4 px-4 py-3 text-start transition-colors hover:bg-accent/50"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className={`size-2 shrink-0 rounded-full ${entryDotClasses(entry)}`}
-                          />
+                          <CalendarEntryMark entry={entry} bots={bots} size={24} />
                           <div className="min-w-0">
                             <div className="truncate text-body font-medium text-foreground">
                               {entry.title}

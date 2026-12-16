@@ -1,6 +1,7 @@
 import { useNow } from "@rakazo/chat-ui/hooks";
 import { cn } from "@rakazo/ui-web";
-import { useState } from "react";
+import { use, useState } from "react";
+import { PaperContext } from "../clay/paper-context";
 import "./beautiful-ui.css";
 
 /* Beautiful UI primitives — hand-ported from beautifului.dev
@@ -115,5 +116,14 @@ export function SuccessPop({ label }: { label: string }) {
 
 /** Card shell for every card in the chat. */
 export function BuiCard({ className, ...props }: React.ComponentPropsWithoutRef<"div">) {
+  // An open request is the sheet itself, so every card in one shares the paper's size and padding.
+  if (use(PaperContext))
+    return (
+      <div
+        {...props}
+        data-theme="light"
+        className={cn(className, "clay-paper w-full max-w-full rounded-[18px] px-5 py-4.5")}
+      />
+    );
   return <div {...props} className={cn("rounded-2xl bg-card", className)} />;
 }

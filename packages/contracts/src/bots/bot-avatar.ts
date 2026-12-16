@@ -180,7 +180,7 @@ export function wardrobeValue(color: string, { prop, hat, outfit }: AvatarWardro
   return `${color}::wear_${prop}.${hat}.${outfit}`;
 }
 
-export type ParsedBotAvatar =
+type ParsedBotAvatar =
   | { kind: "image"; imageUrl: string }
   | { kind: "shape"; color: string; shapeIndex: number }
   | { kind: "color"; color: string }

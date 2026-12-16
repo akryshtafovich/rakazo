@@ -7,6 +7,7 @@ import { Gift, Menu, Video } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useBilling } from "../../../components/billing/SubscriptionGate";
+import { useBotWords } from "../../../components/clay/chat-words";
 import { lazyOverlay } from "../../../components/ErrorBoundary";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { InviteDialog } from "../../../components/spaces/InviteDialog";
@@ -20,13 +21,14 @@ const MeetingsDialog = lazyOverlay(() =>
   import("../meetings/meetings-dialog").then((module) => module.default),
 );
 
-/** The floating header over the transcript: navigation, the chat's name, meetings and invite. */
+/** The bar over the transcript: navigation, who the chat is with and how they are, meetings and invite. */
 export function ChatHeader({
   inGroup,
   active,
   activeGroup,
   activeSnapshot,
   meetingsEnabled,
+  failed = false,
   panelOpen,
   onOpenNavigation,
   onTogglePanel,
@@ -36,6 +38,8 @@ export function ChatHeader({
   activeGroup: Group | undefined;
   activeSnapshot: ThreadSnapshot | null;
   meetingsEnabled?: boolean;
+  /** The bot's last run failed and the person has not put the error away. */
+  failed?: boolean;
   panelOpen: boolean;
   onOpenNavigation: () => void;
   onTogglePanel: () => void;
@@ -43,16 +47,18 @@ export function ChatHeader({
   const { t } = useLingui();
   const referral = useBilling().status?.referral;
   const [inviteOpen, setInviteOpen] = useState(false);
+  const words = useBotWords(inGroup ? undefined : active, failed);
+  const members = activeSnapshot?.members ?? activeGroup?.members ?? [];
   const macChrome = windowChromeKind(desktopBridge()) === "darwin";
   return (
     <div
       data-testid="chat-header"
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 px-3 pt-2 pb-3 md:px-[22px] [&_button]:pointer-events-auto"
+      className="app-drag relative z-10 flex shrink-0 items-center gap-1 border-b border-border bg-background px-3 py-2 md:px-3.5"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 empty:hidden">
         {macChrome ? <WindowChrome className="md:hidden" /> : null}
         <Button
-          variant="floating"
+          variant="ghost"
           size="icon-lg"
           data-navigation-trigger=""
           aria-label={t`Open navigation`}
@@ -61,44 +67,51 @@ export function ChatHeader({
         >
           <Menu strokeWidth={1.75} className="size-4" />
         </Button>
-        <MessagePinsMenu />
       </div>
       {/* With no bot or group the chip has nothing to open, so it is left out. */}
       {inGroup || active ? (
         <Button
-          variant="floating"
+          variant="ghost"
           size="lg"
           data-testid="bot-settings-trigger"
           aria-expanded={panelOpen}
           onClick={onTogglePanel}
-          className="app-no-drag min-w-0 gap-2 ps-1.5 pe-3.5"
+          className="app-no-drag min-w-0 shrink justify-start gap-2.5 rounded-[13px] ps-1.5 pe-3"
         >
           {inGroup ? (
-            <GroupAvatar
-              members={activeSnapshot?.members ?? activeGroup?.members ?? []}
-              size={26}
-            />
+            <GroupAvatar members={members} size={34} />
           ) : active ? (
             <BotAvatar
               avatarSet={active.avatarSet}
               color={active.color}
               identity={active.id}
-              size={26}
+              size={34}
               status={active.status}
             />
           ) : null}
-          <span className="min-w-0">
-            <span className="block truncate text-body-lg font-medium text-foreground" dir="auto">
+          <span className="min-w-0 text-start">
+            <span
+              className="block truncate text-body-lg leading-[18px] font-semibold tracking-[-0.02em] text-foreground"
+              dir="auto"
+            >
               {inGroup
                 ? (activeGroup?.name ?? activeSnapshot?.groupName ?? t`Group`)
                 : active?.name}
+            </span>
+            <span
+              data-testid="chat-state"
+              dir="auto"
+              className="block truncate text-label leading-[15px] font-normal text-muted-foreground"
+            >
+              {inGroup ? members.map((member) => member.name).join(", ") : words}
             </span>
           </span>
         </Button>
       ) : (
         <div />
       )}
-      <div className="flex items-center justify-self-end gap-2">
+      <div className="ms-auto flex shrink-0 items-center gap-1">
+        <MessagePinsMenu />
         {(meetingsEnabled || canRecordMeeting()) && !inGroup && active ? (
           <MeetingsControl
             key={active.id}
@@ -111,7 +124,7 @@ export function ChatHeader({
         {referral && !inGroup && active ? (
           <IconTooltip label={t`Invite a friend`}>
             <Button
-              variant="floating"
+              variant="ghost"
               size="icon-lg"
               aria-label={t`Invite a friend`}
               onClick={() => setInviteOpen(true)}
@@ -150,7 +163,7 @@ function MeetingsControl({ bot }: { bot: ReturnType<typeof meetingDestination> }
     <>
       <IconTooltip label={t`Meetings`}>
         <Button
-          variant="floating"
+          variant="ghost"
           size="icon-lg"
           aria-label={t`Meetings`}
           onClick={() => setView("meetings")}

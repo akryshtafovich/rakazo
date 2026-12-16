@@ -450,18 +450,18 @@ describe("app window theme color persistence", () => {
     setSetupAppearance(true, theme);
     applyWindowThemeColor(
       { setBackgroundColor },
-      "#0A0A0A",
+      "#1C1A18",
       () => true,
       "https://app.example.com",
       theme,
     );
-    expect(setBackgroundColor).toHaveBeenCalledWith("#0A0A0A");
+    expect(setBackgroundColor).toHaveBeenCalledWith("#1C1A18");
     expect(state.writeFileSync).not.toHaveBeenCalled();
 
     setSetupAppearance(false, theme);
     applyWindowThemeColor(
       { setBackgroundColor },
-      "#FFFFFF",
+      "#EBE7E0",
       () => false,
       "https://app.example.com",
       theme,
@@ -470,7 +470,7 @@ describe("app window theme color persistence", () => {
 
     applyWindowThemeColor(
       { setBackgroundColor },
-      "#FFFFFF",
+      "#EBE7E0",
       () => true,
       "https://app.example.com",
       theme,
@@ -478,7 +478,7 @@ describe("app window theme color persistence", () => {
     expect(state.writeFileSync).toHaveBeenCalledOnce();
     expect(state.writeFileSync.mock.calls[0]?.[1]).toBe(
       JSON.stringify({
-        color: "#FFFFFF",
+        color: "#EBE7E0",
         systemUsesDarkColors: false,
         origin: "https://app.example.com",
       }),
@@ -518,7 +518,7 @@ describe("app window theme color persistence", () => {
 
       setSetupAppearance(false, theme);
       refreshAppWindowBackground(theme);
-      expect(setBackgroundColor).toHaveBeenCalledWith("#0A0A0A");
+      expect(setBackgroundColor).toHaveBeenCalledWith("#1C1A18");
     } finally {
       desktop.mainWindow = null;
     }

@@ -18,7 +18,9 @@ test("an ongoing call stays in reach on a page outside the shell", async ({ page
 
   await page.getByTestId("app-rail").getByRole("link", { name: "Drive" }).click();
   await expect(page).toHaveURL(/\/app\/artifacts$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Drive" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nothing sent to you yet" }),
+  ).toBeVisible();
   await expect(call).toBeVisible();
   await captureScreenshot(page, testInfo, "call-card-artifacts");
 

@@ -134,6 +134,11 @@ export function ph(value: Record<string, unknown>): string {
 }
 
 export function plural(count: number, forms: Record<string, string>): string {
-  const form = forms[`=${count}`] ?? (count === 1 ? forms.one : undefined) ?? forms.other ?? "";
+  const form =
+    forms[count] ??
+    forms[`=${count}`] ??
+    (count === 1 ? forms.one : undefined) ??
+    forms.other ??
+    "";
   return form.replace(/#/g, String(count));
 }

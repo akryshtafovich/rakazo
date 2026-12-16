@@ -427,7 +427,7 @@ test("an import and its MCP server stay in their tab's Space when another tab sw
   // The imported server's approval card and the MCP overlay act in this tab's Space too.
   const card = page.getByTestId("mcp-approval-card");
   await card.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(card.getByText("Connected")).toBeVisible();
+  await expect(page.getByTestId("settled-request").getByText("Connected")).toBeVisible();
   await page.getByRole("button", { name: "Connect apps", exact: true }).click();
   await openIntegrationsAdd(page, "Manage MCP servers");
   await page.getByRole("button", { name: "Actions for docs" }).click();

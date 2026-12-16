@@ -201,8 +201,8 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     now: snoozeNow,
     openSpaceChat: openSpaceChatRef,
   });
-  const { inGroup, routeChat, active, activeGroup, activeBotId, activeGroupId, userBubble } =
-    useActiveChat({ botId, groupId, startChat, bots, groups, now: snoozeNow });
+  const activeChat = useActiveChat({ botId, groupId, startChat, bots, groups, now: snoozeNow });
+  const { inGroup, routeChat, active, activeGroup, activeBotId, activeGroupId } = activeChat;
   const selectBot = useCallback(
     (id: string) => {
       setMobileSidebarOpen(false);
@@ -757,6 +757,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             activeGroup={activeGroup}
             activeSnapshot={activeSnapshot}
             meetingsEnabled={Boolean(bootstrapMe?.meetingsEnabled)}
+            failed={Boolean(composer.displayedRunError)}
             panelOpen={chatPanelOpen}
             onOpenNavigation={() => setMobileSidebarOpen(true)}
             onTogglePanel={toggleChatPanel}
@@ -775,7 +776,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             recordingSkill={Boolean(recordingSkill)}
             running={composerRunning}
             enterToSend={enterToSend}
-            sendColors={userBubble}
             modelPicker={chatPreferences.composerModelPicker ? modelShortcuts.pickerProps : null}
             onBotSaved={(updated) =>
               setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)))
@@ -809,7 +809,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             showToolActivity={showToolActivity}
             unreadAfterSeq={read.unreadAfterSeq}
             loadingOlder={loadingOlder}
-            userBubble={userBubble}
             onCallBack={
               bootstrapMe?.phoneCallsEnabled && !inGroup && active
                 ? () => callBot(active)
@@ -867,7 +866,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         discardChatAttachments={composer.discardThreadAttachments}
         onCoversChat={setPanelCoversChat}
         onOverlays={setPanelOverlays}
-        computerOpen={computerOpen}
+        computerState={computerState}
         computerPanel={
           active ? (
             <ComputerPanel

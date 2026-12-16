@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { contrastRatio } from "@rakazo/core";
 import type { ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -107,11 +108,11 @@ describe("guarded Android Compose switch", () => {
   );
 
   it.each([
-    ["light", "#34C759", "#7676801F", "#F2F2F1", "#6C6C70"],
-    ["dark", "#30D158", "#7676803D", "#EBEBF599", "transparent"],
+    ["light", "#34C759"],
+    ["dark", "#30D158"],
   ] as const)(
-    "uses green and neutral colors in %s with a compact host",
-    async (scheme, green, track, thumb, border) => {
+    "uses green when on and a readable neutral thumb when off in %s, in a compact host",
+    async (scheme, green) => {
       state.scheme = scheme;
       const { render, getViewConfig } = await load();
       await render();
@@ -129,15 +130,12 @@ describe("guarded Android Compose switch", () => {
         colors: {
           checkedTrackColor: green,
           checkedThumbColor: "#FFFFFF",
-          uncheckedTrackColor: track,
-          uncheckedThumbColor: thumb,
-          uncheckedBorderColor: border,
           disabledCheckedTrackColor: green,
-          disabledUncheckedTrackColor: track,
-          disabledUncheckedBorderColor: border,
         },
         modifiers: [{ name: "alpha", value: 1 }],
       });
+      const { uncheckedThumbColor, uncheckedTrackColor } = state.switch.mock.lastCall![0].colors;
+      expect(contrastRatio(uncheckedThumbColor, uncheckedTrackColor)).toBeGreaterThanOrEqual(3);
     },
   );
 

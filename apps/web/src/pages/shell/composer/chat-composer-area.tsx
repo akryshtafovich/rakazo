@@ -9,6 +9,8 @@ import type {
 import { chatThreadKey, messageAuthorName, shownBotThreadId } from "@rakazo/core";
 import type { ComponentProps } from "react";
 import { useEffect } from "react";
+import { isFirstChat } from "../../../components/clay/chat-stage";
+import { ComposerLean } from "../../../components/clay/first-chat";
 import { forwardComposerOffers } from "../../../lib/composer/composer-draft";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import type { Panel } from "../right-panel-state";
@@ -32,7 +34,6 @@ export function ChatComposerArea({
   recordingSkill,
   running,
   enterToSend,
-  sendColors,
   modelPicker,
   onBotSaved,
   phoneCallsEnabled,
@@ -58,7 +59,6 @@ export function ChatComposerArea({
   recordingSkill: boolean;
   running: boolean;
   enterToSend: boolean;
-  sendColors: ComposerProps["sendColors"];
   /** The model picker's keyboard state, or null when the composer shows no model. */
   modelPicker: Omit<
     ComponentProps<typeof ComposerModelPicker>,
@@ -115,7 +115,6 @@ export function ChatComposerArea({
         draftKey={point ? "" : draftKey}
         {...pointProps}
         enterToSend={enterToSend}
-        sendColors={sendColors}
         modelPicker={
           modelPicker && active && !inGroup && !point ? (
             <ComposerModelPicker
@@ -129,6 +128,9 @@ export function ChatComposerArea({
           ) : undefined
         }
         activeName={inGroup ? (activeGroup?.name ?? activeSnapshot?.groupName) : active?.name}
+        behind={
+          active && !point && isFirstChat(activeSnapshot) ? <ComposerLean bot={active} /> : null
+        }
         running={running}
         disabled={recordingSkill || pointProps?.disabled}
         pendingAttachments={composer.activePendingAttachments}

@@ -12,6 +12,7 @@ import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
 import { useQueryUserId } from "../../lib/query/query";
 import type { Organization } from "../../lib/spaces/organizations";
 import { switchOrganization, useOrganizations } from "../../lib/spaces/organizations";
+import "../../components/clay/chat-clay.css";
 
 type OpenSpaceChat = (spaceId: string, path: string) => void;
 
@@ -68,7 +69,7 @@ export function AppRailLayout({ apps }: { apps: readonly WorkspaceAppDescriptor[
 export const SIDEBAR_TOOLTIP_DELAY_MS = 100;
 
 /** Matches the sidebar header's 36px icon controls so the top row aligns across rail and sidebar. */
-const RAIL_TILE = "app-no-drag size-9 rounded-lg focus-visible:ring-inset";
+const RAIL_TILE = "app-no-drag size-9 rounded-[11px] focus-visible:ring-inset";
 
 /** Only frameless DOM window controls widen the rail to 72px; macOS and web share the 52px rail. */
 export function isWideAppRail(desktop = desktopBridge()) {
@@ -172,7 +173,7 @@ function OrganizationButton({
         variant="ghost"
         size="icon-lg"
         aria-current={current ? "true" : undefined}
-        className={`${RAIL_TILE} relative ${current ? "bg-sidebar-accent" : ""}`}
+        className={`${RAIL_TILE} relative ${current ? "clay-raised" : ""}`}
         onClick={current ? undefined : onSwitch}
       >
         <span
@@ -219,7 +220,7 @@ function RailLink({
         className={cn(
           buttonVariants({ variant: "ghost", size: "icon-lg" }),
           RAIL_TILE,
-          active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground",
+          active ? "clay-raised text-sidebar-accent-foreground" : "text-muted-foreground",
         )}
       >
         {children}

@@ -86,7 +86,9 @@ test("saves a website login from a username and password card without echoing ei
   await usernameField.fill(username);
   await passwordField.fill(password);
   await save.click();
-  await expect(card.getByText("Saved", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("settled-request").getByText("Saved", { exact: true })).toBeVisible(
+    { timeout: 30_000 },
+  );
   await expect(form).toHaveCount(0);
 
   await expect
@@ -104,7 +106,9 @@ test("saves a website login from a username and password card without echoing ei
   expect(history).not.toContain(username);
   expect(history).not.toContain(password);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(card.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId("settled-request").getByText("Saved", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(username)).toHaveCount(0);
   await captureScreenshot(page, testInfo, "login-card-saved");
 });

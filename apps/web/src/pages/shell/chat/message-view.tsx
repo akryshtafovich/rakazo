@@ -26,6 +26,7 @@ import { UserRound } from "lucide-react";
 import { memo, Suspense, use, useCallback, useMemo } from "react";
 import { CollaborationMarker } from "../../../components/ai/CollaborationMarker";
 import { BuiCard } from "../../../components/ai/primitives";
+import { RequestSlip } from "../../../components/clay/request-slip";
 import { ComputerCard } from "../../../components/computers/ComputerCard";
 import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard";
 import { AskCard } from "../../../components/messages/AskCard";
@@ -86,6 +87,9 @@ export const MessageView = memo(function MessageView({
   canAnswer,
   separateAnswers,
   canDismiss,
+  heldBlock,
+  sheetBlock,
+  firstChat = false,
   message,
   meId,
   mentions,
@@ -124,6 +128,12 @@ export const MessageView = memo(function MessageView({
   canAnswer: boolean;
   separateAnswers?: ReadonlySet<MessageBlock>;
   canDismiss: boolean;
+  /** The block its bot holds up: the newest request in the chat. */
+  heldBlock?: number;
+  /** The newest file in the chat, shown as a sheet; older ones are a line. */
+  sheetBlock?: number;
+  /** Nobody wrote here yet, so the bot's opening question fills the chat. */
+  firstChat?: boolean;
   message: ThreadMessage;
   /** The signed-in person; anyone else's message is named and set apart. */
   meId?: string;
@@ -234,6 +244,17 @@ export const MessageView = memo(function MessageView({
   );
   const author = message.role === "user" ? otherAuthor(message.author, meId) : undefined;
   const speakerBot = message.botId ? peerBot?.(message.botId) : undefined;
+  const slip = (block: MessageBlock, index: number) => ({
+    block,
+    bot: {
+      id: message.botId ?? "bot",
+      color: speakerBot?.color ?? FALLBACK_BOT_COLOR,
+      avatarSet: speakerBot?.avatarSet,
+    },
+    canAnswer,
+    held: index === heldBlock,
+    answerIsSeparate: separateAnswers?.has(block),
+  });
   const quoteWells = message.replyQuotes?.length ? (
     <QuoteWells quotes={message.replyQuotes} own={!author} onJump={onJumpToMessage} />
   ) : null;
@@ -559,20 +580,34 @@ export const MessageView = memo(function MessageView({
           if (block.kind === "choice") {
             const botId = "botId" in artifactTarget ? artifactTarget.botId : message.botId;
             if (!botId) return null;
-            return <ChoiceCard key={i} botId={botId} block={block} onBotChanged={onBotChanged} />;
+            if (firstChat && !block.answerId)
+              return (
+                <ChoiceCard
+                  key={i}
+                  botId={botId}
+                  block={block}
+                  firstChat
+                  onBotChanged={onBotChanged}
+                />
+              );
+            return (
+              <RequestSlip key={i} {...slip(block, i)}>
+                <ChoiceCard botId={botId} block={block} onBotChanged={onBotChanged} />
+              </RequestSlip>
+            );
           }
           if (block.kind === "app_connect") {
             const botId = "botId" in artifactTarget ? artifactTarget.botId : message.botId;
             if (!botId) return null;
             return (
-              <div key={i} className="flex justify-start">
+              <RequestSlip key={i} {...slip(block, i)}>
                 <AppConnectCard
                   botId={botId}
                   threadId={message.threadId}
                   messageId={message.id}
                   block={block}
                 />
-              </div>
+              </RequestSlip>
             );
           }
           if (block.kind === "page") {
@@ -611,14 +646,14 @@ export const MessageView = memo(function MessageView({
           }
           if (block.kind === "tool_question") {
             return (
-              <div key={i} className="flex justify-start">
+              <RequestSlip key={i} {...slip(block, i)}>
                 <ToolQuestionCard
                   block={block}
                   messageId={message.id}
                   target={artifactTarget}
                   canAnswer={canAnswer}
                 />
-              </div>
+              </RequestSlip>
             );
           }
           if (block.kind === "feedback_receipt") {
@@ -659,14 +694,14 @@ export const MessageView = memo(function MessageView({
             const botId = "botId" in artifactTarget ? artifactTarget.botId : message.botId;
             if (!botId) return null;
             return (
-              <div key={i} className="flex justify-start">
+              <RequestSlip key={i} {...slip(block, i)}>
                 <McpApprovalCard
                   botId={botId}
                   threadId={message.threadId}
                   messageId={message.id}
                   block={block}
                 />
-              </div>
+              </RequestSlip>
             );
           }
           if (block.kind === "image") {
@@ -696,6 +731,9 @@ export const MessageView = memo(function MessageView({
                     name={block.name}
                     threadId={message.threadId}
                     messageId={message.id}
+                    look={
+                      message.role === "bot" ? (i === sheetBlock ? "sheet" : "line") : undefined
+                    }
                   />
                 ) : (
                   <MessageImageRow images={pictures} />
@@ -731,6 +769,7 @@ export const MessageView = memo(function MessageView({
                   name={block.name}
                   mimeType={block.mimeType}
                   size={block.size}
+                  sheet={i === sheetBlock}
                 />
               </div>
             );
@@ -804,28 +843,30 @@ export const MessageView = memo(function MessageView({
           if (block.kind === "ask") {
             return (
               <div key={i} className="relative w-full min-w-0">
-                {block.outgoingDraft ? (
-                  <OutgoingDraftCard
-                    block={block}
-                    message={message}
-                    target={artifactTarget}
-                    canAnswer={canAnswer}
-                  />
-                ) : (
-                  <AskCard
-                    block={block}
-                    answerIsSeparate={separateAnswers?.has(block)}
-                    canAnswer={canAnswer}
-                    canDismiss={canDismiss}
-                    onAnswer={(text, fields, remember) =>
-                      onAnswer(message, text, fields, undefined, remember)
-                    }
-                    onDismiss={() => onAnswer(message, "", undefined, true)}
-                    rpc={rpc}
-                    onOpenAgentImport={onOpenAgentImport}
-                    onOpenApprovalSettings={onOpenApprovalSettings}
-                  />
-                )}
+                <RequestSlip {...slip(block, i)}>
+                  {block.outgoingDraft ? (
+                    <OutgoingDraftCard
+                      block={block}
+                      message={message}
+                      target={artifactTarget}
+                      canAnswer={canAnswer}
+                    />
+                  ) : (
+                    <AskCard
+                      block={block}
+                      answerIsSeparate={separateAnswers?.has(block)}
+                      canAnswer={canAnswer}
+                      canDismiss={canDismiss}
+                      onAnswer={(text, fields, remember) =>
+                        onAnswer(message, text, fields, undefined, remember)
+                      }
+                      onDismiss={() => onAnswer(message, "", undefined, true)}
+                      rpc={rpc}
+                      onOpenAgentImport={onOpenAgentImport}
+                      onOpenApprovalSettings={onOpenApprovalSettings}
+                    />
+                  )}
+                </RequestSlip>
                 {i === hoverAnchorIndex ? hoverActions : null}
               </div>
             );
@@ -846,15 +887,16 @@ export const MessageView = memo(function MessageView({
             );
           if (block.kind === "computer") {
             return (
-              <ComputerCard
-                key={i}
-                block={block}
-                botId={message.botId}
-                canRelease={canAnswer}
-                runId={message.runId}
-                onOpen={onOpenComputer}
-                onRelease={onReleaseComputer}
-              />
+              <RequestSlip key={i} {...slip(block, i)}>
+                <ComputerCard
+                  block={block}
+                  botId={message.botId}
+                  canRelease={canAnswer}
+                  runId={message.runId}
+                  onOpen={onOpenComputer}
+                  onRelease={onReleaseComputer}
+                />
+              </RequestSlip>
             );
           }
           return null;

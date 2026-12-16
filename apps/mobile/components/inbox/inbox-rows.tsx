@@ -1,7 +1,7 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { SpaceBot, SpaceGroup } from "@rakazo/contracts";
-import { chatSnoozed, chatWoke, isRunWorking } from "@rakazo/core";
+import { chatSnoozed, chatWoke, clayRamp, isRunWorking } from "@rakazo/core";
 import { botColors } from "@rakazo/ui-tokens";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, memo, useContext, useEffect, useSyncExternalStore } from "react";
@@ -44,6 +44,10 @@ function useWaitingOnYou(bot: MobileBot | SpaceBot | undefined): boolean {
     bot ? botNeedsAttention(bot) : false,
   );
 }
+/** Unread wears the bot's own clay. */
+const unreadTint = (bot: MobileBot | SpaceBot) => ({
+  backgroundColor: clayRamp(bot.color || FALLBACK_COLOR, bot.id).main,
+});
 export const CompactRowsContext = createContext(false);
 // The chat open beside the list, so its row can show as selected.
 export const SelectedChatContext = createContext<string | null>(null);
@@ -56,6 +60,8 @@ export function ConversationRow({
   time,
   avatar,
   unread,
+  unreadStyle,
+  state,
   onPress,
   onLongPress,
   actions = [],
@@ -70,6 +76,9 @@ export function ConversationRow({
   time: string;
   avatar: ReactNode;
   unread?: boolean;
+  unreadStyle?: { backgroundColor: string };
+  /** What the bot is doing, in words, ahead of its last message. */
+  state?: { text: string; needsYou: boolean };
   onPress: () => void;
   onLongPress?: () => void;
   actions?: InboxRowAction[];
@@ -113,7 +122,11 @@ export function ConversationRow({
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>
           <View style={styles.titleRow}>
-            <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
+            <Text
+              style={[styles.name, unread && styles.unreadName]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
               {title}
             </Text>
             {origin ? (
@@ -124,12 +137,27 @@ export function ConversationRow({
           </View>
           <View style={styles.rowMeta}>
             {time ? <Text style={styles.time}>{time}</Text> : null}
-            {unread ? <View accessibilityElementsHidden style={styles.unreadDot} /> : null}
+            {unread ? (
+              <View accessibilityElementsHidden style={[styles.unreadDot, unreadStyle]} />
+            ) : null}
           </View>
         </View>
-        <Text style={[styles.preview, unread && styles.unreadPreview]} numberOfLines={1}>
-          {preview}
-        </Text>
+        <View style={styles.previewRow}>
+          {state ? (
+            <Text
+              style={[styles.preview, styles.state, state.needsYou && styles.unreadPreview]}
+              numberOfLines={1}
+            >
+              {state.text}
+            </Text>
+          ) : null}
+          <Text
+            style={[styles.preview, styles.previewText, unread && styles.unreadPreview]}
+            numberOfLines={1}
+          >
+            {preview}
+          </Text>
+        </View>
       </View>
     </DragSafePressable>
   );
@@ -340,7 +368,15 @@ export const PinnedTiles = memo(function PinnedTiles({
                   <GroupAvatar members={chat.group.members} size={avatarSize} />
                 )}
                 <View style={styles.pinnedNameRow}>
-                  {unread ? <View accessibilityElementsHidden style={styles.unreadDot} /> : null}
+                  {unread ? (
+                    <View
+                      accessibilityElementsHidden
+                      style={[
+                        styles.unreadDot,
+                        chat.kind === "bot" ? unreadTint(chat.bot) : undefined,
+                      ]}
+                    />
+                  ) : null}
                   <Text
                     style={[styles.pinnedName, unread && styles.pinnedUnread]}
                     numberOfLines={1}
@@ -494,12 +530,16 @@ export const BotRow = memo(function BotRow({
   const time = useChatTime(bot, day, now, t`Woke`);
   const working = isRunWorking(bot.status);
   const waiting = useWaitingOnYou(bot);
+  const state = waiting
+    ? { text: t`Needs you`, needsYou: true }
+    : working
+      ? { text: t`Working…`, needsYou: false }
+      : undefined;
   // Spelled out because an explicit label replaces the one built from the row's children.
   const label = [
     bot.name,
     origin,
-    working ? t`Working…` : null,
-    waiting ? t`Needs attention` : null,
+    state?.text,
     bot.notifyOnFinish === false ? t`notifications silenced` : null,
     bot.unread ? t`unread` : null,
     time,
@@ -516,6 +556,8 @@ export const BotRow = memo(function BotRow({
       preview={preview}
       time={time}
       unread={bot.unread}
+      unreadStyle={unreadTint(bot)}
+      state={state}
       accessibilityLabel={label}
       accessibilityHint={
         onLongPress || onAction ? t`Long press to pin, move, or silence notifications` : undefined

@@ -18,6 +18,8 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessPop } from "../../../components/ai/primitives";
+import { FileLine, Sheet } from "../../../components/clay/file-sheet";
+import { FirstChatQuestion } from "../../../components/clay/first-chat";
 import { ErrorNotice } from "../../../components/ErrorNotice";
 import { AppLogo } from "../../../components/integrations/AppLogo";
 import { OptionRow } from "../../../components/messages/OptionRow";
@@ -44,10 +46,13 @@ const LazyMcpOAuthClientSetup = lazy(() =>
 export function ChoiceCard({
   botId,
   block,
+  firstChat = false,
   onBotChanged,
 }: {
   botId: string;
   block: Extract<MessageBlock, { kind: "choice" }>;
+  /** It is all there is in the chat, so it takes the stage instead of a card. */
+  firstChat?: boolean;
   onBotChanged: () => Promise<void>;
 }) {
   const { t } = useLingui();
@@ -77,6 +82,26 @@ export function ChoiceCard({
     : null;
 
   if (dismissed) return null;
+  if (firstChat)
+    return (
+      <FirstChatQuestion
+        question={<OnboardingFocusQuestion question={block.question} />}
+        options={block.options.map((option) => ({
+          id: option.id,
+          label: (
+            <OnboardingFocusOptionLabel
+              id={option.id}
+              label={option.label}
+              question={block.question}
+            />
+          ),
+        }))}
+        disabled={pending}
+        error={error}
+        onChoose={(optionId) => answer.run({ optionId })}
+        onDismiss={() => answer.run({ dismiss: true })}
+      />
+    );
 
   return (
     <div className="flex justify-start">
@@ -93,7 +118,7 @@ export function ChoiceCard({
             <X size={16} strokeWidth={1.8} />
           </Button>
         ) : null}
-        <div className="pe-8 text-body-lg text-foreground/90">
+        <div className="slip-title pe-8 text-body-lg text-foreground/90">
           <OnboardingFocusQuestion question={block.question} />
         </div>
         {block.subtitle ? (
@@ -824,10 +849,13 @@ export function ArtifactImage({
   name,
   threadId,
   messageId,
+  look,
 }: {
   target: ArtifactTarget;
   artifactId: string;
   name: string;
+  /** A bot's picture: the newest one is a sheet, an older one a line. */
+  look?: "sheet" | "line";
   /** The chat and the message the picture is shown in, where it is part of one. */
   threadId?: string;
   messageId?: string;
@@ -837,17 +865,24 @@ export function ArtifactImage({
   const visible = useNearViewport(container);
   const src = useArtifactImage(target, artifactId, visible);
   const openImage = useOpenImage();
+  const show = () => {
+    if (openImage) openImage({ artifactId, name, target, threadId, messageId });
+    else setOpen(true);
+  };
 
   return (
     <div ref={container}>
-      {src ? (
+      {look === "sheet" ? (
+        <Sheet name={name} picture onOpen={show}>
+          {src ? <img src={src} alt="" /> : null}
+        </Sheet>
+      ) : look === "line" ? (
+        <FileLine name={name} picture={src} onOpen={show} />
+      ) : src ? (
         <button
           type="button"
           data-message-attachment
-          onClick={() => {
-            if (openImage) openImage({ artifactId, name, target, threadId, messageId });
-            else setOpen(true);
-          }}
+          onClick={show}
           className="max-w-[240px] overflow-hidden rounded-2xl"
         >
           <img src={src} alt={name} className="max-h-48 w-full object-cover" />

@@ -1,4 +1,8 @@
-import { hasThinkingActivityMarker, parseBotAvatarValue } from "@rakazo/contracts";
+import {
+  hasThinkingActivityMarker,
+  isIllustratedSet,
+  parseBotAvatarValue,
+} from "@rakazo/contracts";
 import { isBackgroundRunTrigger, isRunWaitingOnUser, isRunWorking } from "../runs/run-state.js";
 
 /** Minimal public stream fields used by web and native activity projections. */
@@ -27,13 +31,13 @@ export function botAvatarActivity(
   bot: { avatarSet?: string; color: string; archivedAt?: string | null },
   activity: LogoAvatarActivity,
 ): LogoAvatarActivity {
-  if (bot.archivedAt || !usesLogoAvatar(bot)) return "idle";
+  if (bot.archivedAt || !drawsActivity(bot)) return "idle";
   return activity;
 }
 
-export function usesLogoAvatar(bot: { avatarSet?: string; color: string }): boolean {
-  const parsed = parseBotAvatarValue(bot.color);
-  return bot.avatarSet === "rakazo" && parsed.kind !== "image" && parsed.kind !== "shape";
+/** Every bot the app draws itself shows what it is doing; pictures and portraits hold still. */
+export function drawsActivity(bot: { avatarSet?: string; color: string }): boolean {
+  return !isIllustratedSet(bot.avatarSet) && parseBotAvatarValue(bot.color).kind !== "image";
 }
 
 export function logoAvatarNeedsAttention(activity: LogoAvatarActivity): boolean {

@@ -57,8 +57,7 @@ describe("appearance preference", () => {
         key === "destructiveForeground" ||
         key === "destructiveFill" ||
         key === "faviconPlate" ||
-        key === "unread" ||
-        key === "workingDot"
+        key === "unread"
       )
         continue;
       expect(darkTokens[key], key).not.toBe(lightTokens[key]);
@@ -66,17 +65,11 @@ describe("appearance preference", () => {
     expect(darkTokens.faviconPlate).toBe(lightTokens.faviconPlate);
   });
 
-  it("keeps the working dot the same green in both themes", () => {
-    expect(darkTokens.workingDot).toBe(lightTokens.workingDot);
-  });
-
-  it("keeps working-state blue in its own semantic token across themes", () => {
-    expect(darkTokens.statusWorking).toBeTruthy();
-    expect(lightTokens.statusWorking).toBeTruthy();
-    expect(darkTokens.statusWorking).toBe(darkTokens.link);
-    expect(lightTokens.statusWorking).toBe(lightTokens.link);
-    expect(darkTokens.statusWorking).not.toBe(darkTokens.primary);
-    expect(lightTokens.statusWorking).not.toBe(lightTokens.primary);
+  it("says work in its own token, apart from the main action", () => {
+    for (const palette of [darkTokens, lightTokens]) {
+      expect(palette.statusWorking).not.toBe(palette.primary);
+      expect(palette.workingDot).toBe(palette.statusWorking);
+    }
   });
 
   it("keeps user message surfaces muted, not cream invert", () => {
@@ -87,13 +80,11 @@ describe("appearance preference", () => {
     expect(dark.secondaryForeground).not.toBe(dark.primaryForeground);
   });
 
-  it("separates user bubbles from bot bubbles and the sidebar from the app", () => {
+  it("separates user bubbles from bot bubbles", () => {
     const dark = tokensForAppearance("dark");
     const light = tokensForAppearance("light");
     expect(dark.chatUser).not.toBe(dark.muted);
     expect(light.chatUser).not.toBe(light.muted);
-    expect(dark.sidebar).not.toBe(dark.background);
-    expect(light.sidebar).not.toBe(light.background);
   });
 
   it("tolerates a throwing localStorage getter", () => {
@@ -145,12 +136,6 @@ describe("light palette readability", () => {
     },
   );
 
-  it("separates grouped cells at least as much as the iOS grouped palette", () => {
-    expect(contrastRatio(lightTokens.card, lightTokens.background)).toBeGreaterThanOrEqual(
-      contrastRatio("#FFFFFF", "#F2F2F7"),
-    );
-  });
-
   it("keeps enabled password actions readable", () => {
     expect(
       contrastRatio(lightTokens.primaryForeground, lightTokens.primary),
@@ -190,7 +175,7 @@ describe.each([
     ["popoverForeground", "popover"],
     ["foreground", "muted"],
     ["chatUserForeground", "chatUser"],
-    ["chatUserForeground", "unread"],
+    ["primaryForeground", "unread"],
     ["primaryForeground", "primary"],
     ["sidebarForeground", "sidebar"],
     ["sidebarAccentForeground", "sidebarAccent"],
@@ -248,7 +233,8 @@ describe("web palette", () => {
     const css = renderTokensCss();
     expect(css).toContain(`--muted-foreground: ${webDarkTokens.mutedForeground.toLowerCase()};`);
     expect(css).toContain(`--muted-foreground: ${webLightTokens.mutedForeground.toLowerCase()};`);
-    expect(css).not.toContain(`--muted-foreground: ${darkTokens.mutedForeground.toLowerCase()};`);
+    expect(css).toContain(`--overlay: ${webDarkTokens.overlay.toLowerCase()};`);
+    expect(css).not.toContain(`--overlay: ${darkTokens.overlay.toLowerCase()};`);
   });
 
   it.each([webDarkTokens, webLightTokens])(

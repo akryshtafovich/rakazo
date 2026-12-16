@@ -10,9 +10,6 @@ import {
 import { DEFAULT_BOT_AVATAR_COLOR, resolvePersonaColorDef } from "../avatars/bot-avatar-colors.js";
 import { newClientId } from "../primitives/client-id.js";
 
-/** One preview identity per organic look, so a new bot can show a body before it has an id. */
-export const ORGANIC_PREVIEW_IDENTITIES = ORGANIC_AVATAR_LOOKS.map(organicAvatarSampleIdentity);
-
 /** One of the options the existing values use least, at random among ties, preferring any not in `avoid`. */
 export function pickLeastUsed<T>(
   options: readonly T[],

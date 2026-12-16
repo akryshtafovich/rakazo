@@ -2,6 +2,7 @@ import { Host, Switch } from "@expo/ui/jetpack-compose";
 import { alpha } from "@expo/ui/jetpack-compose/modifiers";
 import { tokensForAppearance } from "@rakazo/ui-tokens";
 import { Pressable, View } from "react-native";
+import { useSurfaceAppearance } from "../../lib/appearance/paper";
 import { systemGreen, useResolvedAppearance } from "../../lib/native/native";
 import type { NativeSwitchProps } from "../../lib/native/native-controls";
 
@@ -16,13 +17,13 @@ export default function ComposeSwitch({
   thumbColor,
   tintColor,
 }: NativeSwitchProps) {
-  const scheme = useResolvedAppearance();
+  const scheme = useSurfaceAppearance(useResolvedAppearance());
   const tokens = tokensForAppearance(scheme);
   const checkedTrack = trackColor?.true ?? tintColor ?? systemGreen(scheme);
   const checkedThumb = thumbColor ?? tokens.faviconPlate;
   const uncheckedTrack = trackColor?.false ?? tokens.secondary;
-  const uncheckedBorder = scheme === "light" ? tokens.ring : "transparent";
-  const uncheckedThumb = thumbColor ?? (scheme === "dark" ? tokens.mutedForeground : tokens.muted);
+  const uncheckedBorder = scheme === "light" ? tokens.mutedForeground : "transparent";
+  const uncheckedThumb = thumbColor ?? tokens.mutedForeground;
 
   return (
     // Expo UI's description modifier exposes a separate node from Material's toggle state.

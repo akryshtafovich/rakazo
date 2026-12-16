@@ -1,5 +1,5 @@
 import { tokensForAppearance } from "@rakazo/ui-tokens";
-import { useMemo, useSyncExternalStore } from "react";
+import { useContext, useMemo, useSyncExternalStore } from "react";
 import type { ColorValue } from "react-native";
 import { Platform, PlatformColor } from "react-native";
 import type { ResolvedAppearance } from "../appearance/appearance";
@@ -10,6 +10,7 @@ import {
   subscribeAppearance,
 } from "../appearance/appearance";
 import { translucentColor } from "../appearance/color";
+import { PaperSurface, paperTokens } from "../appearance/paper";
 
 function systemColor(iosName: string, fallback: string): ColorValue {
   // PlatformColor follows the OS scheme, not an explicit app Light/Dark choice.
@@ -88,5 +89,6 @@ export function useThemedStyles<T>(factory: () => T): T {
 
 /** Subscribe custom surfaces to the same appearance as native navigation. */
 export function useMobileTokens() {
-  return tokensForAppearance(useResolvedAppearance());
+  const tokens = tokensForAppearance(useResolvedAppearance());
+  return useContext(PaperSurface) ? paperTokens : tokens;
 }

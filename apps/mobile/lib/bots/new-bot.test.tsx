@@ -343,7 +343,7 @@ it("starts with a least-used color from the space's cached bots", async () => {
   await start();
   await act(async () => button("Create")!.click());
   const [{ input }] = createInboxBot.mock.calls[0] as [{ input: { color: string } }];
-  expect(input.color).toBe(unused);
+  expect(input.color.split("::")[0]).toBe(unused);
 });
 
 it("uses the chosen space's bots from spaces/list when switching spaces", async () => {
@@ -372,7 +372,7 @@ it("uses the chosen space's bots from spaces/list when switching spaces", async 
     { input: { color: string }; spaceId: string },
   ];
   expect(spaceId).toBe("space-b");
-  expect(input.color).toBe(unusedInBeta);
+  expect(input.color.split("::")[0]).toBe(unusedInBeta);
 });
 
 it("closes when the Space changed during the create", async () => {

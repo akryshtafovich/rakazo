@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import type { ViewProps } from "react-native";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
-import { native, useMobileTokens } from "../../lib/native/native";
+import { paperTokens } from "../../lib/appearance/paper";
+import { useMobileTokens } from "../../lib/native/native";
 import { useSave } from "../../lib/query/query";
 import { useThreadReadOnly } from "../../lib/thread/thread-read-only";
 import { NativeActionButton } from "../native/native-action-button";
@@ -40,7 +41,7 @@ export function McpApprovalCard({
 }) {
   const { t } = useLingui();
   const readOnly = useThreadReadOnly();
-  const tokens = useMobileTokens();
+  const pageTokens = useMobileTokens();
   const [localStatus, setLocalStatus] = useState<"pending" | "connected" | "dismissed">("pending");
   const answer = useSave({
     save: async (action: "approve" | "dismiss", send) => {
@@ -62,6 +63,8 @@ export function McpApprovalCard({
     );
   }, [block.status]);
   const status = block.status && block.status !== "pending" ? block.status : localStatus;
+  const open = status === "pending" && !readOnly;
+  const tokens = open ? paperTokens : pageTokens;
   const summary = block.endpoint ?? `stdio (${block.transport})`;
 
   function submit(action: "approve" | "dismiss") {
@@ -69,9 +72,13 @@ export function McpApprovalCard({
   }
 
   return (
-    <ThreadCard gap={8} accessibilityLabel={t`Connect MCP server ${ph({ name: block.name })}`}>
+    <ThreadCard
+      gap={8}
+      paper={open}
+      accessibilityLabel={t`Connect MCP server ${ph({ name: block.name })}`}
+    >
       <View style={styles.header}>
-        <View style={[styles.badge, { backgroundColor: native.fillPressed }]}>
+        <View style={[styles.badge, { backgroundColor: tokens.accent }]}>
           <Text style={[styles.badgeText, { color: tokens.foreground }]}>M</Text>
         </View>
         <View style={styles.headline}>

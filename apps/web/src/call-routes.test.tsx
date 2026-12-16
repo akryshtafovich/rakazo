@@ -94,7 +94,7 @@ vi.mock("./pages/Shell", () => ({
   ShellPage: () => <Link to="/app/artifacts">Artifacts</Link>,
 }));
 vi.mock("./pages/shell/app-rail", () => ({ AppRailLayout: () => <Outlet /> }));
-vi.mock("./pages/space/Artifacts", () => ({ ArtifactsPage: () => <div>Artifacts page</div> }));
+vi.mock("./pages/space/drive/drive-page", () => ({ DrivePage: () => <div>Artifacts page</div> }));
 
 import { App } from "./App";
 import { endCall, startCall } from "./lib/calls/call-session";

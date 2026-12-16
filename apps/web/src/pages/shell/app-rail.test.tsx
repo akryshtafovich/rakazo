@@ -160,7 +160,6 @@ it.each([
   expect(rail.classList).not.toContain("pt-5");
   const chats = rail.querySelector('a[aria-label="Chats"]')!;
   expect(chats.classList).toContain("size-9");
-  expect(chats.classList).toContain("rounded-lg");
   expect(chats.classList).not.toContain("size-12");
 });
 

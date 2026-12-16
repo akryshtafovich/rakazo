@@ -31,7 +31,7 @@ export function compactRosterStatusLabel(status: string): string | null {
     case "waiting_takeover":
       return t`Needs you`;
     case "failed":
-      return t`Error`;
+      return t`Could not finish`;
     default:
       return null;
   }

@@ -289,6 +289,10 @@ export function ShellDialogs({
               currentSpaceId={shellSpaceId ?? me?.spaceId ?? null}
               onCancel={() => setCreateBotOpen(false)}
               onCreate={createBot}
+              onTemplates={() => {
+                setCreateBotOpen(false);
+                paletteActions.find((action) => action.id === "bot-templates")?.onSelect();
+              }}
             />
           </Suspense>
         </ErrorBoundary>

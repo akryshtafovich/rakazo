@@ -133,7 +133,7 @@ export function ToolQuestionCard({
   return (
     <ChatCard data-testid="tool-question-card">
       <ChatCardHeader label={question.source} className="font-normal" />
-      <p className="mt-1 whitespace-pre-wrap break-words text-body-lg leading-[1.5] text-foreground">
+      <p className="slip-title mt-1 whitespace-pre-wrap break-words text-body-lg leading-[1.5] text-foreground">
         {question.message}
       </p>
       {open ? (

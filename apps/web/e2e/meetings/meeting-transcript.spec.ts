@@ -51,9 +51,8 @@ test("a bot joins a meeting and saves its transcript as an artifact", async ({
 
   await page.keyboard.press("Escape");
   await page.getByTestId("app-rail").getByRole("link", { name: "Drive" }).click();
-  // Folders with sent files come first.
-  await page.getByRole("main").getByRole("link").first().dblclick();
-  await page.getByRole("link", { name: /^Meeting transcript .* UTC\.txt/ }).dblclick();
+  await page.getByRole("link", { name: /^Everything sent to you/ }).click();
+  await page.locator('[data-drive-row="file"][title^="Meeting transcript"]').click();
   await expect(page.getByText(launchDecision, { exact: false })).toBeVisible();
   await captureScreenshot(page, testInfo, "meeting-transcript-artifact");
 

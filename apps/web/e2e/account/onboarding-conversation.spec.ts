@@ -6,6 +6,13 @@ function slackCard(page: Page) {
   return page.getByRole("group", { name: "Slack connection" });
 }
 
+function slackConnected(page: Page) {
+  return page
+    .getByTestId("settled-request")
+    .filter({ hasText: "Slack" })
+    .getByText("Connected", { exact: true });
+}
+
 test("focus choice suggests apps and preserves a completed connection", async ({
   page,
 }, testInfo) => {
@@ -55,8 +62,8 @@ test("focus choice suggests apps and preserves a completed connection", async ({
   await captureScreenshot(page, testInfo, "02-app-suggestions-authorize-hover");
 
   await authorizeButton.click();
-  await expect(slackCard(page).getByText("Connected", { exact: true })).toBeVisible();
-  await expect(slackCard(page).getByText("Connected", { exact: true })).toHaveCSS("opacity", "1");
+  await expect(slackConnected(page)).toBeVisible();
+  await expect(slackConnected(page)).toHaveCSS("opacity", "1");
   await expect
     .poll(async () => {
       const connections = await rpc<Array<{ provider: string; status: string }>>(
@@ -73,7 +80,7 @@ test("focus choice suggests apps and preserves a completed connection", async ({
   await captureScreenshot(page, testInfo, "03-slack-connected");
 
   await page.reload();
-  await expect(slackCard(page).getByText("Connected", { exact: true })).toBeVisible();
+  await expect(slackConnected(page)).toBeVisible();
   await page.mouse.move(1, 1);
   await captureScreenshot(page, testInfo, "04-connected-after-reload");
 });

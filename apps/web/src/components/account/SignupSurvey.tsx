@@ -25,6 +25,7 @@ import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useSignOut } from "../../lib/auth/sign-out";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
+import { ClayStage } from "../clay/ClayStage";
 import { AccountMenu } from "./AccountMenu";
 
 type Use = NonNullable<SignupSurveyAnswers["use"]>;
@@ -72,10 +73,7 @@ function ClassicSignupSurvey({ onDone }: { onDone: () => void }) {
         });
       }}
     >
-      <h1 className="text-display font-medium text-foreground">
-        <Trans>Welcome to Rakazo</Trans>
-      </h1>
-      <p id={`${fieldId}-use`} className="mt-8 text-body font-medium text-foreground">
+      <p id={`${fieldId}-use`} className="text-body font-medium text-foreground">
         <Trans>How will you use Rakazo?</Trans>
       </p>
       <ToggleGroup
@@ -141,7 +139,7 @@ function ClassicSignupSurvey({ onDone }: { onDone: () => void }) {
         placeholder={t`Optional`}
         className="mt-2"
       />
-      <Button type="submit" className="mt-8">
+      <Button type="submit" size="xl" className="mt-6 w-full">
         <Trans>Continue</Trans>
       </Button>
     </form>
@@ -216,27 +214,10 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
   const isIntro = currentStep === "team" || currentStep === "routines" || currentStep === "models";
 
   return (
-    <div className="mx-auto flex min-h-[75vh] max-w-[440px] flex-col justify-center py-8">
+    <div>
       <div>
         {currentStep === "team" ? (
           <div className="flex flex-col items-center text-center">
-            <div className="mb-8 flex items-end justify-center">
-              <img
-                src="/onboarding/account-manager.webp"
-                alt=""
-                className="-mr-4 h-28 w-28 object-contain"
-              />
-              <img
-                src="/onboarding/chief-of-staff.webp"
-                alt=""
-                className="z-10 h-36 w-36 object-contain"
-              />
-              <img
-                src="/onboarding/coding-agent.webp"
-                alt=""
-                className="-ml-4 h-28 w-28 object-contain"
-              />
-            </div>
             <SectionHeading as="h2" className="text-display font-semibold">
               <Trans>Meet your AI team</Trans>
             </SectionHeading>
@@ -248,11 +229,6 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
 
         {currentStep === "routines" ? (
           <div className="flex flex-col items-center text-center">
-            <img
-              src="/onboarding/inbox-manager.webp"
-              alt=""
-              className="mb-8 h-40 w-40 object-contain"
-            />
             <SectionHeading as="h2" className="text-display font-semibold">
               <Trans>Set routines, stay in flow</Trans>
             </SectionHeading>
@@ -264,11 +240,6 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
 
         {currentStep === "models" ? (
           <div className="flex flex-col items-center text-center">
-            <img
-              src="/onboarding/sales-outbound.webp"
-              alt=""
-              className="mb-8 h-40 w-40 object-contain"
-            />
             <SectionHeading as="h2" className="text-display font-semibold">
               <Trans>Use your own AI or ours</Trans>
             </SectionHeading>
@@ -423,11 +394,12 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
 export function PrePaymentSignupSurvey({ onDone }: { onDone: () => void }) {
   const { signingOut, logOut } = useSignOut("/sign-in", toast.error);
   return (
-    <div className="min-h-full bg-background px-6 py-12" data-rakazo-surface="onboarding">
-      <AccountMenu signingOut={signingOut} onLogOut={() => void logOut()} />
-      <div className="mx-auto w-full max-w-[560px]">
-        <SignupSurvey onDone={onDone} />
-      </div>
-    </div>
+    <ClayStage
+      surface="onboarding"
+      title={<Trans>Welcome to Rakazo</Trans>}
+      aside={<AccountMenu signingOut={signingOut} onLogOut={() => void logOut()} />}
+    >
+      <SignupSurvey onDone={onDone} />
+    </ClayStage>
   );
 }

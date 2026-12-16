@@ -18,6 +18,7 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { StyleSheet, View } from "react-native";
+import { useSurfaceAppearance } from "../../lib/appearance/paper";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { actionPressHandler } from "../../lib/native/native-control-actions";
 import type { ActionProminence, NativeActionButtonProps } from "../../lib/native/native-controls";
@@ -41,7 +42,7 @@ export function NativeActionButton({
   selected,
 }: NativeActionButtonProps) {
   const tokens = useMobileTokens();
-  const scheme = useResolvedAppearance();
+  const scheme = useSurfaceAppearance(useResolvedAppearance());
   const inactive = disabled || busy;
   const press = actionPressHandler(inactive, onPress);
   const stretches = actionFills(prominence, fill);
