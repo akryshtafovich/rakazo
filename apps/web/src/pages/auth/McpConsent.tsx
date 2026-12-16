@@ -17,7 +17,6 @@ export default function McpConsentPage({ email }: { email: string }) {
 
   return (
     <AuthFrame
-      surface
       title={<Trans>Connect an MCP client</Trans>}
       onSubmit={(event) => {
         event.preventDefault();

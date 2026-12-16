@@ -6,13 +6,17 @@ import {
   botLookState,
   botLookWithColor,
   botLookWithShape,
+  clayShapeIndex,
   SHIPPED_BOT_AVATAR_SHAPE_KEYS,
+  shownAvatarSet,
 } from "@rakazo/core";
 import { wardrobeChoices } from "@rakazo/core/illustrated-avatar";
 import { avatarLabel, wardrobeSummaryLabel } from "@rakazo/i18n/avatar-label";
 import {
   BOT_COLORS,
   BotAvatar,
+  clayVars,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -29,19 +33,15 @@ import {
 import { BotShapePreview } from "@rakazo/ui-web/components/ui/bot-shape-preview";
 import { Button } from "@rakazo/ui-web/components/ui/button";
 import { Check, Pencil, Sparkles, Upload, X } from "lucide-react";
-import type { ClipboardEvent, DragEvent } from "react";
+import type { ClipboardEvent, DragEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { AvatarPackPicker, CustomAvatarAction } from "./avatar-pack-picker";
 
-/**
- * The shape grid and color row for a bot's look. With `organicIdentities`, the grid also offers
- * the organic body each identity draws (for a bot that has no id yet); without them, the first
- * cell restores the bot's own organic body.
- */
+/** The shape grid and color row for a bot's look. `isNew` folds what a first look can do without. */
 export function BotLookPicker({
   value,
   identity,
-  organicIdentities,
+  isNew = false,
   avatarSet = "organic",
   onAvatarSetChange,
   onGenerate,
@@ -49,18 +49,15 @@ export function BotLookPicker({
 }: {
   value: string;
   identity?: string;
-  organicIdentities?: readonly string[];
+  isNew?: boolean;
   avatarSet?: BotAvatarSet;
   onGenerate?: () => void;
   onAvatarSetChange?: (set: BotAvatarSet, value: string) => void;
-  onChange: (value: string, identity?: string) => void;
+  onChange: (value: string) => void;
 }) {
-  const {
-    photo,
-    shapeIndex,
-    color: currentColor,
-    defaultLook: isDefaultLook,
-  } = botLookState(value);
+  const { photo, color: currentColor } = botLookState(value);
+  const clay = shownAvatarSet(avatarSet) === "organic";
+  const shape = photo ? null : clayShapeIndex(value, identity ?? "");
   const wardrobe = wardrobeChoices(avatarSet, value, identity ?? "");
   const wardrobeSummary = wardrobeSummaryLabel(avatarSet);
 
@@ -85,47 +82,21 @@ export function BotLookPicker({
           </AvatarPackPicker>
         </div>
       ) : null}
-      {avatarSet === "organic" ? (
+      {clay ? (
         <div>
-          {organicIdentities ? null : (
-            <div className="mb-2 text-caption text-muted-foreground">
-              <Trans>Shape</Trans>
-            </div>
-          )}
-          <div
-            className={`grid place-items-center gap-2 ${organicIdentities ? "grid-cols-4 sm:grid-cols-8 sm:gap-1" : "grid-cols-3"}`}
-          >
-            {organicIdentities ? (
-              organicIdentities.map((organicIdentity, index) => (
-                <BotShapePreview
-                  key={organicIdentity}
-                  identity={organicIdentity}
-                  label={t`Shape ${index + 1}`}
-                  color={currentColor}
-                  selected={isDefaultLook && identity === organicIdentity}
-                  onClick={() => onChange(isDefaultLook ? value : currentColor, organicIdentity)}
-                />
-              ))
-            ) : (
-              <BotShapePreview
-                identity={identity}
-                label={t`Own shape`}
-                color={currentColor}
-                selected={isDefaultLook}
-                onClick={() => {
-                  if (isDefaultLook) return;
-                  const next = defaultBotAvatarValue(value);
-                  if (next !== value) onChange(next);
-                }}
-              />
-            )}
+          <div className="mb-2 text-label text-muted-foreground">
+            <Trans>Shape</Trans>
+          </div>
+          <div className="-mx-1 grid max-w-84 grid-cols-8">
             {SHIPPED_BOT_AVATAR_SHAPE_KEYS.map((key, index) => (
               <BotShapePreview
                 key={key}
                 shapeIndex={index}
                 color={currentColor}
-                selected={shapeIndex === index}
-                onClick={() => onChange(botLookWithShape(currentColor, index))}
+                selected={shape === index}
+                onClick={() => {
+                  if (shape !== index) onChange(botLookWithShape(currentColor, index));
+                }}
               />
             ))}
           </div>
@@ -133,12 +104,10 @@ export function BotLookPicker({
       ) : null}
 
       <div>
-        {organicIdentities ? null : (
-          <div className="mb-2 text-caption text-muted-foreground">
-            <Trans>Color</Trans>
-          </div>
-        )}
-        <div className="grid grid-cols-6 place-items-center gap-2">
+        <div className="mb-2 text-label text-muted-foreground">
+          <Trans>Color</Trans>
+        </div>
+        <div className="flex flex-wrap gap-x-3.5 gap-y-3 pl-0.5">
           {BOT_COLORS.map((color) => {
             const selected = currentColor.toLowerCase() === color.toLowerCase() && !photo;
             return (
@@ -148,12 +117,13 @@ export function BotLookPicker({
                 onClick={() => onChange(botLookWithColor(value, color))}
                 aria-label={t`Color ${color}`}
                 aria-pressed={selected}
-                className={`size-6 rounded-full border transition-transform hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring ${
-                  selected
-                    ? "scale-105 border-transparent ring-2 ring-foreground ring-offset-2 ring-offset-popover"
-                    : "border-border"
-                }`}
-                style={{ backgroundColor: color }}
+                className={cn(
+                  "size-6 rounded-full outline-none transition-transform hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring",
+                  clay &&
+                    "bg-[radial-gradient(circle_at_34%_22%,var(--clay-light),var(--clay-main)_55%,var(--clay-deep))]",
+                  selected ? "ring-2 ring-foreground ring-offset-3 ring-offset-dialog" : "",
+                )}
+                style={clay ? clayVars(color, "") : { backgroundColor: color }}
               />
             );
           })}
@@ -161,7 +131,7 @@ export function BotLookPicker({
       </div>
       {wardrobe.length > 0 ? (
         <Disclosure
-          defaultOpen={!organicIdentities}
+          defaultOpen={!isNew}
           summary={wardrobeSummary}
           summaryClassName="text-caption text-muted-foreground"
           contentClassName="mt-3 space-y-4"
@@ -207,6 +177,9 @@ export interface AvatarStudioPopoverProps {
   size?: number;
   onChange: (value: string, avatarSet?: BotAvatarSet) => void;
   disabled?: boolean;
+  /** Lies over an avatar drawn elsewhere, which this then only opens. */
+  className?: string;
+  children?: ReactNode;
   /** Asks the bot for pictures of itself in its chat; offered when its bots can make images. */
   onGenerate?: () => void;
 }
@@ -219,6 +192,8 @@ export function AvatarStudioPopover({
   size = 72,
   onChange,
   disabled = false,
+  className,
+  children,
   onGenerate,
 }: AvatarStudioPopoverProps) {
   const [open, setOpen] = useState(false);
@@ -295,17 +270,22 @@ export function AvatarStudioPopover({
         type="button"
         disabled={disabled}
         onClick={() => setOpen(true)}
-        className="group relative cursor-pointer rounded-2xl outline-none transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          "group relative cursor-pointer rounded-2xl outline-none transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring",
+          className,
+        )}
         aria-label={t`Customize bot avatar`}
         data-testid="avatar-studio-trigger"
       >
-        <BotAvatar
-          color={value}
-          identity={identity}
-          size={size}
-          status={status}
-          avatarSet={avatarSet}
-        />
+        {children ?? (
+          <BotAvatar
+            color={value}
+            identity={identity}
+            size={size}
+            status={status}
+            avatarSet={avatarSet}
+          />
+        )}
         <div className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full border-2 border-background bg-secondary text-foreground shadow-md opacity-0 transition group-hover:scale-110 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
           <Pencil size={12} strokeWidth={2.2} />
         </div>

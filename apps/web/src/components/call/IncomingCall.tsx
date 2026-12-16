@@ -3,7 +3,8 @@ import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type { Bot } from "@rakazo/contracts";
 import { nextIncomingCall, respondToIncomingCall } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
-import { BotAvatar, Button, defaultBotAvatarValue } from "@rakazo/ui-web";
+import { BotAvatar, Button } from "@rakazo/ui-web";
+import { cn } from "@rakazo/ui-web/lib/utils";
 import { Phone, PhoneOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { beginCallAnswer } from "../../lib/calls/call-activity";
@@ -18,7 +19,7 @@ import {
 import { rpc, selectedSpaceId } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
-import { CallWindow } from "./CallWindow";
+import { CALL_INK, CALL_SOFT, CallWindow } from "./CallWindow";
 
 /** Two short rising tones every two seconds: an incoming ring, unlike the outgoing ringback. */
 function startRingtone(): () => void {
@@ -214,32 +215,25 @@ export function IncomingCall({
       data-testid="incoming-call"
       role="alertdialog"
       aria-label={t`${bot.name} is calling you`}
-      className="fixed inset-0 z-50 flex flex-col items-center bg-background px-7 pt-[max(env(safe-area-inset-top),56px)] pb-[max(env(safe-area-inset-bottom),40px)] md:inset-auto md:end-4 md:top-16 md:w-[360px] md:items-stretch md:gap-4 md:rounded-[22px] md:border md:border-border md:bg-card md:p-[18px] md:shadow-lg"
+      bot={bot}
+      className="fixed inset-0 z-50 flex flex-col items-center px-7 pt-[max(env(safe-area-inset-top),56px)] pb-[max(env(safe-area-inset-bottom),40px)] md:inset-auto md:end-4 md:top-16 md:w-[330px] md:gap-4 md:rounded-[26px] md:p-5"
     >
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 md:flex-none md:flex-row md:justify-start md:gap-3.5">
-        <span className="relative grid size-32 shrink-0 place-items-center md:size-14">
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 animate-ping rounded-full border-2"
-            style={{ borderColor: defaultBotAvatarValue(bot.color) }}
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 md:flex-none md:gap-3">
+        <span className="grid size-44 shrink-0 place-items-center md:size-32">
+          <BotAvatar
+            avatarSet={bot.avatarSet}
+            color={bot.color}
+            identity={bot.id}
+            activity="working"
+            size={128}
+            className="max-md:scale-[1.35]"
           />
-          <span className="md:hidden">
-            <BotAvatar avatarSet={bot.avatarSet} color={bot.color} identity={bot.id} size={120} />
-          </span>
-          <span className="hidden md:block">
-            <BotAvatar avatarSet={bot.avatarSet} color={bot.color} identity={bot.id} size={52} />
-          </span>
         </span>
-        <span className="flex flex-col items-center gap-1 md:items-start">
-          <span className="text-heading1 font-semibold text-foreground md:text-heading3" dir="auto">
-            {bot.name}
-          </span>
+        <span className="text-center text-heading1 font-semibold md:text-heading2" dir="auto">
+          {bot.name}
         </span>
       </div>
-      <p
-        className="my-4 max-w-80 rounded-xl bg-muted px-3 py-2 text-body text-foreground md:my-0 md:max-w-none"
-        dir="auto"
-      >
+      <p className="my-4 max-w-80 text-center text-body-lg md:my-0" dir="auto">
         {call.reason}
       </p>
       {!ready ? (
@@ -249,14 +243,14 @@ export function IncomingCall({
         >{t`Voice chat isn’t ready on this device.`}</p>
       ) : null}
       {error ? (
-        <p role="alert" className="mb-4 text-center text-body text-destructive md:mb-0">
+        <p role="alert" className="mb-4 text-center text-body font-medium md:mb-0">
           {error}
         </p>
       ) : null}
       <div className="grid w-full max-w-80 grid-cols-2 gap-3 md:max-w-none">
         <Button
-          variant="destructive"
-          className="h-14 text-body md:h-11"
+          variant="ghost"
+          className={cn("h-14 text-body md:h-11", CALL_SOFT)}
           disabled={busy}
           onClick={() => void settle()}
         >
@@ -265,7 +259,8 @@ export function IncomingCall({
         </Button>
         <Button
           disabled={busy || !ready}
-          className="h-14 bg-success text-body text-background hover:bg-success/90 md:h-11"
+          variant="ghost"
+          className={cn("h-14 text-body md:h-11", CALL_INK)}
           onClick={() => void answer()}
         >
           <Phone className="size-5" aria-hidden="true" />

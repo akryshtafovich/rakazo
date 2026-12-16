@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { BOT_COLOR_LIST, signInProviders } from "@rakazo/contracts";
+import { signInProviders } from "@rakazo/contracts";
 import type { AuthMode } from "@rakazo/core";
 import {
   authCapabilities,
@@ -11,14 +11,14 @@ import {
   signupRequiresEmailVerification,
   suggestEmailCorrection,
 } from "@rakazo/core";
-import { Button, Field, FieldGroup, FieldLabel, Input, Label, LogoAvatar } from "@rakazo/ui-web";
+import { Button, Field, FieldGroup, FieldLabel, Input, Label } from "@rakazo/ui-web";
 import { ChevronLeft } from "lucide-react";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { EMAIL_CODE_LENGTH, EmailCodeInput } from "../../components/account/EmailCodeInput";
 import { PasskeySignIn, usePasskeySignIn } from "../../components/account/PasskeySignIn";
 import { SocialSignInButtons } from "../../components/account/SocialSignInButtons";
-import { WindowChrome } from "../../components/WindowChrome";
+import { ClayStage } from "../../components/clay/ClayStage";
 import { cancelAddingAccount } from "../../lib/auth/account-switching";
 import { authClient } from "../../lib/auth/auth";
 import type { AuthCapabilities } from "../../lib/auth/auth-capabilities";
@@ -32,7 +32,7 @@ import { newAccountDestination, signInNext } from "../../lib/auth/sign-in-next";
 import { holdSsoAutoStart, ssoAutoStartAllowed } from "../../lib/auth/sso-auto-start";
 import { cancelSsoFlow } from "../../lib/auth/sso-flow";
 import { clearComposerDrafts } from "../../lib/composer/composer-draft";
-import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
+import { desktopBridge } from "../../lib/platform/desktop";
 import { clearSpaceSelection } from "../../lib/query/rpc";
 import { authErrorText, credentialIssueText } from "../../lib/query/user-error";
 import { PasswordResetUnavailable } from "./PasswordResetUnavailable";
@@ -515,7 +515,6 @@ export function AuthPage({
     <AuthFrame
       onSubmit={submit}
       title={title}
-      surface={presented}
       leading={
         presented && emailStep ? (
           <Button
@@ -890,68 +889,45 @@ export function PasswordResetPage() {
 
 export function AuthFrame({
   title,
-  surface = false,
+  failed,
   leading,
+  aside,
   onSubmit,
   children,
 }: {
   title: React.ReactNode;
-  surface?: boolean;
+  /** The title says what went wrong. */
+  failed?: boolean;
   leading?: React.ReactNode;
+  /** Sits beside the form rather than on it. */
+  aside?: React.ReactNode;
   onSubmit: (event: React.FormEvent) => void;
   children: React.ReactNode;
 }) {
-  const desktop = desktopBridge();
-  const server = desktop?.server;
-  const hasWindowChrome = windowChromeKind(desktop) !== "none";
+  const server = desktopBridge()?.server;
   return (
-    <div
-      className="flex min-h-full flex-col bg-background text-foreground"
-      data-rakazo-surface="auth"
+    <ClayStage
+      surface="auth"
+      title={title}
+      failed={failed}
+      aside={
+        <>
+          {aside}
+          {server ? (
+            <div className="flex justify-center pt-6">
+              <Button type="button" variant="text" size="sm" onClick={() => void server.change()}>
+                <Trans>Change server</Trans>
+              </Button>
+            </div>
+          ) : null}
+        </>
+      }
     >
-      {hasWindowChrome ? (
-        <div className="app-drag flex items-center gap-2 px-5 py-[18px]">
-          <WindowChrome />
-        </div>
-      ) : null}
-      <div className="flex flex-1 items-center justify-center px-6 pb-16">
-        <form
-          onSubmit={onSubmit}
-          className={
-            surface
-              ? "flex w-full max-w-[520px] flex-col rounded-3xl border border-border bg-card px-8 pt-8 pb-9 shadow-sm"
-              : "flex w-full max-w-[460px] flex-col items-center"
-          }
-        >
-          {leading ? <div className="mb-4 self-start">{leading}</div> : null}
-          <div className={surface ? "flex w-full flex-col items-center" : "contents"}>
-            <LogoAvatar
-              size={74}
-              avatarValue={BOT_COLOR_LIST.find((color) => color.id === "orange")?.hex}
-              motion={false}
-            />
-            <h1
-              aria-live="polite"
-              className={
-                surface
-                  ? "mt-5 mb-6 text-balance text-center text-display font-medium tracking-tight"
-                  : "mt-7 mb-9 text-balance text-center text-display font-medium tracking-tight"
-              }
-            >
-              {title}
-            </h1>
-          </div>
-          {children}
-        </form>
-      </div>
-      {server ? (
-        <div className="flex justify-center pb-6">
-          <Button type="button" variant="text" size="sm" onClick={() => void server.change()}>
-            <Trans>Change server</Trans>
-          </Button>
-        </div>
-      ) : null}
-    </div>
+      <form onSubmit={onSubmit} className="flex w-full flex-col items-center">
+        {leading ? <div className="-mt-2 -ml-2 mb-3 self-start">{leading}</div> : null}
+        {children}
+      </form>
+    </ClayStage>
   );
 }
 

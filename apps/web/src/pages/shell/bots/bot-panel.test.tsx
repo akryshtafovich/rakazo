@@ -50,6 +50,14 @@ vi.mock("../../../lib/query/rpc", () => {
     selectedSpaceId: () => null,
   };
 });
+vi.mock("./bot-profile-pocket", () => ({
+  BotProfilePocket: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
+    <>
+      {editLook}
+      {name}
+    </>
+  ),
+}));
 vi.mock("@rakazo/ui-web", async (importOriginal) => {
   const original = await importOriginal<typeof UiWeb>();
   const { OptionSelect } = original;

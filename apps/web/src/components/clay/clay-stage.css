@@ -1,0 +1,87 @@
+.clay-stage {
+  position: relative;
+  container-type: inline-size;
+  min-height: 100%;
+}
+
+.clay-stage-grid {
+  display: grid;
+  gap: 28px;
+  padding: 32px 20px 40px;
+}
+
+.clay-stage-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  min-width: 0;
+}
+
+/* Clears the window buttons of the desktop app. */
+.app-drag + .clay-stage-grid {
+  padding-top: 60px;
+}
+
+.clay-stage-crew {
+  display: flex;
+  align-items: flex-end;
+  margin: 0 -2%;
+}
+
+.clay-stage-crew > span {
+  flex: none;
+  aspect-ratio: 1;
+  margin-inline: -1.6%;
+}
+
+/* The bots grow with the screen, so the row decides their size rather than the size they ask for. */
+.clay-stage-crew .clay-avatar {
+  min-width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  max-height: 100%;
+}
+
+.clay-stage-ask {
+  min-width: 0;
+}
+
+/* Fields are white on paper, also while the app around the sheet is dark. */
+.clay-stage-ask .clay-paper :is([data-slot="input"], [data-slot="textarea"]) {
+  background: var(--card);
+}
+
+@container (min-width: 900px) {
+  .clay-stage-grid {
+    grid-template-columns: minmax(0, 1fr) clamp(364px, 30cqw, 430px);
+    gap: 4cqw;
+    padding: 0 max(48px, 7.5cqw) 0 60px;
+  }
+
+  .app-drag + .clay-stage-grid {
+    padding-top: 0;
+  }
+
+  /* Stays in view while a long form scrolls past it. */
+  .clay-stage-scene {
+    position: sticky;
+    top: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+    padding-top: 50px;
+    overflow-y: clip;
+  }
+
+  .clay-stage-scene > h1 {
+    align-self: center;
+  }
+
+  .clay-stage-crew {
+    margin-bottom: -4.6%;
+  }
+
+  .clay-stage-ask {
+    align-self: center;
+    padding: 40px 0;
+  }
+}

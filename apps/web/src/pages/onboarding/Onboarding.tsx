@@ -1,8 +1,9 @@
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { AccountMenu } from "../../components/account/AccountMenu";
 import { SignupSurvey } from "../../components/account/SignupSurvey";
+import { ClayStage } from "../../components/clay/ClayStage";
 import { PageLoading } from "../../components/PageLoading";
 import { useSignOut } from "../../lib/auth/sign-out";
 import { linkedPlanSearch } from "../../lib/billing/plan-selection";
@@ -26,6 +27,7 @@ export function OnboardingPage() {
   const { step: routeStep } = useParams();
   const linkedStep = routeStep === "survey" || routeStep === "model" ? routeStep : undefined;
   const [creatingBot, setCreatingBot] = useState(false);
+  const [modelConnected, setModelConnected] = useState(false);
   const [surveyDone, setSurveyDone] = useState(false);
   const step = creatingBot ? "bot" : surveyDone ? "loading" : (linkedStep ?? "loading");
   const [billingEnabled, setBillingEnabled] = useState(false);
@@ -36,7 +38,10 @@ export function OnboardingPage() {
   const model = useOnboardingModel({
     catalog,
     billingEnabled,
-    onConnected: () => goTo("bot"),
+    onConnected: () => {
+      setModelConnected(true);
+      goTo("bot");
+    },
   });
   const { error, modelProbe, setError } = model;
   const createStartedRef = useRef(false);
@@ -125,24 +130,39 @@ export function OnboardingPage() {
     void createFirstBot();
   }, [step]);
 
-  if (step === "loading" || (step === "bot" && !error)) return <PageLoading />;
+  if (step === "loading") return <PageLoading />;
+  // The model is connected: everyone wakes up while the first bot is made.
+  if (step === "bot" && !error)
+    return modelConnected ? (
+      <ClayStage surface="onboarding" awake aside={<PageLoading />} />
+    ) : (
+      <PageLoading />
+    );
 
   return (
-    <div className="min-h-full bg-background px-6 py-12" data-rakazo-surface="onboarding">
-      <AccountMenu signingOut={signingOut} onLogOut={() => void logOut()} />
-      <div className="mx-auto w-full max-w-[560px]">
-        {step === "survey" ? <SignupSurvey onDone={() => setSurveyDone(true)} /> : null}
-        {step === "model" ? (
-          <ModelStep
-            model={model}
-            fieldId={fieldId}
-            onRetryCatalog={catalogFailed ? () => void loadCatalog() : undefined}
-          />
-        ) : null}
-        {step === "bot" ? (
-          <FirstBotRetry error={error} onRetry={() => void createFirstBot()} />
-        ) : null}
-      </div>
-    </div>
+    <ClayStage
+      surface="onboarding"
+      title={
+        step === "survey" ? (
+          <Trans>Welcome to Rakazo</Trans>
+        ) : step === "model" ? (
+          <Trans>They need a brain first</Trans>
+        ) : null
+      }
+      awake={step === "bot"}
+      aside={<AccountMenu signingOut={signingOut} onLogOut={() => void logOut()} />}
+    >
+      {step === "survey" ? <SignupSurvey onDone={() => setSurveyDone(true)} /> : null}
+      {step === "model" ? (
+        <ModelStep
+          model={model}
+          fieldId={fieldId}
+          onRetryCatalog={catalogFailed ? () => void loadCatalog() : undefined}
+        />
+      ) : null}
+      {step === "bot" ? (
+        <FirstBotRetry error={error} onRetry={() => void createFirstBot()} />
+      ) : null}
+    </ClayStage>
   );
 }

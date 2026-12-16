@@ -84,6 +84,10 @@ function LegacyPaywallPage({ status, client }: { status: BillingStatus; client: 
   return (
     <AuthFrame
       title={title}
+      failed={resumable || !status.canManage}
+      aside={
+        <AccountMenu disabled={pending} signingOut={signingOut} onLogOut={() => void logOut()} />
+      }
       onSubmit={(event) => {
         event.preventDefault();
         if (showCheckout) void open("checkout");
@@ -127,7 +131,6 @@ function LegacyPaywallPage({ status, client }: { status: BillingStatus; client: 
             <Trans>Manage billing</Trans>
           </Button>
         ) : null}
-        <AccountMenu disabled={pending} signingOut={signingOut} onLogOut={() => void logOut()} />
       </div>
     </AuthFrame>
   );

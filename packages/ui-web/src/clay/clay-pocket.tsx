@@ -4,7 +4,7 @@ import type { ClayState } from "./clay-avatar.js";
 import { ClayAvatar, clayVars } from "./clay-avatar.js";
 
 /** The two hands a big character puts over an edge it holds. */
-export function ClayHands() {
+function ClayHands() {
   return (
     <>
       <i className="clay-hand" aria-hidden="true" />
@@ -42,7 +42,7 @@ export function ClayPocket({
 }: {
   color?: string;
   identity: string;
-  name: string;
+  name: ReactNode;
   line?: ReactNode;
   size?: keyof typeof POCKET;
   fresh?: boolean;

@@ -867,7 +867,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         discardChatAttachments={composer.discardThreadAttachments}
         onCoversChat={setPanelCoversChat}
         onOverlays={setPanelOverlays}
-        computerOpen={computerOpen}
+        computerState={computerState}
         computerPanel={
           active ? (
             <ComputerPanel

@@ -117,7 +117,7 @@ it("marks onboarding as usable for the desktop only once a step shows", async ()
   await act(async () =>
     account.resolve({ needsModel: true, needsSignupSurvey: false, billingEnabled: false }),
   );
-  expect(host.querySelector("h1")?.textContent).toBe("Connect a model");
+  expect(host.querySelector("h2")?.textContent).toBe("Connect a model");
   expect(marked()).not.toBeNull();
 });
 

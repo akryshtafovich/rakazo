@@ -25,20 +25,22 @@ it.each<[string, { color: string; avatarSet?: "rakazo" }]>([
   const source = notificationAvatarSource(bot);
   const portrait = decodeURIComponent(source.slice(source.indexOf(",") + 1));
   const chat = renderToString(
-    <BotAvatar color={bot.color} identity={bot.id} avatarSet={bot.avatarSet} activity="idle" />,
+    <BotAvatar
+      color={bot.color}
+      identity={bot.id}
+      avatarSet={bot.avatarSet}
+      activity="idle"
+      size={96}
+    />,
   );
 
   const [svg] = tags(portrait, "svg");
   expect(tags(chat, "svg")).toContainEqual(expect.objectContaining({ viewBox: svg!.viewBox }));
-  const [body] = tags(portrait, "path");
-  const bodyGeometry = bot.avatarSet === "rakazo" ? { d: body!.d } : body!;
-  expect(tags(chat, "path")).toContainEqual(expect.objectContaining(bodyGeometry));
-  if (bot.avatarSet === "rakazo") expect(chat).toContain(`data-color="${body!.fill}"`);
-  for (const transform of tags(portrait, "g").flatMap((group) => group.transform ?? [])) {
-    expect(chat).toContain(`transform="${transform}"`);
-  }
-  const eyes = [...tags(portrait, "rect"), ...tags(portrait, "ellipse")];
+  expect(tags(chat, "path").map((path) => path.d)).toContain(tags(portrait, "path")[0]!.d);
+  expect(tags(chat, "stop").map((stop) => stop["stop-color"])).toContain(
+    tags(portrait, "path")[0]!.fill,
+  );
+  const eyes = tags(portrait, "rect");
   expect(eyes).toHaveLength(2);
-  const chatEyes = [...tags(chat, "rect"), ...tags(chat, "ellipse")];
-  for (const eye of eyes) expect(chatEyes).toContainEqual(expect.objectContaining(eye));
+  for (const eye of eyes) expect(tags(chat, "rect")).toContainEqual(expect.objectContaining(eye));
 });

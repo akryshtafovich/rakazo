@@ -26,17 +26,17 @@ test("bot style stays available when bootstrap omits the saved preference", asyn
   const picker = settings.getByTestId("bot-style-select");
   await picker.click();
   const packs = page.getByTestId("avatar-packs");
-  const original = packs.getByRole("button", { name: "Original", exact: true });
-  const minimal = packs.getByRole("button", { name: "Minimal", exact: true });
-  await expect(original).toBeVisible();
-  await expect(original).toHaveAttribute("aria-pressed", "false");
-  await minimal.click();
-  await expect(picker).toHaveText("Minimal");
+  const clay = packs.getByRole("button", { name: "Clay", exact: true });
+  const graphic = packs.getByRole("button", { name: "Graphic", exact: true });
+  await expect(clay).toBeVisible();
+  await expect(clay).toHaveAttribute("aria-pressed", "false");
+  await graphic.click();
+  await expect(picker).toHaveText("Graphic");
   await picker.click();
-  await original.click();
-  await expect(picker).toHaveText("Original");
+  await clay.click();
+  await expect(picker).toHaveText("Clay");
   await picker.click();
-  await expect(original).toHaveAttribute("aria-pressed", "true");
+  await expect(clay).toHaveAttribute("aria-pressed", "true");
   const custom = packs.getByRole("button", { name: "Custom", exact: true });
   await expect(custom).toBeVisible();
   await captureScreenshot(page, testInfo, "bot-style-custom");
@@ -44,7 +44,7 @@ test("bot style stays available when bootstrap omits the saved preference", asyn
   await page.reload();
   await openUserSettings(page);
   await picker.click();
-  await expect(original).toHaveAttribute("aria-pressed", "true");
+  await expect(clay).toHaveAttribute("aria-pressed", "true");
   // This fixture has no image provider. Use a real empty chat for the simulated capability.
   const designer = await rpc(page, "bots/create", {
     name: "Avatar designer",
