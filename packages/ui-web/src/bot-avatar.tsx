@@ -163,6 +163,7 @@ export const BotAvatar = memo(function BotAvatar({
   const clay = {
     color: color || undefined,
     identity: effectiveId,
+    avatarSet,
     size,
     className: cn("rakazo-shape-avatar", className),
   };

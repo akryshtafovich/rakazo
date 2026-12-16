@@ -54,7 +54,7 @@ export function BotAtComputer({
             face={
               asleep && !picture && !isRunWorking(bot.status) ? (
                 <View style={{ width: SIZE, height: SIZE }}>
-                  <StillClay color={bot.color} identity={bot.id} />
+                  <StillClay color={bot.color} identity={bot.id} avatarSet={bot.avatarSet} />
                 </View>
               ) : undefined
             }

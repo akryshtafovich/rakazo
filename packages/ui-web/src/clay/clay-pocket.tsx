@@ -1,17 +1,9 @@
+import type { BotAvatarSet } from "@rakazo/contracts";
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "../lib/utils.js";
 import type { ClayState } from "./clay-avatar.js";
 import { ClayAvatar, clayVars } from "./clay-avatar.js";
-
-/** The two hands a big character puts over an edge it holds. */
-function ClayHands() {
-  return (
-    <>
-      <i className="clay-hand" aria-hidden="true" />
-      <i className="clay-hand" aria-hidden="true" />
-    </>
-  );
-}
+import { ClayHands } from "./clay-hands.js";
 
 const POCKET = {
   lg: { avatar: 176, left: 22 },
@@ -27,6 +19,7 @@ const POCKET = {
 export function ClayPocket({
   color,
   identity,
+  avatarSet,
   name,
   line,
   size = "lg",
@@ -42,6 +35,7 @@ export function ClayPocket({
 }: {
   color?: string;
   identity: string;
+  avatarSet?: BotAvatarSet;
   name: ReactNode;
   line?: ReactNode;
   size?: keyof typeof POCKET;
@@ -91,7 +85,13 @@ export function ClayPocket({
           {face}
         </span>
       ) : (
-        <ClayAvatar color={color} identity={identity} size={avatar} state={state} />
+        <ClayAvatar
+          color={color}
+          identity={identity}
+          avatarSet={avatarSet}
+          size={avatar}
+          state={state}
+        />
       )}
       {sheets ? <div className="clay-pocket-sheets">{sheets}</div> : null}
       {onOpen ? (
@@ -109,7 +109,9 @@ export function ClayPocket({
           {action}
         </div>
       )}
-      {!face && size !== "sm" ? <ClayHands /> : null}
+      {!face && size !== "sm" ? (
+        <ClayHands color={color} identity={identity} avatarSet={avatarSet} />
+      ) : null}
     </div>
   );
 }
@@ -118,6 +120,7 @@ export function ClayPocket({
 export function ClayHeld({
   color,
   identity,
+  avatarSet,
   size = 78,
   left = 26,
   peek = 0.64,
@@ -128,6 +131,7 @@ export function ClayHeld({
 }: {
   color?: string;
   identity: string;
+  avatarSet?: BotAvatarSet;
   size?: number;
   left?: number | string;
   /** How much of the bot shows above the edge, from 0 to 1. */
@@ -156,8 +160,14 @@ export function ClayHeld({
         </span>
       ) : (
         <>
-          <ClayAvatar color={color} identity={identity} size={size} state={state} />
-          <ClayHands />
+          <ClayAvatar
+            color={color}
+            identity={identity}
+            avatarSet={avatarSet}
+            size={size}
+            state={state}
+          />
+          <ClayHands color={color} identity={identity} avatarSet={avatarSet} />
         </>
       )}
       <div className="clay-held-body">{children}</div>

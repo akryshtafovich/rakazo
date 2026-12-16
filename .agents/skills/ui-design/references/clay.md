@@ -69,6 +69,7 @@ New tokens: `paper` `#FAF6EF` and `paper-ink` `#211B16` (same in both themes), `
 ## Pieces
 
 - **Character.** idle, thinking, reading, writing, computer, working, waiting, error, asleep, listening, speaking, done. Clay light from 64 px. Under 24 px only eyes open or closed. People are letters in a circle, never characters. A bot with its own picture keeps it; paper in hand and words still apply.
+- **Materials.** Mudlings (clay, the default), Fuzzballs (fur) and Gummies (jelly) share the eight shapes, the colors, every state and the hands; only the body, the eyes and the hands change (`packages/core/src/avatars/clay-materials.ts`, drawn by `clay-material-skin.tsx` on web and `clay-skin.tsx` on mobile). A new material must still read at 17 px and show closed eyes. Pass `avatarSet` wherever a character or its hands are drawn.
 - **Pocket.** A bot's files. Drive home, cover, and the preview while making a bot. Never a profile: a profile is about the bot, not its files.
 - **At its computer.** The profile top: the name at stage size, then the bot looking over the top edge of its own screen (`ClayHeld`, 126 px, hands on the edge). One bot, one screen; a resting computer closes its eyes and shows only Wake. Files are plain rows below.
 - **Sheet.** The newest file in a chat. The next one, or an open request, folds it into a line.

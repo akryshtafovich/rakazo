@@ -74,10 +74,10 @@ describe("selectable bot icon sets", () => {
     async (stored) => {
       await render("#10B981", stored);
       await click("Customize bot avatar");
-      expect(button("Icon set Clay").textContent).toContain("Clay");
+      expect(button("Icon set Mudlings").textContent).toContain("Mudlings");
       expect(button("wedge")).toBeDefined();
       expect(changed).not.toHaveBeenCalled();
-      await click("Icon set Clay");
+      await click("Icon set Mudlings");
       await click("Graphic");
       expect(changed).toHaveBeenLastCalledWith("#10B981", "graphic");
     },
@@ -114,7 +114,7 @@ describe("selectable bot icon sets", () => {
     await click("Customize bot avatar");
     expect(changed).not.toHaveBeenCalled();
     expect(document.querySelector(`img[src="${photo}"]`)).not.toBeNull();
-    await click("Icon set Clay");
+    await click("Icon set Mudlings");
     await click("Graphic");
     expect(changed).toHaveBeenLastCalledWith(DEFAULT_BOT_AVATAR_COLOR, "graphic");
     expect(document.querySelector(`img[src="${photo}"]`)).toBeNull();
@@ -171,7 +171,7 @@ describe("selectable bot icon sets", () => {
     expect(changed).not.toHaveBeenCalled();
     await click("Color #00C972");
     expect(changed).toHaveBeenLastCalledWith("#00C972::shape_2", undefined);
-    await click("Icon set Clay");
+    await click("Icon set Mudlings");
     await click("Graphic");
     expect(changed).toHaveBeenLastCalledWith("#00C972", "graphic");
   });

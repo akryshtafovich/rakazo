@@ -1,3 +1,4 @@
+import type { BotAvatarSet } from "@rakazo/contracts";
 import { botLookWithShape, SHIPPED_BOT_AVATAR_SHAPE_KEYS } from "@rakazo/core";
 import { ClayAvatar } from "../../clay/clay-avatar.js";
 import { cn } from "../../lib/utils.js";
@@ -5,11 +6,13 @@ import { cn } from "../../lib/utils.js";
 export function BotShapePreview({
   shapeIndex,
   color,
+  avatarSet,
   selected,
   onClick,
 }: {
   shapeIndex: number;
   color: string;
+  avatarSet?: BotAvatarSet;
   selected?: boolean;
   onClick?: () => void;
 }) {
@@ -25,7 +28,12 @@ export function BotShapePreview({
         selected ? "ring-2 ring-foreground" : "",
       )}
     >
-      <ClayAvatar color={botLookWithShape(color, shapeIndex)} identity="" size={30} />
+      <ClayAvatar
+        color={botLookWithShape(color, shapeIndex)}
+        identity=""
+        avatarSet={avatarSet}
+        size={30}
+      />
     </button>
   );
 }

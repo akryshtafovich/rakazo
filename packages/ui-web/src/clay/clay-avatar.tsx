@@ -1,9 +1,12 @@
+import type { BotAvatarSet } from "@rakazo/contracts";
 import type { LogoAvatarActivity } from "@rakazo/core";
 import {
   avatarIdentitySeed,
   avatarPhaseMs,
   CLAY_STAGE_SIZE,
   clayBody,
+  clayEyes,
+  clayMaterial,
   clayRamp,
   SHIPPED_BOT_AVATAR_VIEWBOX,
 } from "@rakazo/core";
@@ -14,6 +17,7 @@ import { useAvatarGaze } from "../hooks/use-avatar-gaze.js";
 import { useAvatarMotionVisibility } from "../hooks/use-avatar-motion-visibility.js";
 import { syncAvatarAnimations } from "../lib/sync-avatar-animations.js";
 import { cn } from "../lib/utils.js";
+import { ClayMaterialEyes, ClayMaterialSkin } from "./clay-material-skin.js";
 import "./clay.css";
 
 /** What a character can show: the bot's live activity, or its computer being asleep. */
@@ -41,12 +45,15 @@ export function clayVars(color: string | undefined, identity: string): CSSProper
 export const ClayAvatar = memo(function ClayAvatar({
   color,
   identity,
+  avatarSet,
   size,
   state = "idle",
   className,
 }: {
   color?: string;
   identity: string;
+  /** What the body is made of; a drawn set counts as clay. */
+  avatarSet?: BotAvatarSet;
   size: number;
   state?: ClayState;
   className?: string;
@@ -54,6 +61,7 @@ export const ClayAvatar = memo(function ClayAvatar({
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const ramp = useMemo(() => clayRamp(color, identity), [color, identity]);
   const body = useMemo(() => clayBody(color, identity), [color, identity]);
+  const material = clayMaterial(avatarSet);
   const seed = avatarIdentitySeed(identity);
   const lit = size >= CLAY_STAGE_SIZE;
   const canMove = size >= 24;
@@ -62,7 +70,7 @@ export const ClayAvatar = memo(function ClayAvatar({
     ref,
     canMove && visible && !reducedMotion && (state === "idle" || state === "waiting"),
     VIEWBOX_WIDTH,
-    state,
+    `${material} ${state}`,
   );
   useLayoutEffect(() => {
     // Copies of one bot move together; different bots keep their own time.
@@ -90,20 +98,32 @@ export const ClayAvatar = memo(function ClayAvatar({
           {lit ? <ClayLight id={`clay-light-${id}`} /> : null}
         </defs>
         <g className="clay-avatar-body">
-          <path
-            data-avatar-gaze="head"
-            className="clay-avatar-turn"
-            d={body}
-            fill={`url(#clay-${id})`}
-            filter={lit ? `url(#clay-light-${id})` : undefined}
-          />
+          {material === "clay" ? (
+            <path
+              data-avatar-gaze="head"
+              className="clay-avatar-turn"
+              d={body}
+              fill={`url(#clay-${id})`}
+              filter={lit ? `url(#clay-light-${id})` : undefined}
+            />
+          ) : (
+            <g data-avatar-gaze="head" className="clay-avatar-turn">
+              <ClayMaterialSkin
+                material={material}
+                body={body}
+                ramp={ramp}
+                id={id}
+                coat={lit ? "fine" : "coarse"}
+              />
+            </g>
+          )}
           <g data-avatar-gaze="eyes" className="clay-avatar-turn clay-avatar-face">
             <g className="clay-avatar-eyes">
               {line ? (
                 <path
                   d={line}
                   fill="none"
-                  stroke={clay.eye}
+                  stroke={material === "clay" ? clay.eye : clayEyes(material, ramp, size).fill}
                   strokeWidth={12 + extra}
                   strokeLinecap="round"
                 />
@@ -114,8 +134,20 @@ export const ClayAvatar = memo(function ClayAvatar({
                   fill={clay.eye}
                   style={{ animationDelay: `-${seed % 7}s` }}
                 >
-                  <rect x={81 - extra} y="76" width={18 + extra} height="58" rx={9 + extra / 2} />
-                  <rect x="129" y="76" width={18 + extra} height="58" rx={9 + extra / 2} />
+                  {material === "clay" ? (
+                    <>
+                      <rect
+                        x={81 - extra}
+                        y="76"
+                        width={18 + extra}
+                        height="58"
+                        rx={9 + extra / 2}
+                      />
+                      <rect x="129" y="76" width={18 + extra} height="58" rx={9 + extra / 2} />
+                    </>
+                  ) : (
+                    <ClayMaterialEyes material={material} ramp={ramp} size={size} />
+                  )}
                 </g>
               )}
             </g>

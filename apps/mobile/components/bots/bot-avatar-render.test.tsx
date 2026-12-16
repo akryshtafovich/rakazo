@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { AVATAR_POKE_SECONDS, AVATAR_POKES, clayBody, clayRamp } from "@rakazo/core";
+import { AVATAR_POKE_SECONDS, AVATAR_POKES, clayBody, clayFur, clayRamp } from "@rakazo/core";
 import type { ColorTokens } from "@rakazo/ui-tokens";
 import { tokensForAppearance } from "@rakazo/ui-tokens";
 import { clay } from "@rakazo/ui-tokens/clay";
@@ -187,6 +187,19 @@ describe("BotAvatar", () => {
     const view = render("data:image/png;base64,abc", set);
     expect(view.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,abc");
     expect(bodies(view)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "fuzz",
+      clayFur(clayBody("#3EC5A8", "bot-1"), clayRamp("#3EC5A8", "bot-1"), "coarse").strokes.length,
+    ],
+    ["gummy", 4],
+  ] as const)("draws the %s set in its own material, over the bot's own shape", (set, strokes) => {
+    const view = render("#3EC5A8", set);
+    expect(bodies(view)).toContain(clayBody("#3EC5A8", "bot-1"));
+    expect(view.querySelectorAll("path:not([data-fill])")).toHaveLength(strokes);
+    expect(view.querySelectorAll("circle")).toHaveLength(2);
   });
 
   it("holds a paper only while the bot waits for you", () => {

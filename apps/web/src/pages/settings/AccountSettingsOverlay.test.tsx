@@ -611,7 +611,7 @@ it("keeps bot style available without a saved value and saves an explicit Clay c
     await act(async () => (picker as HTMLButtonElement).click());
     const original = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[data-testid="avatar-packs"] button'),
-    ).find((button) => button.textContent === "Clay")!;
+    ).find((button) => button.textContent === "Mudlings")!;
     expect(original.getAttribute("aria-pressed")).toBe("false");
     await act(async () => original.click());
     expect(onChange).toHaveBeenCalledWith("organic");

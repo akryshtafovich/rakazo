@@ -26,7 +26,7 @@ test("bot style stays available when bootstrap omits the saved preference", asyn
   const picker = settings.getByTestId("bot-style-select");
   await picker.click();
   const packs = page.getByTestId("avatar-packs");
-  const clay = packs.getByRole("button", { name: "Clay", exact: true });
+  const clay = packs.getByRole("button", { name: "Mudlings", exact: true });
   const graphic = packs.getByRole("button", { name: "Graphic", exact: true });
   await expect(clay).toBeVisible();
   await expect(clay).toHaveAttribute("aria-pressed", "false");
@@ -34,7 +34,7 @@ test("bot style stays available when bootstrap omits the saved preference", asyn
   await expect(picker).toHaveText("Graphic");
   await picker.click();
   await clay.click();
-  await expect(picker).toHaveText("Clay");
+  await expect(picker).toHaveText("Mudlings");
   await picker.click();
   await expect(clay).toHaveAttribute("aria-pressed", "true");
   const custom = packs.getByRole("button", { name: "Custom", exact: true });

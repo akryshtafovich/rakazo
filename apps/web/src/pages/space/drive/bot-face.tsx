@@ -1,7 +1,7 @@
-import type { Bot } from "@rakazo/contracts";
+import type { Bot, BotAvatarSet } from "@rakazo/contracts";
 import { isIllustratedSet } from "@rakazo/contracts";
 import type { ClayState } from "@rakazo/ui-web";
-import { BotAvatar, clayVars, parseBotAvatar } from "@rakazo/ui-web";
+import { BotAvatar, ClayHands, clayVars, parseBotAvatar } from "@rakazo/ui-web";
 import type { CSSProperties, ReactNode } from "react";
 
 /** What a pocket draws of a bot: its clay character, or the picture it has of its own. */
@@ -9,11 +9,11 @@ export function pocketFace(
   bot: Bot | undefined,
   asleep: boolean,
   size: number,
-): { state?: ClayState; face?: ReactNode } {
+): { state?: ClayState; face?: ReactNode; avatarSet?: BotAvatarSet } {
   const pictured = bot && (parseBotAvatar(bot.color).isImage || isIllustratedSet(bot.avatarSet));
   return pictured
     ? { face: <DriveAvatar bot={bot} asleep={asleep} size={size} /> }
-    : { state: asleep ? "asleep" : "idle" };
+    : { state: asleep ? "asleep" : "idle", avatarSet: bot?.avatarSet };
 }
 
 export function DriveAvatar({ bot, asleep, size }: { bot: Bot; asleep: boolean; size: number }) {
@@ -60,10 +60,7 @@ export function Holder({
             <DriveAvatar bot={bot} asleep={asleep} size={96} />
           </span>
           {pictured ? null : (
-            <>
-              <i className="clay-hand" aria-hidden="true" />
-              <i className="clay-hand" aria-hidden="true" />
-            </>
+            <ClayHands color={bot.color} identity={bot.id} avatarSet={bot.avatarSet} />
           )}
         </>
       ) : null}

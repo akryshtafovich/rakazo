@@ -227,6 +227,22 @@
   pointer-events: none;
 }
 
+.clay-hand:not([data-material="clay"]) {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.clay-hand > svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  overflow: visible;
+  translate: -50% -50%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.25));
+}
+
 /* A bot holding the top edge of something: its slip, an open file, the composer. */
 .clay-held {
   position: relative;
