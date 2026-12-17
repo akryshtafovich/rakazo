@@ -55,10 +55,12 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     return routine;
   }
 
+  /** A draft may be unfinished; only a bot the owner may not use stops it. */
   async function assertSteps(
     actor: Actor,
     steps: RoutineStep[],
     startsFromEmail: boolean,
+    complete: boolean,
   ): Promise<void> {
     const shape = RoutineStepsSchema.safeParse(steps);
     if (!shape.success) {
@@ -73,10 +75,10 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       },
       select: { id: true },
     });
-    const [issue] = routineChainIssues(steps, {
+    const issue = routineChainIssues(steps, {
       usableBotIds: new Set(bots.map((bot) => bot.id)),
       startsFromEmail,
-    });
+    }).find((found) => complete || found.code === "bot");
     if (issue) throw new ClientError("BAD_REQUEST", issue.message);
   }
 
@@ -89,7 +91,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
   return {
     createDraft: authed.routines.createDraft.handler(async ({ context, input }) => {
       const { steps, ...settings } = input;
-      await assertSteps(context.actor, steps, settings.emailSenders != null);
+      await assertSteps(context.actor, steps, settings.emailSenders != null, false);
       const routine = CreateRoutineInput.parse({
         ...settings,
         prompt: stepsSummary(steps, settings.name),
@@ -101,7 +103,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     }),
     saveDraft: authed.routines.saveDraft.handler(async ({ context, input }) => {
       const routine = await ownedRoutine(context.actor, input.routineId);
-      await assertSteps(context.actor, input.steps, routine.emailSenders != null);
+      await assertSteps(context.actor, input.steps, routine.emailSenders != null, false);
       await deps.prisma.routine.update({
         where: { id: routine.id },
         data: {
@@ -123,7 +125,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     publish: authed.routines.publish.handler(async ({ context, input }) => {
       const routine = await ownedRoutine(context.actor, input.routineId);
       const draft = RoutineStepsSchema.safeParse(routine.draftSteps).data;
-      if (draft) await assertSteps(context.actor, draft, routine.emailSenders != null);
+      if (draft) await assertSteps(context.actor, draft, routine.emailSenders != null, true);
       if (!draft && routine.liveVersion === 0)
         throw new ClientError("BAD_REQUEST", "Add steps before turning it on.");
       const turnOn = input.turnOn && !routine.active;
@@ -178,6 +180,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
           ...routine,
           thinkingLevel: routine.thinkingLevel as BotThinking,
         });
+      await assertSteps(context.actor, steps, routine.emailSenders != null, true);
       const id = await startChainRun(routineChainDeps(deps), {
         routine,
         steps,

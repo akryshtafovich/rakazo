@@ -308,7 +308,8 @@ export function useRoutineEditor({
               saved = await rpc.routines.update({
                 routineId: targetRoutine.id,
                 name,
-                prompt,
+                // A routine made of steps is changed in Routines; its prompt only sums them up.
+                ...(targetRoutine.stepped ? {} : { prompt }),
                 crons,
                 // Send on/off only when this save changes it, so a stale draft cannot undo a
                 // disable made elsewhere since the editor opened.

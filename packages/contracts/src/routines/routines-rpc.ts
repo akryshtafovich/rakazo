@@ -38,6 +38,8 @@ export const routinesRpc = {
     list: oc
       .input(botId.extend({ includeActiveRuns: z.boolean().optional() }))
       .output(z.array(RoutineSchema)),
+    /** Every routine the caller can see in the Space, across its bots. */
+    space: oc.input(z.object({})).output(z.array(RoutineSchema)),
     stopRun: oc
       .input(botId.extend({ routineId: Id, runId: Id }))
       .output(z.object({ ok: z.literal(true) })),

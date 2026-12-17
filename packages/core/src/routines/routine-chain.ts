@@ -47,7 +47,12 @@ export function findRoutineStep(steps: readonly RoutineStep[], id: string) {
   return allRoutineSteps(steps).find((step) => step.id === id);
 }
 
-type RoutineChainIssue = { stepId: string; message: string };
+type RoutineChainIssue = {
+  stepId: string;
+  /** `bot` is the one a draft may not hold; the rest only stop it from going live or a test. */
+  code: "instruction" | "bot" | "question" | "ask_first" | "email_sender";
+  message: string;
+};
 
 /**
  * What stops a chain from running, beyond its shape: which bots the owner may use and how the
@@ -63,13 +68,21 @@ export function routineChainIssues(
     for (const step of list) {
       if (step.kind === "bot") {
         if (!step.instruction.trim())
-          issues.push({ stepId: step.id, message: "Say what this step should do" });
+          issues.push({
+            stepId: step.id,
+            code: "instruction",
+            message: "Say what this step should do",
+          });
         if (!context.usableBotIds.has(step.botId))
-          issues.push({ stepId: step.id, message: "This bot is not one you can use" });
+          issues.push({ stepId: step.id, code: "bot", message: "This bot is not one you can use" });
         seenBot = true;
       } else if (step.kind === "condition") {
         if (!step.question.trim())
-          issues.push({ stepId: step.id, message: "Say what this condition checks" });
+          issues.push({
+            stepId: step.id,
+            code: "question",
+            message: "Say what this condition checks",
+          });
         const yes = visit(step.yes, seenBot);
         const no = visit(step.no, seenBot);
         seenBot = seenBot || (yes && no);
@@ -77,11 +90,13 @@ export function routineChainIssues(
         if (!seenBot)
           issues.push({
             stepId: step.id,
+            code: "ask_first",
             message: "Put a bot step before this, so there is something to approve",
           });
       } else if (step.to === "email_sender" && !context.startsFromEmail) {
         issues.push({
           stepId: step.id,
+          code: "email_sender",
           message: "Only a routine that starts from email can reply to the sender",
         });
       }

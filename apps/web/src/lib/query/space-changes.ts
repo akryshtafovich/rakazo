@@ -62,6 +62,10 @@ const READS: Record<ReadChangeKind, readonly Procedure[]> = {
   routines: [
     ["routines", "list"],
     ["routines", "listForMentions"],
+    ["routines", "space"],
+    ["routines", "waiting"],
+    ["routines", "chainRun"],
+    ["routines", "chainRuns"],
     ["calendar", "range"],
   ],
   nativeCalendar: [],

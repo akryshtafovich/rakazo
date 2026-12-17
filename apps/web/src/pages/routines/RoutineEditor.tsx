@@ -18,6 +18,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, X } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router-dom";
 import { useIdentityConfirmation } from "../../components/account/ConfirmIdentityDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useSpaceQueries } from "../../lib/query/query";
@@ -247,21 +248,31 @@ export function RoutineEditor({
           />
         </Field>
 
-        <Field className="mt-5">
-          <FieldLabel htmlFor={`${fieldId}-prompt`} className="font-normal text-muted-foreground">
-            <Trans>Instruction</Trans>
-          </FieldLabel>
-          <Textarea
-            id={`${fieldId}-prompt`}
-            value={draft.prompt}
-            placeholder={t`What should this routine do each time it runs?`}
-            onChange={(e) => onChange({ ...draft, prompt: e.target.value })}
-            // Focus reveals a textarea's caret line, not its box, which would leave the top border
-            // under the panel header.
-            onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest" })}
-            rows={4}
-          />
-        </Field>
+        {editing?.stepped ? (
+          // Its steps hold what it does; they are built in Routines.
+          <Link
+            to={`/app/routines/${editing.id}`}
+            className="mt-5 block text-body underline underline-offset-4"
+          >
+            <Trans>Edit its steps</Trans>
+          </Link>
+        ) : (
+          <Field className="mt-5">
+            <FieldLabel htmlFor={`${fieldId}-prompt`} className="font-normal text-muted-foreground">
+              <Trans>Instruction</Trans>
+            </FieldLabel>
+            <Textarea
+              id={`${fieldId}-prompt`}
+              value={draft.prompt}
+              placeholder={t`What should this routine do each time it runs?`}
+              onChange={(e) => onChange({ ...draft, prompt: e.target.value })}
+              // Focus reveals a textarea's caret line, not its box, which would leave the top border
+              // under the panel header.
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest" })}
+              rows={4}
+            />
+          </Field>
+        )}
 
         <div className="mt-5 text-body text-muted-foreground">
           <div className="flex items-center gap-2">

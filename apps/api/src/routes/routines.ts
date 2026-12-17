@@ -375,6 +375,27 @@ export function routinesRoutes(ctx: RouterContext) {
           routines: views.filter((routine) => routine.botId === bot.id),
         }));
       }),
+      space: authed.routines.space.handler(async ({ context }) => {
+        const { actor } = context;
+        const spaceOwner = await safeIsSpaceOwner(deps.prisma, actor);
+        const bots = await deps.prisma.bot.findMany({
+          where: {
+            spaceId: actor.spaceId,
+            archivedAt: null,
+            AND: [visibleBotWhere(actor.userId, spaceOwner)],
+          },
+          select: { id: true, userId: true },
+        });
+        const rows = await deps.prisma.routine.findMany({
+          where: {
+            botId: { in: bots.map((bot) => bot.id) },
+            spaceId: actor.spaceId,
+            AND: [routineActorVisibleWhere(actor.userId)],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        });
+        return routineViews(deps, actor, rows, new Map(bots.map((bot) => [bot.id, bot.userId])));
+      }),
       history: authed.routines.history.handler(async ({ context, input }) =>
         listRoutineRuns(deps.prisma, context.actor, input.routineId, input.before, input.limit),
       ),
@@ -442,7 +463,7 @@ export function routinesRoutes(ctx: RouterContext) {
           },
         });
         if (!existing) throw new ORPCError("NOT_FOUND");
-        if (existing.steps != null && input.prompt !== undefined) {
+        if (existing.steps != null && input.prompt !== undefined && input.prompt !== existing.prompt) {
           throw new ClientError("BAD_REQUEST", "This routine is made of steps. Edit its steps.");
         }
         if (existing.steps != null && input.active && existing.liveVersion === 0) {
