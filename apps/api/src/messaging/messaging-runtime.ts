@@ -8,7 +8,12 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import { createAdapterContext } from "@rakazo/adapter-kit";
-import type { MessagingDelivery, MessagingInstallations, TeamChat } from "@rakazo/adapters";
+import type {
+  MessagingDelivery,
+  MessagingInstallations,
+  RoutineChainDeps,
+  TeamChat,
+} from "@rakazo/adapters";
 import {
   applyMessagingOutboundStatus,
   createMessagingTeamChatHistory,
@@ -107,6 +112,7 @@ export async function startMessagingRuntime({
   messagingInstallations,
   delivery,
   teamChat,
+  routineChains,
 }: {
   app: Hono;
   prisma: PrismaClient;
@@ -120,6 +126,7 @@ export async function startMessagingRuntime({
   messagingInstallations: MessagingInstallations | undefined;
   delivery: MessagingDelivery;
   teamChat: TeamChat;
+  routineChains?: RoutineChainDeps;
 }): Promise<{ stopReceiving: () => Promise<void>; stop: () => Promise<void> }> {
   // Shared with stop so a shutdown during retry delays does not restart polling.
   let messagingStopped = false;
@@ -132,6 +139,7 @@ export async function startMessagingRuntime({
   });
   const inboundDeps = {
     prisma,
+    routineChains,
     events,
     jobs,
     delivery,

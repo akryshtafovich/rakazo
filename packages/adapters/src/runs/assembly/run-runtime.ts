@@ -465,6 +465,8 @@ export function createRunRuntime(
     mediaGeneration: deps.mediaGeneration,
     phoneCalls: deps.phoneCalls,
     maxUploadSizeBytes: env.maxUploadSizeBytes,
+    email: executorDeps.email,
+    inboundEmailDomain: env.inboundEmailDomain,
     lifecycleEmail,
     meetingWork,
     meetingCalendarSync:

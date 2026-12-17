@@ -29,6 +29,7 @@ import {
 import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { protectedComputerLifecycleRefusal } from "../../providers/computer/desktop/desktop-command-guard.js";
+import { advanceChainRun } from "../../routines/chain/chain-runs.js";
 import { findPendingRoutineTick, routineTimerNonce } from "../../routines/routine-coalescing.js";
 import {
   deleteEndedRoutine,
@@ -288,9 +289,37 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     // the already-loaded list.
     const current = await tx.routine.findUnique({
       where: { id: routine.id },
-      select: { prompt: true, modelProvider: true, modelId: true, thinkingLevel: true },
+      select: {
+        prompt: true,
+        modelProvider: true,
+        modelId: true,
+        thinkingLevel: true,
+        steps: true,
+        liveVersion: true,
+      },
     });
     if (!current) return null;
+    // A routine made of steps runs them as a chain; the occurrence is claimed above, once.
+    if (current.steps != null) {
+      const chain = await tx.routineChainRun.create({
+        data: {
+          spaceId: routine.spaceId,
+          routineId: routine.id,
+          userId: routine.userId,
+          botId: bot.id,
+          version: current.liveVersion,
+          steps: current.steps,
+          state: {},
+          status: "running",
+          startEvent: {
+            kind: watchTick ? "watch" : "schedule",
+            text: watchTick?.run ? watchTick.note.trim() : `Scheduled for ${scheduledFor}.`,
+          },
+        },
+        select: { id: true },
+      });
+      return { chainRunId: chain.id };
+    }
     const routinePrompt =
       expandSkillReferencesInPrompt(current.prompt, skillRecords) +
       (watchTick?.run ? watchTick.note : "");
@@ -375,6 +404,11 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
     timerNonce ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
   );
   if (!claimed) return;
+  if (claimed !== "skipped" && claimed.chainRunId !== undefined) {
+    await advanceChainRun(deps, claimed.chainRunId);
+    if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+    return;
+  }
   if (claimed === "skipped") {
     if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
     else if (routine.endsAt) {

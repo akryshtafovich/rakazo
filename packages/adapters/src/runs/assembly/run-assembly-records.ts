@@ -6,7 +6,12 @@ import {
   spaceToolAllowed,
   spaceToolKey,
 } from "@rakazo/contracts";
-import { BACKGROUND_HELPER_TRIGGER, isMessagingChannelRun, messagingChannelId } from "@rakazo/core";
+import {
+  BACKGROUND_HELPER_TRIGGER,
+  isMessagingChannelRun,
+  messagingChannelId,
+  ROUTINE_STEP_TRIGGER,
+} from "@rakazo/core";
 import {
   connectionListIn,
   effectiveMemoryScope,
@@ -159,7 +164,7 @@ export function runHistoryReach(run: {
   trigger: string;
   routine?: { inChat: boolean } | null;
 }): HistoryReach {
-  if (run.trigger === "created") return "none";
+  if (run.trigger === "created" || run.trigger === ROUTINE_STEP_TRIGGER) return "none";
   if (run.trigger !== "routine") return "all";
   if (!run.routine) return "none";
   return run.routine.inChat ? "all" : "recent";

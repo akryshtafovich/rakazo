@@ -5,6 +5,7 @@ import {
   displayName,
   isBackgroundRunTrigger,
   plainTextFromMarkdown,
+  ROUTINE_STEP_TRIGGER,
   redactSecrets,
   truncatedPlainText,
   truncatePlainText,
@@ -121,7 +122,7 @@ async function runNotice(
 }
 
 export async function notifyRun(
-  deps: ExecutorDeps,
+  deps: Pick<ExecutorDeps, "prisma" | "events" | "notifications">,
   run: {
     spaceId: string;
     userId: string;
@@ -464,6 +465,7 @@ export function runSendsFinishNotification(trigger: string): boolean {
   return (
     trigger !== "created" &&
     trigger !== BACKGROUND_HELPER_TRIGGER &&
+    trigger !== ROUTINE_STEP_TRIGGER &&
     !isBackgroundRunTrigger(trigger)
   );
 }
@@ -496,7 +498,7 @@ export function completionMarksUnread(
   userFacingPeerReply = false,
 ): boolean {
   if (trigger === "bot_message") return userFacingPeerReply;
-  if (isBackgroundRunTrigger(trigger)) return false;
+  if (isBackgroundRunTrigger(trigger) || trigger === ROUTINE_STEP_TRIGGER) return false;
   return (
     (trigger !== "routine" && trigger !== "reaction" && trigger !== "webhook") || Boolean(text)
   );

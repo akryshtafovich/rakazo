@@ -8,8 +8,9 @@ routine safely and nothing new starts acting before the owner turns it on.
 ## ADDED Requirements
 
 ### Requirement: Edits change the draft, not the live version
-A routine SHALL have at most one live version and at most one draft. Saving changes to a routine
-that has a live version SHALL store them as the draft and SHALL NOT change what its runs do.
+A routine SHALL have at most one live chain of steps and at most one draft chain. Saving changed
+steps of a routine that has a live chain SHALL store them as the draft and SHALL NOT change what
+its runs do. Its name and its start settings apply at once, as they do today.
 
 #### Scenario: Edit a routine that is on
 - **GIVEN** a routine that is on

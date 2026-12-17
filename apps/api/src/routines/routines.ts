@@ -17,12 +17,14 @@ import {
   canonicalPiProviderId,
   RoutineEmailSendersSchema,
   RoutineEventFiltersSchema,
+  RoutineStepsSchema,
 } from "@rakazo/contracts";
 import {
   ClientError,
   displayName,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
+  legacyRoutineChain,
   nextCronDateAcrossStrict,
   routineScheduleDelayed,
 } from "@rakazo/core";
@@ -133,8 +135,24 @@ export function mapRoutine(row: {
   nextRunAt: Date | null;
   endsAt: Date | null;
   createdAt: Date;
+  steps?: unknown;
+  draftSteps?: unknown;
+  liveVersion?: number;
 }): Routine {
+  const steps = row.steps == null ? null : RoutineStepsSchema.safeParse(row.steps).data;
+  const draftSteps =
+    row.draftSteps == null ? null : (RoutineStepsSchema.safeParse(row.draftSteps).data ?? null);
   return {
+    // A routine without steps reads as one bot step; editing it in steps makes it a stepped one.
+    steps:
+      steps ??
+      legacyRoutineChain({
+        ...row,
+        thinkingLevel: (row.thinkingLevel as Routine["thinkingLevel"]) ?? null,
+      }),
+    draftSteps,
+    live: steps != null ? (row.liveVersion ?? 0) > 0 : true,
+    stepped: steps != null,
     id: row.id,
     botId: row.botId,
     name: row.name,

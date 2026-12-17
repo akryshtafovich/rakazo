@@ -3,6 +3,7 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   isBackgroundRunTrigger,
   isConversationalRun,
+  ROUTINE_STEP_TRIGGER,
 } from "@rakazo/core";
 import { messageUserMaxLength } from "../lifecycle/user-progress.js";
 import { NO_RESPONSE } from "./silent-reply.js";
@@ -47,9 +48,14 @@ export function runPromotesMidTurnNarration(trigger: string): boolean {
     trigger !== "routine" &&
     trigger !== "webhook" &&
     trigger !== "bot_message" &&
+    trigger !== ROUTINE_STEP_TRIGGER &&
     !isBackgroundRunTrigger(trigger)
   );
 }
+
+/** A routine step's final reply is its result: the next step and the owner read it. */
+const ROUTINE_STEP_REPLY_GUIDANCE =
+  "This is one step of a routine. Your final reply is the step's result, which the next step and the owner read. Write the result itself, complete and plain, without a greeting or an offer of more help. Use the existing ask or approval mechanism when you need the owner.";
 
 export const TICKET_SILENT_REPLY_GUIDANCE =
   "Ticket work is reported on the board, not in chat. Put updates and results in ticket_comment and keep the ticket status current with ticket_update. Use the existing ask or approval mechanism when user input is needed. Leave the final reply empty.";
@@ -77,6 +83,7 @@ export function runReplyMode(
 export function runReplyGuidance(trigger: string, replyMode: ReplyMode = "chat"): string {
   if (replyMode === "messages") return messagesModeReplyGuidance();
   if (trigger === "reaction") return REACTION_SILENT_REPLY_GUIDANCE;
+  if (trigger === ROUTINE_STEP_TRIGGER) return ROUTINE_STEP_REPLY_GUIDANCE;
   if (isBackgroundRunTrigger(trigger)) return TICKET_SILENT_REPLY_GUIDANCE;
   return runAllowsSilentEmpty(trigger) ? ROUTINE_SILENT_REPLY_GUIDANCE : longWorkProgressGuidance();
 }

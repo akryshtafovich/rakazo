@@ -1,0 +1,250 @@
+import { ORPCError } from "@orpc/server";
+import { routineWakeupJob } from "@rakazo/adapter-kit";
+import type { RoutineChainDeps } from "@rakazo/adapters";
+import { answerChainRun, chainRunView, parseRoutineWatch, startChainRun } from "@rakazo/adapters";
+import type { Actor, Routine, RoutineStep } from "@rakazo/contracts";
+import {
+  CreateRoutineInput,
+  ROUTINE_CHAIN_RUNS_PAGE_SIZE,
+  RoutineStepsSchema,
+} from "@rakazo/contracts";
+import { allRoutineSteps, ClientError, legacyRoutineChain, routineChainIssues } from "@rakazo/core";
+import { Prisma, safeIsSpaceOwner, visibleBotWhere } from "@rakazo/db";
+import { routineNextRunAt, routineView } from "../routines/routines.js";
+import type { RouterContext } from "./context.js";
+
+type BotThinking = Extract<RoutineStep, { kind: "bot" }>["thinkingLevel"];
+
+type CreateRoutine = (
+  actor: Actor,
+  input: CreateRoutineInput,
+  steps?: RoutineStep[],
+) => Promise<Routine>;
+
+/** The text older clients and the routine list show for a routine made of steps. */
+function stepsSummary(steps: readonly RoutineStep[], fallback: string): string {
+  const first = allRoutineSteps(steps).find((step) => step.kind === "bot");
+  return first?.kind === "bot" && first.instruction.trim() ? first.instruction : fallback;
+}
+
+export function routineChainDeps(deps: RouterContext["deps"]): RoutineChainDeps {
+  return {
+    prisma: deps.prisma,
+    jobs: deps.jobs,
+    events: deps.events,
+    notifications: deps.notifications,
+    email: deps.botEmail,
+    inboundEmailDomain: deps.env.inboundEmailDomain,
+  };
+}
+
+export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRoutine) {
+  const { deps, authed } = ctx;
+
+  /** Only a routine's owner builds, tests or answers it. */
+  async function ownedRoutine(actor: Actor, routineId: string) {
+    const routine = await deps.prisma.routine.findFirst({
+      where: {
+        id: routineId,
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        bot: { archivedAt: null },
+      },
+    });
+    if (!routine) throw new ORPCError("NOT_FOUND");
+    return routine;
+  }
+
+  async function assertSteps(
+    actor: Actor,
+    steps: RoutineStep[],
+    startsFromEmail: boolean,
+  ): Promise<void> {
+    const shape = RoutineStepsSchema.safeParse(steps);
+    if (!shape.success) {
+      throw new ClientError("BAD_REQUEST", shape.error.issues[0]?.message ?? "Check the steps.");
+    }
+    const isOwner = await safeIsSpaceOwner(deps.prisma, actor);
+    const bots = await deps.prisma.bot.findMany({
+      where: {
+        spaceId: actor.spaceId,
+        archivedAt: null,
+        ...visibleBotWhere(actor.userId, isOwner),
+      },
+      select: { id: true },
+    });
+    const [issue] = routineChainIssues(steps, {
+      usableBotIds: new Set(bots.map((bot) => bot.id)),
+      startsFromEmail,
+    });
+    if (issue) throw new ClientError("BAD_REQUEST", issue.message);
+  }
+
+  async function changed(actor: Actor, routineId: string): Promise<Routine> {
+    await deps.events.publishSpaceChange?.(actor.spaceId, "routines");
+    const row = await ownedRoutine(actor, routineId);
+    return routineView(deps, actor, row);
+  }
+
+  return {
+    createDraft: authed.routines.createDraft.handler(async ({ context, input }) => {
+      const { steps, ...settings } = input;
+      await assertSteps(context.actor, steps, settings.emailSenders != null);
+      const routine = CreateRoutineInput.parse({
+        ...settings,
+        prompt: stepsSummary(steps, settings.name),
+        active: false,
+        notify: false,
+        inChat: false,
+      });
+      return createRoutine(context.actor, routine, steps);
+    }),
+    saveDraft: authed.routines.saveDraft.handler(async ({ context, input }) => {
+      const routine = await ownedRoutine(context.actor, input.routineId);
+      await assertSteps(context.actor, input.steps, routine.emailSenders != null);
+      await deps.prisma.routine.update({
+        where: { id: routine.id },
+        data: {
+          draftSteps: input.steps as Prisma.InputJsonValue,
+          // A routine from before steps keeps running its prompt as its live step until Update.
+          ...(routine.steps == null
+            ? {
+                steps: legacyRoutineChain({
+                  ...routine,
+                  thinkingLevel: routine.thinkingLevel as BotThinking,
+                }) as Prisma.InputJsonValue,
+                liveVersion: 1,
+              }
+            : {}),
+        },
+      });
+      return changed(context.actor, routine.id);
+    }),
+    publish: authed.routines.publish.handler(async ({ context, input }) => {
+      const routine = await ownedRoutine(context.actor, input.routineId);
+      const draft = RoutineStepsSchema.safeParse(routine.draftSteps).data;
+      if (draft) await assertSteps(context.actor, draft, routine.emailSenders != null);
+      if (!draft && routine.liveVersion === 0)
+        throw new ClientError("BAD_REQUEST", "Add steps before turning it on.");
+      const turnOn = input.turnOn && !routine.active;
+      const nextRunAt = turnOn
+        ? routineNextRunAt({
+            ...CreateRoutineInput.parse({
+              botId: routine.botId,
+              name: routine.name,
+              prompt: routine.prompt,
+              crons: routine.crons,
+              timezone: routine.timezone,
+              active: true,
+            }),
+            watch: parseRoutineWatch(routine.watch),
+          })
+        : undefined;
+      await deps.prisma.routine.update({
+        where: { id: routine.id },
+        data: {
+          ...(draft
+            ? {
+                steps: draft as Prisma.InputJsonValue,
+                draftSteps: Prisma.DbNull,
+                liveVersion: { increment: 1 },
+                prompt: stepsSummary(draft, routine.name),
+              }
+            : {}),
+          ...(turnOn ? { active: true, nextRunAt: nextRunAt ?? null } : {}),
+        },
+      });
+      if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
+      return changed(context.actor, routine.id);
+    }),
+    discardDraft: authed.routines.discardDraft.handler(async ({ context, input }) => {
+      const routine = await ownedRoutine(context.actor, input.routineId);
+      // A routine never turned on has nothing else to go back to.
+      if (routine.liveVersion > 0) {
+        await deps.prisma.routine.update({
+          where: { id: routine.id },
+          data: { draftSteps: Prisma.DbNull },
+        });
+      }
+      return changed(context.actor, routine.id);
+    }),
+    test: authed.routines.test.handler(async ({ context, input }) => {
+      const routine = await ownedRoutine(context.actor, input.routineId);
+      const live = RoutineStepsSchema.safeParse(routine.steps).data;
+      const draft = RoutineStepsSchema.safeParse(routine.draftSteps).data;
+      const steps =
+        (input.version === "draft" ? (draft ?? live) : live) ??
+        legacyRoutineChain({
+          ...routine,
+          thinkingLevel: routine.thinkingLevel as BotThinking,
+        });
+      const id = await startChainRun(routineChainDeps(deps), {
+        routine,
+        steps,
+        version: routine.liveVersion,
+        test: true,
+        event: { kind: "test", text: input.sample || "A test run, started by hand." },
+      });
+      await deps.events.publishSpaceChange?.(context.actor.spaceId, "routines");
+      const row = await deps.prisma.routineChainRun.findUniqueOrThrow({ where: { id } });
+      return chainRunView(row);
+    }),
+    answer: authed.routines.answer.handler(async ({ context, input }) => {
+      const outcome = await answerChainRun(routineChainDeps(deps), {
+        ...input,
+        userId: context.actor.userId,
+      });
+      const row = await deps.prisma.routineChainRun.findFirstOrThrow({
+        where: {
+          id: input.chainRunId,
+          spaceId: context.actor.spaceId,
+          userId: context.actor.userId,
+        },
+      });
+      return { alreadyAnswered: outcome.alreadyAnswered, run: chainRunView(row) };
+    }),
+    chainRun: authed.routines.chainRun.handler(async ({ context, input }) => {
+      const row = await deps.prisma.routineChainRun.findFirst({
+        where: {
+          id: input.chainRunId,
+          spaceId: context.actor.spaceId,
+          userId: context.actor.userId,
+        },
+      });
+      if (!row) throw new ORPCError("NOT_FOUND");
+      return chainRunView(row);
+    }),
+    chainRuns: authed.routines.chainRuns.handler(async ({ context, input }) => {
+      await ownedRoutine(context.actor, input.routineId);
+      const limit = input.limit ?? ROUTINE_CHAIN_RUNS_PAGE_SIZE;
+      const rows = await deps.prisma.routineChainRun.findMany({
+        where: {
+          routineId: input.routineId,
+          spaceId: context.actor.spaceId,
+          ...(input.before ? { createdAt: { lt: new Date(input.before) } } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        take: limit + 1,
+      });
+      const page = rows.slice(0, limit);
+      return {
+        runs: page.map(chainRunView),
+        next: rows.length > limit ? (page.at(-1)?.createdAt.toISOString() ?? null) : null,
+      };
+    }),
+    waiting: authed.routines.waiting.handler(async ({ context }) => {
+      const rows = await deps.prisma.routineChainRun.findMany({
+        where: { spaceId: context.actor.spaceId, userId: context.actor.userId, status: "waiting" },
+        orderBy: { updatedAt: "desc" },
+        take: 50,
+        include: { routine: { select: { name: true, botId: true } } },
+      });
+      return rows.map((row) => ({
+        routineId: row.routineId,
+        routineName: row.routine.name,
+        botId: row.routine.botId,
+        run: chainRunView(row),
+      }));
+    }),
+  };
+}

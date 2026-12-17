@@ -126,6 +126,26 @@ runs only on items or events it can confirm match.
 A recurring timer skips new runs while an earlier run from that timer is still active. If it is
 waiting for your input, answer in the chat where the question appeared to continue that run.
 
+## Routines made of steps
+
+A routine can be a chain of steps instead of one prompt:
+
+- **Bot step**: one of your bots does an instruction. It sees what started the run and the
+  results of the earlier steps.
+- **Condition**: a yes-or-no question about the run so far. Each answer has its own steps, which
+  rejoin the chain afterwards unless that branch ends the run.
+- **Ask me**: the run waits for you. You can approve, edit the result, or stop the run.
+- **Send**: posts the latest result in your chat, emails it to you or to the sender of the mail
+  that started the run, or sends you a notification.
+
+Edited steps are saved as a draft. The routine keeps running its live steps until you choose
+**Update**, or you can discard the draft. Its name and start settings change at once. A new
+routine stays off until you turn it on.
+
+A test runs the draft or the live steps on a sample. Send steps only say what they would do, but
+bot steps use their tools and approvals as in a real run. Each step runs in its bot's chat with
+you, quietly, so approvals and questions show there.
+
 ## On mobile
 
 The mobile app lists a bot's routines from its profile. Tap **+** to create one. Tapping a routine

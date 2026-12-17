@@ -12,6 +12,7 @@ import {
   isBackgroundRunTrigger,
   isQuietPeerUpdate,
   quietDelegatedReplyBlocks,
+  ROUTINE_STEP_TRIGGER,
   redactSecrets,
   withoutLastToolStepNotes,
 } from "@rakazo/core";
@@ -27,6 +28,7 @@ import {
   returnDelegatedReplyQuietly,
 } from "../../messaging/bot-messages.js";
 import { BROADCAST_TEAM_CHAT_REPLY } from "../../messaging/team-chat/team-chat-tools.tool-definition.js";
+import { settleChainStep } from "../../routines/chain/chain-runs.js";
 import { clearRoutineBackoff } from "../../routines/routine-backoff.js";
 import { deleteSpentRoutine } from "../../routines/routine-end.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
@@ -235,6 +237,11 @@ export async function completeRun(ctx: RunContext) {
   if (run.trigger === BACKGROUND_HELPER_TRIGGER) {
     await returnHelperOutcome(deps, run, { status: "completed", text }).catch((error) =>
       getLogger().error("background helper result return", error),
+    );
+  }
+  if (run.trigger === ROUTINE_STEP_TRIGGER) {
+    await settleChainStep(deps, run, { status: "completed", text }).catch((error) =>
+      getLogger().error("routine step result return", error),
     );
   }
   const notifyBody = completionNotificationPreview(text);

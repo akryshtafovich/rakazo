@@ -8,12 +8,13 @@ and one `runs` row with `trigger: "routine"`. An event (webhook, Git, email, cha
 create a routine run: `deliverWebhookEvent` posts one user message to the bot that lists every
 matched routine's prompt, so those runs carry no `routineId`.
 
-The product already runs a bot unattended in a hidden thread and collects its result: the
-background helper (`packages/adapters/src/tasks/background-helpers.ts`). It creates a thread with
-`helperBotId`, a task and a run with a keyed `clientNonce`; `run-complete.ts`, `run-fail.ts` and
-`run-lifecycle.ts` return the outcome when the run settles, guarded by `runs.botOutcomeReturnedAt`,
-and `job-reconciler.ts` returns any outcome a crash left behind. A step of a routine needs the
-same thing, so steps reuse that path instead of a new executor.
+The product already collects a run's result when it settles: the background helper
+(`packages/adapters/src/tasks/background-helpers.ts`) is returned from `run-complete.ts`,
+`run-fail.ts` and `run-lifecycle.ts`, guarded by `runs.botOutcomeReturnedAt`, and
+`job-reconciler.ts` returns any outcome a crash left behind. Steps reuse that return path. They do
+not reuse the helper's hidden thread: a bot step that needs an approval would ask where nobody
+looks. A step runs in its bot's normal chat with the owner (`routineHomeThreadId`), as routine
+runs do today, under a quiet trigger.
 
 ## Goals / Non-Goals
 
@@ -64,8 +65,8 @@ branch marked `end` ends the run.
 - `startChainRun(deps, routine, event, { test })` inserts the chain run, then advances it.
 - `advanceChainRun(deps, chainRunId)` locks the chain run row `FOR UPDATE`, asks `nextSteps`, and
   in the same transaction records the decision:
-  - bot step or condition: creates a helper-style thread (`helperBotId` = the step's bot,
-    `userId` = the routine owner, `memberUserId` copied from the routine), a task whose prompt
+  - bot step or condition: in the step bot's chat with the owner (`routineHomeThreadId`), a task
+    whose prompt
     comes from `routine-step.prompt.ts` (the step's instruction, the start event, and the earlier
     results), and a run with `trigger: "routine_step"`, `routineId`, `routineChainRunId`,
     `routineStepId`, the step's model pin, and `clientNonce routine-step:<chainRunId>:<stepId>`;
@@ -75,6 +76,8 @@ branch marked `end` ends the run.
   - end: sets the final status.
   After commit it wakes the new run, or delivers the send, and publishes the `routines` space
   change so clients re-read.
+- The `routine_step` trigger is quiet: non-conversational, reads no chat history, marks nothing
+  unread and sends no finish notification. Approvals and questions still show in that chat.
 - `settleChainStep(deps, run, outcome)` is called next to `returnHelperOutcome` in
   `run-complete.ts`, `run-fail.ts` and `run-lifecycle.ts` when `run.trigger === "routine_step"`,
   and by the reconciler for settled step runs with `botOutcomeReturnedAt IS NULL`. It claims
@@ -134,7 +137,7 @@ use steps.
   and run its `prompt`. Chain routines can only be made through the new RPCs, which the previous
   release does not serve, and a draft-only routine is off, so the window only affects routines
   created after the new release is live and before the old one stops. Accepted.
-- **One helper thread per step** adds rows. They go with the bot, like helper threads today.
+- **A step waits behind an active run in its bot's chat**, as routine runs do today.
 - **Test runs use real tools in bot steps**, as the spec says; the screen must say so.
 - **Conditions cost a model call.** Accepted; a cheap model can be pinned on the step later.
 

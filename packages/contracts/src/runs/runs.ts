@@ -54,6 +54,7 @@ export const RUN_TRIGGERS = [
   "tickets",
   "helper",
   "helper_result",
+  "routine_step",
 ] as const;
 export const RunTriggerSchema = z.enum(RUN_TRIGGERS);
 export type RunTrigger = z.infer<typeof RunTriggerSchema>;

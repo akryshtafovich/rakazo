@@ -11,6 +11,8 @@ export interface BackgroundJobPayloads {
   "routine.wakeup": { routineId: string; scheduledFor: string };
   /** Run a failed routine run once more; the payload names the failed run. */
   "routine.retry": { runId: string };
+  /** Backup for a routine run made of steps: finishes a send step a crash interrupted. */
+  "routine.chain": { chainRunId: string };
   "computer.sleep": { computerId: string };
   /** Tell an API caller's callback address that its task settled; rechecks until it does. */
   "task.callback": { taskId: string };
@@ -284,6 +286,7 @@ const payloadSchemas = {
     scheduledFor: z.string().datetime({ offset: true }),
   }),
   "routine.retry": z.object({ runId: z.string().min(1) }),
+  "routine.chain": z.object({ chainRunId: z.string().min(1) }),
   "computer.update": z.object({ updateId: z.string().min(1) }),
   "computer.sleep": z.object({ computerId: z.string().min(1) }),
   "task.callback": z.object({ taskId: z.string().min(1) }),
@@ -569,6 +572,19 @@ export function routineWakeupJob(routineId: string, scheduledFor: Date): Backgro
     payload: { routineId, scheduledFor: scheduledFor.toISOString() },
     availableAt: scheduledFor,
     replaceKey: routineJobKey(routineId),
+  };
+}
+
+export function routineChainJobKey(chainRunId: string): string {
+  return `routine.chain:${chainRunId}`;
+}
+
+export function routineChainJob(chainRunId: string, availableAt: Date): BackgroundJob {
+  return {
+    name: "routine.chain",
+    payload: { chainRunId },
+    availableAt,
+    replaceKey: routineChainJobKey(chainRunId),
   };
 }
 

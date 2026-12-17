@@ -1,6 +1,6 @@
 import type { JobPublisher, SecretStore } from "@rakazo/adapter-kit";
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
-import type { InboundSource } from "@rakazo/adapters";
+import type { InboundSource, RoutineChainDeps } from "@rakazo/adapters";
 import {
   inboundDeliveryClientNonce,
   inboundRoutineModelPin,
@@ -10,9 +10,11 @@ import {
   linkedChatThread,
   OwnerChatMovedError,
   ownerChatThreadId,
+  startChainRun,
   wakeRun,
 } from "@rakazo/adapters";
-import type { MessageBlock, RoutineEmailSenders } from "@rakazo/contracts";
+import type { MessageBlock, RoutineChainEvent, RoutineEmailSenders } from "@rakazo/contracts";
+import { RoutineStepsSchema } from "@rakazo/contracts";
 import type { RoutineEvent } from "@rakazo/core";
 import { inboundRoutineBlock, jsonEventField } from "@rakazo/core";
 import type { Prisma, PrismaClient, SendUserMessageInput } from "@rakazo/db";
@@ -22,6 +24,7 @@ import {
   isPrivateBot,
   SpaceDeletionInProgressError,
 } from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
 import type { Context } from "hono";
 
 export const WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
@@ -51,6 +54,8 @@ export type WebhookDeps = {
   secrets: SecretStore;
   events: WebhookEvents;
   jobs: Pick<JobPublisher, "enqueue">;
+  /** Runs routines made of steps; absent, those routines start nothing from an event. */
+  routineChains?: RoutineChainDeps;
 };
 
 export type WebhookTarget = {
@@ -332,6 +337,9 @@ export function findInboundRoutines(
       thinkingLevel: true,
       eventFilters: true,
       memberUserId: true,
+      userId: true,
+      steps: true,
+      liveVersion: true,
     },
     orderBy: { updatedAt: "desc" },
   });
@@ -357,12 +365,18 @@ export function inboundRoutineOwnerWhere(
 }
 
 export async function deliverWebhookEvent(
-  deps: Pick<WebhookDeps, "events" | "jobs"> & Partial<Pick<WebhookDeps, "prisma">>,
+  deps: Pick<WebhookDeps, "events" | "jobs"> &
+    Partial<Pick<WebhookDeps, "prisma" | "routineChains">>,
   target: InboundTarget,
   input: {
     prompt: string;
     attachmentBlocks?: Extract<MessageBlock, { kind: "file" | "image" }>[];
+    /** The mail a routine starts from, so a step can answer its sender. */
+    email?: { from: string; subject: string; botEmailMessageId: string };
     routines: Array<{
+      id?: string;
+      steps?: unknown;
+      liveVersion?: number;
       memberUserId: string | null;
       name: string;
       prompt: string;
@@ -381,6 +395,13 @@ export async function deliverWebhookEvent(
   },
 ) {
   const owner = { botId: target.bot.id, spaceId: target.bot.spaceId, userId: target.bot.userId };
+  // Routines made of steps run as their own chains; the rest share one turn in the chat.
+  const chained = input.routines.filter((routine) => routine.steps != null && routine.id);
+  if (chained.length) {
+    await startInboundChains(deps.routineChains, owner, chained, input);
+    input = { ...input, routines: input.routines.filter((routine) => !chained.includes(routine)) };
+    if (!input.routines.length) return { ok: true as const, ignored: false as const };
+  }
   const send = async (threadId: string, memberUserId?: string | null) => {
     const routines = input.routines.filter(
       (routine) =>
@@ -476,4 +497,48 @@ export async function deliverWebhookEvent(
   }
 
   return { ok: true as const, messageId: sent.messageId, runId: sent.runId, seq: sent.seq };
+}
+
+const CHAIN_EVENT_KIND = {
+  webhook: "webhook",
+  github: "git",
+  email: "email",
+  messaging: "chat",
+} as const satisfies Record<InboundSource, RoutineChainEvent["kind"]>;
+
+async function startInboundChains(
+  deps: RoutineChainDeps | undefined,
+  owner: { botId: string; spaceId: string; userId: string },
+  routines: ReadonlyArray<{
+    id?: string;
+    steps?: unknown;
+    liveVersion?: number;
+    memberUserId: string | null;
+  }>,
+  input: {
+    prompt: string;
+    source: InboundSource;
+    idempotencyKey?: string;
+    email?: { from: string; subject: string; botEmailMessageId: string };
+  },
+): Promise<void> {
+  if (!deps) {
+    getLogger().warn("routine with steps started by an event on a server without its engine");
+    return;
+  }
+  for (const routine of routines) {
+    const steps = RoutineStepsSchema.safeParse(routine.steps);
+    if (!routine.id || !steps.success) continue;
+    await startChainRun(deps, {
+      routine: { id: routine.id, ...owner },
+      steps: steps.data,
+      version: routine.liveVersion ?? 0,
+      event: {
+        kind: CHAIN_EVENT_KIND[input.source],
+        text: input.prompt,
+        ...(input.email ? { email: input.email } : {}),
+      },
+      ...(input.idempotencyKey ? { startKey: `${input.source}:${input.idempotencyKey}` } : {}),
+    });
+  }
 }

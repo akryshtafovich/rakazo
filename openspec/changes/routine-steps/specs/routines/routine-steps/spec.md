@@ -64,7 +64,7 @@ the sender SHALL be allowed only when the routine starts from email.
 
 ### Requirement: Chains have limits
 A chain SHALL contain at most 30 steps counted across all branches, and conditions SHALL nest at
-most 3 deep. Text fields SHALL keep the length limits routine prompts have today.
+most 3 deep. An instruction SHALL hold at most 8,000 characters and a question at most 500.
 
 #### Scenario: Too many steps
 - **WHEN** the owner saves a chain with 31 steps
