@@ -9,6 +9,7 @@ import {
 import { isDatabaseUnavailable, recordUsage } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
+import { routineToolStepCall } from "../../routines/chain/chain-runs.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
 import { backgroundHelpersAllowed, HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
@@ -38,6 +39,7 @@ import {
   offeredFleetTools,
 } from "../tools/run-tool-selection.js";
 import { applyTool } from "../tools/run-tools.js";
+import { runFixedToolCall } from "./run-tool-step.js";
 import { consumeRunEvents } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
 import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-completion-audit.js";
@@ -77,11 +79,16 @@ export async function runModelTurn(
         }),
       )
       .catch((error: unknown) => getLogger().warn("run.prompt_version_failed", { error }));
-    const runtimeEvents = deps.runtime.run(modelTurnRequest(services, hold, turn), {
-      ...context,
-      signal: AbortSignal.any([context.signal, ctx.runtimeAbortController.signal]),
-    });
-    if (await consumeRunEvents(ctx, runtimeEvents)) return;
+    const fixedCall = await routineToolStepCall(deps.prisma, ctx.run);
+    if (fixedCall) {
+      if (await runFixedToolCall(ctx, fixedCall)) return;
+    } else {
+      const runtimeEvents = deps.runtime.run(modelTurnRequest(services, hold, turn), {
+        ...context,
+        signal: AbortSignal.any([context.signal, ctx.runtimeAbortController.signal]),
+      });
+      if (await consumeRunEvents(ctx, runtimeEvents)) return;
+    }
     if (await interruptedByShutdown()) return;
     await completeRun(ctx);
   } catch (turnError) {

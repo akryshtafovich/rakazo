@@ -16,6 +16,7 @@ import {
   ClientError,
   conditionAnswer,
   earlierRoutineResults,
+  fillRoutineTemplates,
   findRoutineStep,
   nextRoutineStep,
   parseConditionAnswer,
@@ -265,13 +266,13 @@ async function advanceOnce(
 async function createStepRun(
   tx: Tx,
   chain: ChainRow,
-  step: Extract<RoutineStep, { kind: "bot" | "condition" }>,
+  step: Extract<RoutineStep, { kind: "bot" | "tool" | "condition" }>,
 ): Promise<string | null> {
   const routine = await tx.routine.findUnique({
     where: { id: chain.routineId },
     select: { name: true, threadId: true, memberUserId: true },
   });
-  const botId = step.kind === "bot" ? step.botId : chain.botId;
+  const botId = step.kind === "condition" ? chain.botId : step.botId;
   const bot = await tx.bot.findFirst({
     where: { id: botId, spaceId: chain.spaceId, archivedAt: null },
     select: { id: true },
@@ -294,19 +295,21 @@ async function createStepRun(
     result: item.result,
   }));
   const prompt =
-    step.kind === "bot"
-      ? routineStepPrompt({
-          routineName: routine.name,
-          instruction: step.instruction,
-          event: chain.event,
-          earlier,
-        })
-      : routineConditionPrompt({
-          routineName: routine.name,
-          question: step.question,
-          event: chain.event,
-          earlier,
-        });
+    step.kind === "tool"
+      ? `Run ${step.tool} for the routine "${routine.name}".`
+      : step.kind === "bot"
+        ? routineStepPrompt({
+            routineName: routine.name,
+            instruction: step.instruction,
+            event: chain.event,
+            earlier,
+          })
+        : routineConditionPrompt({
+            routineName: routine.name,
+            question: step.question,
+            event: chain.event,
+            earlier,
+          });
   const clientNonce = `routine-step:${chain.id}:${step.id}`;
   const existing = await tx.run.findFirst({
     where: { spaceId: chain.spaceId, clientNonce },
@@ -353,7 +356,7 @@ async function botNames(tx: Tx, chain: ChainRow): Promise<Map<string, string>> {
             ? [step, ...step.yes.flatMap(all), ...step.no.flatMap(all)]
             : [step];
         })
-        .flatMap((step) => (step.kind === "bot" ? [step.botId] : [])),
+        .flatMap((step) => (step.kind === "bot" || step.kind === "tool" ? [step.botId] : [])),
     ),
   ];
   const bots = await tx.bot.findMany({
@@ -600,6 +603,32 @@ export async function settleChainStep(
     return true;
   });
   if (settled) await advanceChainRun(deps, chainRunId);
+}
+
+/**
+ * The one call a tool step's run makes instead of a model turn, its arguments filled from what
+ * started the run and the result before the step; null for any other run. A test run only tries
+ * it: a tool that may change something is described, not called.
+ */
+export async function routineToolStepCall(
+  prisma: RoutineChainDeps["prisma"],
+  run: { trigger: string; routineChainRunId: string | null; routineStepId: string | null },
+): Promise<{ tool: string; args: Record<string, unknown>; test: boolean } | null> {
+  if (run.trigger !== ROUTINE_STEP_TRIGGER || !run.routineChainRunId || !run.routineStepId)
+    return null;
+  const row = await prisma.routineChainRun.findUnique({
+    where: { id: run.routineChainRunId },
+    select: { steps: true, state: true, startEvent: true, test: true },
+  });
+  if (!row) return null;
+  const steps = StepsSchema.parse(row.steps);
+  const step = findRoutineStep(steps, run.routineStepId);
+  if (step?.kind !== "tool") return null;
+  const args = fillRoutineTemplates(step.args, {
+    previous: routineResultBefore(steps, StatesSchema.parse(row.state), step.id),
+    start: RoutineChainEventSchema.parse(row.startEvent).text,
+  }) as Record<string, unknown>;
+  return { tool: step.tool, args, test: row.test };
 }
 
 /** The owner's yes or no to a waiting run; a second answer changes nothing. */

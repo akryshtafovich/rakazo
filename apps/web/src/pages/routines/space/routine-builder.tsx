@@ -451,6 +451,7 @@ function Tray({
   const { t } = useLingui();
   const pieces: [StepKind, string][] = [
     ["bot", t`Bot step`],
+    ["tool", t`Tool`],
     ["condition", t`Condition`],
     ["ask", t`Ask me`],
     ["send", t`Send`],

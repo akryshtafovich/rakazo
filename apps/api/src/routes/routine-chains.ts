@@ -1,7 +1,14 @@
 import { ORPCError } from "@orpc/server";
 import { routineWakeupJob } from "@rakazo/adapter-kit";
 import type { RoutineChainDeps } from "@rakazo/adapters";
-import { answerChainRun, chainRunView, parseRoutineWatch, startChainRun } from "@rakazo/adapters";
+import {
+  answerChainRun,
+  builtinAgentTools,
+  chainRunView,
+  connectedContextFor,
+  parseRoutineWatch,
+  startChainRun,
+} from "@rakazo/adapters";
 import type { Actor, Routine, RoutineStep } from "@rakazo/contracts";
 import {
   CreateRoutineInput,
@@ -10,6 +17,7 @@ import {
 } from "@rakazo/contracts";
 import { allRoutineSteps, ClientError, legacyRoutineChain, routineChainIssues } from "@rakazo/core";
 import { Prisma, safeIsSpaceOwner, visibleBotWhere } from "@rakazo/db";
+import { connectionContext } from "../integrations/connection-flows.js";
 import { routineNextRunAt, routineView } from "../routines/routines.js";
 import type { RouterContext } from "./context.js";
 
@@ -89,6 +97,39 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
   }
 
   return {
+    stepTools: authed.routines.stepTools.handler(async ({ context, input }) => {
+      const { actor } = context;
+      const isOwner = await safeIsSpaceOwner(deps.prisma, actor);
+      const bot = await deps.prisma.bot.findFirst({
+        where: {
+          id: input.botId,
+          spaceId: actor.spaceId,
+          archivedAt: null,
+          ...visibleBotWhere(actor.userId, isOwner),
+        },
+        select: { id: true, disabledBuiltinTools: true },
+      });
+      if (!bot) throw new ORPCError("NOT_FOUND");
+      const off = new Set(bot.disabledBuiltinTools);
+      const own = builtinAgentTools
+        .filter((tool) => !off.has(tool.name))
+        .map((tool) => ({ ...tool, app: false }));
+      const apps = await deps.connectors.discoverTools({
+        ...connectionContext(actor, "routines.stepTools", context.signal),
+        botId: bot.id,
+        ...(await connectedContextFor(deps.prisma, actor)),
+      });
+      return [
+        ...own,
+        ...apps.filter((tool) => !tool.batch).map((tool) => ({ ...tool, app: true })),
+      ].map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        readOnly: tool.explicitApproval ? false : tool.readOnly,
+        app: tool.app,
+        inputSchema: tool.inputSchema,
+      }));
+    }),
     createDraft: authed.routines.createDraft.handler(async ({ context, input }) => {
       const { steps, ...settings } = input;
       await assertSteps(context.actor, steps, settings.emailSenders != null, false);

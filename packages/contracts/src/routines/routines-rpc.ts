@@ -186,6 +186,20 @@ export const routinesRpc = {
         }),
       )
       .output(z.object({ runs: z.array(RoutineChainRunSchema), next: IsoDate.nullable() })),
+    /** The tools a bot can call as a routine step: its own, then its connected apps'. */
+    stepTools: oc.input(z.object({ botId: Id })).output(
+      z.array(
+        z.object({
+          name: z.string(),
+          description: z.string(),
+          /** True when it only reads; false when it changes something; absent when unknown. */
+          readOnly: z.boolean().optional(),
+          /** A connected app's tool rather than one of the bot's own. */
+          app: z.boolean(),
+          inputSchema: z.record(z.string(), z.unknown()),
+        }),
+      ),
+    ),
     /** Every run of the caller's routines that waits for their answer, newest first. */
     waiting: oc.input(z.object({})).output(
       z.array(

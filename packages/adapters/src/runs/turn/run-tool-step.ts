@@ -1,0 +1,87 @@
+import { redactSecrets } from "@rakazo/core";
+import { isToolPauseResult } from "../../approvals/approval-effect.js";
+import { declaredRead } from "../../routines/routine-watch.js";
+import { toolResultText } from "../../routines/routine-watch-reading.js";
+import type { RunContext } from "../assembly/run-context.js";
+import { READ_ONLY_AGENT_TOOLS } from "../tools/run-tool-selection.js";
+import { applyTool } from "../tools/run-tools.js";
+import {
+  appendToolCompletionAudit,
+  toolCompletionFromResult,
+  toolCompletionOutcome,
+} from "./tool-completion-audit.js";
+import { refusalCode } from "./tool-refusal.js";
+import { toolResultError } from "./tool-result-error.js";
+import { keepToolStepResult } from "./tool-step-calls.js";
+
+/** What a tool handed back, under the envelope some results arrive in. */
+function toolPayload(result: unknown): unknown {
+  const envelope = result as { kind?: unknown; details?: unknown } | null;
+  return envelope?.kind === "agent_tool_result" && envelope.details !== undefined
+    ? envelope.details
+    : result;
+}
+
+/**
+ * A routine tool step's turn: its one fixed call, through the same gate, approvals and audit as
+ * a model's call, with no model. The tool's result becomes the step's result. True when the call
+ * paused for the owner's approval; the run makes the same call again once it is answered. A test
+ * calls only a tool declared to read; any other it describes with the arguments it would get.
+ */
+export async function runFixedToolCall(
+  ctx: RunContext,
+  call: { tool: string; args: Record<string, unknown>; test: boolean },
+): Promise<boolean> {
+  const { deps, run, runId, bot, thread } = ctx;
+  const { reply } = ctx.state;
+  const connectorTool = ctx.tools.connector.get(call.tool);
+  const reads = connectorTool
+    ? declaredRead(connectorTool) === true
+    : READ_ONLY_AGENT_TOOLS.has(call.tool);
+  if (call.test && !reads) {
+    const text = redactSecrets(
+      `Would run ${call.tool} with ${JSON.stringify(call.args)}`,
+      ctx.secrets,
+    );
+    reply.assembled = text;
+    reply.currentTextSegment = text;
+    return false;
+  }
+  const executionId = `routine-step:${runId}`;
+  const startedAt = Date.now();
+  const audit = { spaceId: run.spaceId, threadId: thread.id, botId: bot.id, runId };
+  const base = { name: call.tool, executionId };
+  let result: unknown;
+  try {
+    result = await applyTool(ctx, call.tool, call.args, executionId);
+  } catch (error) {
+    reply.toolOutcomes.set(executionId, "failed");
+    await appendToolCompletionAudit(
+      deps,
+      audit,
+      { ...base, durationMs: Date.now() - startedAt, error },
+      ctx.secrets,
+    );
+    throw error;
+  }
+  const completion = toolCompletionFromResult(
+    { ...base, durationMs: Date.now() - startedAt },
+    result,
+  );
+  const outcome = toolCompletionOutcome(completion);
+  if (outcome) reply.toolOutcomes.set(executionId, outcome);
+  keepToolStepResult(reply, completion, ctx.secrets);
+  await appendToolCompletionAudit(deps, audit, completion, ctx.secrets, {
+    refused: refusalCode(result) !== undefined,
+  });
+  if (isToolPauseResult(result)) return true;
+  const failure = toolResultError(result);
+  if (failure !== undefined)
+    throw new Error(
+      `${call.tool} failed: ${typeof failure === "string" ? failure : JSON.stringify(failure)}`,
+    );
+  const text = redactSecrets(toolResultText(toolPayload(result)), ctx.secrets);
+  reply.assembled = text;
+  reply.currentTextSegment = text;
+  return false;
+}

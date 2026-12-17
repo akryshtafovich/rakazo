@@ -22,6 +22,19 @@ const RoutineBotStepSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.nullable().default(null),
 });
 
+/**
+ * One call of one of its bot's tools, without the model. String arguments may hold
+ * `{{previous}}` (the latest result before the step, or a field of it as `{{previous.path}}`)
+ * and `{{start}}` (what started the run). An empty tool is a draft the routine cannot publish.
+ */
+const RoutineToolStepSchema = z.object({
+  id: StepId,
+  kind: z.literal("tool"),
+  botId: Id,
+  tool: z.string().trim().max(200),
+  args: z.record(z.string(), z.json()).default({}),
+});
+
 const RoutineAskStepSchema = z.object({
   id: StepId,
   kind: z.literal("ask"),
@@ -38,6 +51,7 @@ const RoutineSendStepSchema = z.object({
 });
 
 export type RoutineBotStep = z.infer<typeof RoutineBotStepSchema>;
+export type RoutineToolStep = z.infer<typeof RoutineToolStepSchema>;
 type RoutineAskStep = z.infer<typeof RoutineAskStepSchema>;
 export type RoutineSendStep = z.infer<typeof RoutineSendStepSchema>;
 export type RoutineConditionStep = {
@@ -50,7 +64,12 @@ export type RoutineConditionStep = {
   yesEnds: boolean;
   noEnds: boolean;
 };
-export type RoutineStep = RoutineBotStep | RoutineConditionStep | RoutineAskStep | RoutineSendStep;
+export type RoutineStep =
+  | RoutineBotStep
+  | RoutineToolStep
+  | RoutineConditionStep
+  | RoutineAskStep
+  | RoutineSendStep;
 
 const RoutineConditionStepSchema: z.ZodType<RoutineConditionStep> = z.lazy(() =>
   z.object({
@@ -67,6 +86,7 @@ const RoutineConditionStepSchema: z.ZodType<RoutineConditionStep> = z.lazy(() =>
 export const RoutineStepSchema: z.ZodType<RoutineStep> = z.lazy(() =>
   z.union([
     RoutineBotStepSchema,
+    RoutineToolStepSchema,
     RoutineConditionStepSchema,
     RoutineAskStepSchema,
     RoutineSendStepSchema,
@@ -90,6 +110,11 @@ export const RoutineStepsSchema = z
           ctx.addIssue({
             code: "custom",
             message: `A step's instruction holds at most ${ROUTINE_STEP_TEXT_MAX_LENGTH} characters`,
+          });
+        if (step.kind === "tool" && JSON.stringify(step.args).length > ROUTINE_STEP_TEXT_MAX_LENGTH)
+          ctx.addIssue({
+            code: "custom",
+            message: `A step's arguments hold at most ${ROUTINE_STEP_TEXT_MAX_LENGTH} characters`,
           });
         if (step.kind !== "condition") continue;
         if (depth >= ROUTINE_CONDITION_DEPTH_MAX)
