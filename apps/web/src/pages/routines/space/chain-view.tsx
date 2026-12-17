@@ -184,7 +184,7 @@ function Node({
           {shown.tone === "ok" ? "✓ " : ""}
           {shown.text}
         </span>
-      ) : issue ? (
+      ) : issue && !empty ? (
         <span className="text-body-sm text-muted-foreground">{issue}</span>
       ) : null}
     </button>
