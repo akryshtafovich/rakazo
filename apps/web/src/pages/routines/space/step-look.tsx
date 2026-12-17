@@ -18,10 +18,13 @@ export function StepMark({
   step,
   bot,
   size = 28,
+  inverted = false,
 }: {
   step: Pick<RoutineStep, "kind"> & { botId?: string };
   bot: SpaceBot | undefined;
   size?: number;
+  /** Drawn on an inverted surface, where the ask mark keeps the plain look to stay visible. */
+  inverted?: boolean;
 }) {
   if (step.kind === "bot")
     return bot ? (
@@ -39,7 +42,9 @@ export function StepMark({
       aria-hidden="true"
       className={cn(
         "flex shrink-0 items-center justify-center rounded-[9px]",
-        step.kind === "ask" ? "bg-foreground text-background" : "bg-muted text-foreground",
+        step.kind === "ask" && !inverted
+          ? "bg-foreground text-background"
+          : "bg-muted text-foreground",
       )}
       style={{ width: size, height: size }}
     >
