@@ -88,6 +88,8 @@ export function createRunTrustLoaders(
     botId: string;
     taskPrompt: string;
     ownerStartedRun: boolean;
+    /** A step of a chain started from outside: its instruction or question, saved at the start. */
+    stepOwnerWords?: string;
     messagingChannelRun: boolean;
     sourceMessage: { id: string; role: string; blocks: unknown } | null;
     /** The owner's own chat-app message that started a messaging run; absent for anyone else. */
@@ -101,6 +103,7 @@ export function createRunTrustLoaders(
     botId,
     taskPrompt,
     ownerStartedRun,
+    stepOwnerWords,
     messagingChannelRun,
     sourceMessage,
     ownerChatMessageBlocks,
@@ -155,6 +158,7 @@ export function createRunTrustLoaders(
     }
     // Saved when the routine fired, so a later edit cannot change what this run judges.
     if (run.trigger === "routine") return routineTaskInstructions(taskPrompt);
+    if (stepOwnerWords !== undefined) return stepOwnerWords;
     if (run.trigger === "webhook") {
       const routines = await deps.prisma.routine.findMany({
         where: { botId: botId, spaceId: run.spaceId, userId: run.userId },

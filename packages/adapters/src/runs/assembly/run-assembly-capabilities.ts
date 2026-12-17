@@ -55,6 +55,7 @@ import {
 import { modelAcceptsImageInput } from "../../models/model-vision.js";
 import { paymentWalletConnected } from "../../payments/payment-wallets.js";
 import { phoneCallToolAccess } from "../../phone-calls/phone-call-tool-access.js";
+import { runApprovalTrigger } from "../../routines/chain/chain-step-trust.js";
 import { backOffRoutineAfterAccountError } from "../../routines/routine-backoff.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import {
@@ -594,6 +595,7 @@ export async function resolveRunCapabilities(
     (origin?.sourceMessage ?? sourceMessage)?.role === "user",
     nonOwnerChatRun,
   );
+  const judged = await runApprovalTrigger(deps.prisma, run);
   // A hang-up run has no source message: its own nonce carries the call it closes.
   const callEndRun = run.trigger === "call_end";
   const callClientNonceForRun = callEndRun ? run.clientNonce : sourceClientNonce;
@@ -693,6 +695,8 @@ export async function resolveRunCapabilities(
     computerModel,
     sourceMessage,
     ownerStartedRun,
+    approvalTrigger: judged.trigger,
+    stepOwnerWords: judged.stepOwnerWords,
     callEndRun,
     callClientNonceForRun,
     voiceCall,
@@ -765,6 +769,7 @@ export async function selectRunTools(
     ownerStartedRun,
     pageBrowserAllowed,
     paymentWalletEnabled,
+    stepOwnerWords,
     phoneAppUsage,
     sourceMessage,
     userComputerScreen,
@@ -911,6 +916,7 @@ export async function selectRunTools(
     botId: bot.id,
     taskPrompt: task.prompt,
     ownerStartedRun,
+    stepOwnerWords,
     messagingChannelRun: nonOwnerChatRun,
     sourceMessage,
     ownerChatMessageBlocks: nonOwnerChatRun ? undefined : sourceBlocks,

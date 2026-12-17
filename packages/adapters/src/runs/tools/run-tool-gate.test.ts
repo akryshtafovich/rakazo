@@ -42,6 +42,8 @@ const loginUse = {
 
 function gate(options: {
   trigger?: string;
+  approvalTrigger?: string;
+  ownerStartedRun?: boolean;
   neverAsk?: boolean;
   rule?: "always_allow" | "deny";
   asks?: boolean;
@@ -74,7 +76,10 @@ function gate(options: {
     bot: { id: "bot-1", name: "Helper" },
     thread: { id: "thread-1" },
     context: { signal: new AbortController().signal },
-    source: { ownerStartedRun: true },
+    source: {
+      ownerStartedRun: options.ownerStartedRun ?? true,
+      approvalTrigger: options.approvalTrigger ?? options.trigger ?? "user",
+    },
     tools: { connector: new Map(), connectedPlugins: [] },
     state: {
       tainted: false,
@@ -120,6 +125,14 @@ describe("gateToolCall: a login that asks first", () => {
     plans.length = 0;
     expect(await gate({ trigger: "webhook" })).toBe("asks the user");
     expect(plans).toEqual(["ask"]);
+  });
+
+  it("asks for a page action in a routine step only when outside text started its chain", async () => {
+    const step = { trigger: "routine_step", ownerStartedRun: false, asks: false };
+    plans.length = 0;
+    expect(await gate({ ...step, approvalTrigger: "webhook" })).toBe("asks the user");
+    await gate({ ...step, approvalTrigger: "routine_step" });
+    expect(plans).toEqual(["ask", "allow"]);
   });
 
   it("is refused by a rule that blocks the tool", async () => {
