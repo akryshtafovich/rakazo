@@ -474,7 +474,12 @@ function Tray({
               : "text-muted-foreground hover:bg-muted hover:text-foreground",
           )}
         >
-          <StepMark step={{ kind, botId: bots[0]?.id }} bot={bots[0]} size={28} />
+          <StepMark
+            step={{ kind, botId: bots[0]?.id }}
+            bot={bots[0]}
+            size={28}
+            inverted={armed === kind}
+          />
           {label}
         </button>
       ))}

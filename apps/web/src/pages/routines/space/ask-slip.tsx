@@ -43,7 +43,7 @@ export function AskSlip({
             rows={5}
             value={result}
             onChange={(event) => setResult(event.target.value)}
-            className="bg-background text-foreground"
+            className="bg-background text-foreground dark:bg-background"
           />
         </Field>
       ) : null}
