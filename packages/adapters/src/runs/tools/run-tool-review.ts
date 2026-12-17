@@ -68,8 +68,10 @@ export async function reviewToolCall(
     // Older helpers and deleted origins cannot establish authorization from their brief.
     if (delegated && !userTask.trim()) return { decision: "ask", reason: undefined };
     const botDescription = redactSecrets(`${bot.name}\n${bot.description}`, ctx.secrets);
-    // A webhook or meeting can carry someone else's instructions. Only the owner's words can authorize a call.
-    const outsideRun = run.trigger === "webhook" || containsMeetingTranscript(ctx.task.prompt);
+    // A webhook (or a routine step it started) or a meeting can carry someone else's instructions.
+    // Only the owner's words can authorize a call.
+    const outsideRun =
+      ctx.source.approvalTrigger === "webhook" || containsMeetingTranscript(ctx.task.prompt);
     const ownerWords = outsideRun ? await ctx.trust.loadOwnerWords() : "";
     if (outsideRun && !ownerWords.trim()) return { reason: undefined, decision: "ask" };
     // A new site, a write that outlives the run (a memory or skill save, a routine, the bot's own

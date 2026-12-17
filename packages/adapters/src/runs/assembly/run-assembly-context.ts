@@ -126,6 +126,7 @@ export async function createRunContext(
   } = parts.computer;
   const {
     acceptsImages,
+    approvalTrigger,
     callClientNonceForRun,
     callEndRun,
     cloudAgent,
@@ -220,6 +221,7 @@ export async function createRunContext(
     secrets: runSecrets,
     source: {
       ownerStartedRun,
+      approvalTrigger,
       meetingChat: parts.meetingChat,
       messagingChannelRun: nonOwnerChatRun,
       channelId,

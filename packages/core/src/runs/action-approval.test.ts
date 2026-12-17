@@ -9,6 +9,7 @@ import {
   approvalRuleApplies,
   approvalRuleChoices,
   approvalRuleEffectChoices,
+  approvalTrigger,
   batchActions,
   clicksBeforeTyping,
   connectorKindFromToolName,
@@ -278,6 +279,26 @@ it("gates built-ins that change something only in runs outside text started", ()
   for (const name of ["read_file", "computer_observe", "message_user", "ask_user"]) {
     expect(outsideRunToolRequiresApproval("webhook", name)).toBe(false);
   }
+});
+
+describe("approvalTrigger", () => {
+  it.each([
+    ["email", "webhook"],
+    ["chat", "webhook"],
+    ["watch", "webhook"],
+    ["a-start-added-later", "webhook"],
+    [undefined, "webhook"],
+    ["schedule", "routine_step"],
+    ["manual", "routine_step"],
+    ["test", "routine_step"],
+  ])("judges a step of a chain started by %s as %s", (start, expected) => {
+    expect(approvalTrigger("routine_step", start)).toBe(expected);
+  });
+
+  it("leaves other runs under their own trigger", () => {
+    expect(approvalTrigger("user", "email")).toBe("user");
+    expect(approvalTrigger("routine", undefined)).toBe("routine");
+  });
 });
 
 it("treats a declared write with a read-looking name as a write", () => {

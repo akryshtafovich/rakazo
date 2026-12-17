@@ -315,6 +315,8 @@ export interface RunComputerContext {
 
 export interface RunSource {
   ownerStartedRun: boolean;
+  /** The trigger approval and review judge this run under (see approvalTrigger). */
+  approvalTrigger: string;
   meetingChat: boolean;
   messagingChannelRun: boolean;
   channelId: string | undefined;
