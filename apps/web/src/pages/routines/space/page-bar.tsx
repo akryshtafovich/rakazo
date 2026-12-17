@@ -3,6 +3,8 @@ import { buttonVariants } from "@rakazo/ui-web";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { WindowChrome } from "../../../components/WindowChrome";
+import { desktopBridge } from "../../../lib/platform/desktop";
 import { useAppRail } from "../../shell/app-rail";
 
 /** The section's top bar. Without the rail, Back leads to `back` or to the chats. */
@@ -20,6 +22,7 @@ export function PageBar({
   const way = back ?? (rail ? null : { to: "/app", label: t`Chats` });
   return (
     <header className="app-drag flex h-14 shrink-0 items-center gap-2 border-border border-b px-4">
+      {desktopBridge() ? <WindowChrome besideRail={rail} /> : null}
       {way ? (
         <Link
           to={way.to}
