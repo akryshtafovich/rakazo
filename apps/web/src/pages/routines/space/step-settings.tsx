@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Routine, RoutineStep } from "@rakazo/contracts";
+import type { Routine, RoutineStep, RoutineStepState } from "@rakazo/contracts";
 import { cronFromPreset, defaultCronPreset, presetFromCron } from "@rakazo/core";
 import { Button, Label, OptionSelect, SectionHeading, Switch, Textarea } from "@rakazo/ui-web";
 import { Plus, Trash2 } from "lucide-react";
@@ -28,10 +28,13 @@ export function StepSettings({
   startsFromEmail,
   issue,
   readOnly,
+  state,
   onChange,
   onRemove,
 }: {
   step: RoutineStep;
+  /** The step's state in the run on screen. */
+  state: RoutineStepState | undefined;
   bots: readonly SpaceBot[];
   startsFromEmail: boolean;
   issue: string | undefined;
@@ -118,7 +121,17 @@ export function StepSettings({
           ))}
         </div>
       ) : null}
-      {issue ? <p className="text-body-sm text-muted-foreground">{issue}</p> : null}
+      {state?.result || state?.reason ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-body-sm text-muted-foreground">
+            {state.status === "failed" ? <Trans>Why it failed</Trans> : <Trans>Result</Trans>}
+          </span>
+          <p className="whitespace-pre-wrap rounded-xl bg-muted px-3 py-2.5 text-body">
+            {[state.result, state.reason].filter(Boolean).join("\n\n")}
+          </p>
+        </div>
+      ) : null}
+      {issue && !state ? <p className="text-body-sm text-muted-foreground">{issue}</p> : null}
       {readOnly ? null : (
         <div>
           <Button variant="destructive-secondary" size="sm" onClick={onRemove}>

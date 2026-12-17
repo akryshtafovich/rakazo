@@ -369,6 +369,7 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
               startsFromEmail={routine.emailSenders != null}
               issue={issues.get(selectedStep.id)}
               readOnly={readOnly}
+              state={shownRun?.state[selectedStep.id]}
               onChange={(next) => edit(updateStep(steps, next.id, () => next))}
               onRemove={() => {
                 edit(removeStep(steps, selectedStep.id));

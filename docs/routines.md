@@ -153,3 +153,13 @@ shows its instruction, schedule, next run and run history, with a switch to paus
 test it; **Edit routine** changes its name, instruction and schedules, or deletes it. Webhook, Git event, Slack
 message and change triggers, and a routine's own model, are set up in chat or the web or desktop
 app; mobile shows them and keeps them as they are.
+
+### The Routines section
+
+On the web, Routines in the left rail lists every routine in the Space, with runs that wait for
+the owner's answer above them. Opening one shows its builder: the chain top to bottom, a tray of
+step kinds below it, and the chosen step's settings beside it. Edits save as the draft; Update
+makes it live, and the first Update of a new routine also turns it on. Test runs the draft on an
+optional sample and shows each step's result on the chain. The start step sets schedules; other
+starts (email, webhook, GitHub, chat, a watched change) are set in the routine editor in the
+bot's chat, which shows "Edit its steps" instead of the prompt for a routine made of steps.
