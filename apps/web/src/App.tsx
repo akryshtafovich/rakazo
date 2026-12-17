@@ -109,6 +109,9 @@ const NotFoundPage = lazyComponent(() =>
 const DrivePage = lazyComponent(() =>
   import("./pages/space/drive/drive-page").then((module) => module.DrivePage),
 );
+const RoutinesPage = lazyComponent(() =>
+  import("./pages/routines/space/routines-page").then((module) => module.RoutinesPage),
+);
 const BoardPage = lazyComponent(() =>
   import("./pages/space/Board").then((module) => module.BoardPage),
 );
@@ -553,6 +556,8 @@ function SessionApp() {
                   <Route element={<CallLayout />}>
                     <Route path="/app/artifacts" element={<DrivePage />} />
                     <Route path="/app/artifacts/:artifactId" element={<DrivePage />} />
+                    <Route path="/app/routines" element={<RoutinesPage />} />
+                    <Route path="/app/routines/:routineId" element={<RoutinesPage />} />
                   </Route>
                   {mailEnabled ? (
                     <Route element={<CallLayout />}>

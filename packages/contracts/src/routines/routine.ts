@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { TimeZoneSchema } from "../account/preferences.js";
 import { Id, IsoDate, ThinkingLevelSchema } from "../ids.js";
+import { RoutineStepSchema } from "./routine-steps.js";
 import { RoutineWatchSchema, RoutineWatchStateSchema } from "./routine-watch.js";
 
 /**
@@ -254,6 +255,17 @@ export const RoutineSchema = z.object({
    * the routine and its bot and has a computer paired, so only they see the switch.
    */
   useComputer: z.boolean().optional(),
+  /**
+   * The live steps; a routine from before steps reads as one bot step made from its prompt. Empty
+   * for a draft that was never turned on. Absent on older servers.
+   */
+  steps: z.array(RoutineStepSchema).optional(),
+  /** Changed steps that are not live yet. */
+  draftSteps: z.array(RoutineStepSchema).nullable().optional(),
+  /** Whether its steps were ever turned on; a new routine stays a draft until then. */
+  live: z.boolean().optional(),
+  /** Whether its steps are stored as steps, not as one prompt. */
+  stepped: z.boolean().optional(),
 });
 export type Routine = z.infer<typeof RoutineSchema>;
 

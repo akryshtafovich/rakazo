@@ -27,7 +27,7 @@ function messageRoutineEvent(event: MessagingInboundMessage, said: string[]): Ro
 
 /** Wake provider-neutral message routines through the same approval boundary as webhooks. */
 export async function wakeMessageRoutines(
-  deps: Pick<MessagingInboundDeps, "prisma" | "events"> & {
+  deps: Pick<MessagingInboundDeps, "prisma" | "events" | "routineChains"> & {
     jobs: Pick<JobPublisher, "enqueue" | "enqueueIn" | "cancelIn">;
   },
   target: Pick<ProvisionedMessagingIdentity, "spaceId" | "userId" | "botId" | "threadId">,
@@ -88,7 +88,12 @@ export async function wakeMessageRoutines(
   const externalMessageId = options?.externalMessageId;
   try {
     await deliverWebhookEvent(
-      { events: deps.events, jobs: deps.jobs, prisma: deps.prisma },
+      {
+        events: deps.events,
+        jobs: deps.jobs,
+        prisma: deps.prisma,
+        routineChains: deps.routineChains,
+      },
       {
         ...inboundTarget,
         memberUserId: target.userId,

@@ -39,8 +39,12 @@ const TERMINAL: RunStatus[] = ["completed", "failed", "cancelled"];
  * its reply goes back to that bot. The creation intro can only ask what it is for; a message
  * that lands during any of them waits, and the continuation after the turn finishes answers it.
  */
+/** One step of a routine made of steps; its result goes on to the next step, not to a person. */
+export const ROUTINE_STEP_TRIGGER = "routine_step";
+
 const NON_CONVERSATIONAL_RUN_TRIGGERS = new Set([
   "routine",
+  ROUTINE_STEP_TRIGGER,
   "webhook",
   "created",
   "tickets",
@@ -201,7 +205,7 @@ export const STEERING_CONTINUATION_PROMPT = "Respond to the user's steering cont
  * answers no: code that needs more decides from the routine itself.
  */
 export function runReadsThreadHistory(trigger: string | null | undefined): boolean {
-  return trigger !== "created" && trigger !== "routine";
+  return trigger !== "created" && trigger !== "routine" && trigger !== ROUTINE_STEP_TRIGGER;
 }
 
 /** Whether a run's turn is part of the thread's conversation and may take user steering. */

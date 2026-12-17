@@ -42,7 +42,7 @@ import { deliverWebhookEvent, findInboundRoutines } from "../webhooks/webhook-in
 
 export const INBOUND_EMAIL_PATH = "/api/v1/email/inbound";
 
-export type EmailInboundDeps = Pick<WebhookDeps, "prisma" | "jobs"> & {
+export type EmailInboundDeps = Pick<WebhookDeps, "prisma" | "jobs" | "routineChains"> & {
   events: WebhookDeps["events"] &
     Pick<ThreadEvents, "notify"> &
     Partial<Pick<ThreadEvents, "publishSpaceChange">>;
@@ -310,6 +310,11 @@ export async function receiveBotEmail(deps: EmailInboundDeps, recipient: string,
         size,
       })),
       routines: matched,
+      email: {
+        from: sender,
+        subject: email.subject.slice(0, HEADER_MAX_CHARS),
+        botEmailMessageId: saved.id,
+      },
       source: "email",
       idempotencyKey: email.key,
       ownerChat: true,

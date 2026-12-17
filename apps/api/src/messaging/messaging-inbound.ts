@@ -4,7 +4,7 @@ import type {
   MessagingInboundMessage,
   SandboxProvider,
 } from "@rakazo/adapter-kit";
-import type { MessagingDelivery } from "@rakazo/adapters";
+import type { MessagingDelivery, RoutineChainDeps } from "@rakazo/adapters";
 import { abortableDelay } from "@rakazo/core";
 import type {
   MessagingIdentityRequest,
@@ -30,6 +30,8 @@ import type { MessagingReceipts } from "./messaging-receipts.js";
 
 export interface MessagingInboundDeps {
   prisma: PrismaClient;
+  /** Runs routines made of steps; absent, those routines start nothing from a message. */
+  routineChains?: RoutineChainDeps;
   events: Pick<ThreadEvents, "sendUserMessage" | "notify" | "publishSpaceChange">;
   /**
    * The job queue, also asked whether a sender's backup jobs are still settling earlier messages,

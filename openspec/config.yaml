@@ -1,0 +1,46 @@
+schema: spec-driven
+
+context: |
+  Public repository: write every artifact in plain English for a public reader, with no
+  personal data, private URLs or account names, and fake placeholders in examples.
+  AGENTS.md is binding. Each change ships as one pull request, so a change covers one
+  feature; split larger work into several changes that build on each other.
+
+rules:
+  proposal:
+    - State what is out of scope.
+  specs:
+    - Every requirement has at least one scenario a test can check.
+  tasks:
+    - Name the test that covers each behavior, or say why none is needed.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

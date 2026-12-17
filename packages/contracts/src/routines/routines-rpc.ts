@@ -12,11 +12,18 @@ import {
 import {
   CreateRoutineInput,
   ROUTINE_MENTION_BATCH_MAX,
+  ROUTINE_NAME_MAX_LENGTH,
   ROUTINE_TRIGGER_REQUIRED,
   RoutineEmailSendersSchema,
   RoutineEventFiltersSchema,
   RoutineSchema,
 } from "./routine.js";
+import {
+  ROUTINE_CHAIN_RUNS_PAGE_SIZE,
+  ROUTINE_STEP_TEXT_MAX_LENGTH,
+  RoutineChainRunSchema,
+  RoutineStepsSchema,
+} from "./routine-steps.js";
 import { McpRoutineEventTypeSchema, RoutineWatchSchema } from "./routine-watch.js";
 
 export const routinesRpc = {
@@ -31,6 +38,8 @@ export const routinesRpc = {
     list: oc
       .input(botId.extend({ includeActiveRuns: z.boolean().optional() }))
       .output(z.array(RoutineSchema)),
+    /** Every routine the caller can see in the Space, across its bots. */
+    space: oc.input(z.object({})).output(z.array(RoutineSchema)),
     stopRun: oc
       .input(botId.extend({ routineId: Id, runId: Id }))
       .output(z.object({ ok: z.literal(true) })),
@@ -114,6 +123,80 @@ export const routinesRpc = {
       )
       // groupId is the group chat the run went to, null when it ran in the bot's own chat.
       .output(z.object({ runId: Id, groupId: Id.nullable() })),
+    /** A new routine made of steps. It starts off, as a draft, until `publish` turns it on. */
+    createDraft: oc
+      .input(
+        z.object({
+          botId: Id,
+          name: z.string().min(1).max(ROUTINE_NAME_MAX_LENGTH),
+          steps: RoutineStepsSchema,
+          crons: z.array(z.string().min(1)).default([]),
+          timezone: TimeZoneSchema.default("UTC"),
+          webhookEnabled: z.boolean().default(false),
+          githubEnabled: z.boolean().default(false),
+          messageProvider: z
+            .string()
+            .min(1)
+            .max(50)
+            .regex(/^[a-z0-9._-]+$/i)
+            .nullable()
+            .default(null),
+          emailSenders: RoutineEmailSendersSchema.nullable().default(null),
+          eventFilters: RoutineEventFiltersSchema.default({}),
+          watch: RoutineWatchSchema.nullable().default(null),
+        }),
+      )
+      .output(RoutineSchema),
+    /** Changed steps wait as a draft; the live steps keep running until `publish`. */
+    saveDraft: oc
+      .input(z.object({ routineId: Id, steps: RoutineStepsSchema }))
+      .output(RoutineSchema),
+    /** Makes the draft live. `turnOn` also switches the routine on, as for a new routine. */
+    publish: oc
+      .input(z.object({ routineId: Id, turnOn: z.boolean().default(false) }))
+      .output(RoutineSchema),
+    discardDraft: oc.input(z.object({ routineId: Id })).output(RoutineSchema),
+    /** Runs the draft, or the live steps, on a sample; send steps only say what they would do. */
+    test: oc
+      .input(
+        z.object({
+          routineId: Id,
+          version: z.enum(["draft", "live"]),
+          sample: z.string().trim().max(ROUTINE_STEP_TEXT_MAX_LENGTH).optional(),
+        }),
+      )
+      .output(RoutineChainRunSchema),
+    /** Yes resumes a waiting run, with the owner's edit of the result if given; no ends it. */
+    answer: oc
+      .input(
+        z.object({
+          chainRunId: Id,
+          yes: z.boolean(),
+          result: z.string().max(ROUTINE_STEP_TEXT_MAX_LENGTH).optional(),
+        }),
+      )
+      .output(z.object({ alreadyAnswered: z.boolean(), run: RoutineChainRunSchema })),
+    chainRun: oc.input(z.object({ chainRunId: Id })).output(RoutineChainRunSchema),
+    chainRuns: oc
+      .input(
+        z.object({
+          routineId: Id,
+          before: IsoDate.optional(),
+          limit: z.number().int().min(1).max(ROUTINE_CHAIN_RUNS_PAGE_SIZE).optional(),
+        }),
+      )
+      .output(z.object({ runs: z.array(RoutineChainRunSchema), next: IsoDate.nullable() })),
+    /** Every run of the caller's routines that waits for their answer, newest first. */
+    waiting: oc.input(z.object({})).output(
+      z.array(
+        z.object({
+          routineId: Id,
+          routineName: z.string(),
+          botId: Id,
+          run: RoutineChainRunSchema,
+        }),
+      ),
+    ),
     runFromPage: oc
       .input(
         PageRoutineActionInput.extend({

@@ -12,6 +12,7 @@ import {
   isTerminal,
   nextFence,
   PERSON_RUN_TRIGGERS,
+  ROUTINE_STEP_TRIGGER,
   redactSecrets,
   truncatePlainText,
   userRunError,
@@ -38,6 +39,7 @@ import {
 } from "../../computers/computer-lifecycle.js";
 import { withComputerScreenAvailability } from "../../computers/screens/computer-screens.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
+import { settleChainStep } from "../../routines/chain/chain-runs.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
@@ -157,7 +159,11 @@ export async function failRunBeforeTurn(
       { forceUnread: true },
     ).catch((error) => getLogger().error("bot message failure return", error));
   }
-  if (run.trigger === BACKGROUND_HELPER_TRIGGER) {
+  if (run.trigger === ROUTINE_STEP_TRIGGER) {
+    await settleChainStep(deps, run, { status: "failed", text: message }).catch((error) =>
+      getLogger().error("routine step failure return", error),
+    );
+  } else if (run.trigger === BACKGROUND_HELPER_TRIGGER) {
     // The chat that started the helper hears about its failure there, so it sends no push.
     await returnHelperOutcome(deps, run, { status: "failed", text: message }).catch((error) =>
       getLogger().error("background helper failure return", error),

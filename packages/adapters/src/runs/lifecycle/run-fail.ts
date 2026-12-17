@@ -14,6 +14,7 @@ import {
   MISSING_TOOL_FINAL_RESPONSE_ERROR,
   normalizeRunError,
   parseModelFallbackFailure,
+  ROUTINE_STEP_TRIGGER,
   redactSecrets,
   userRunError,
 } from "@rakazo/core";
@@ -21,6 +22,7 @@ import { isDatabaseUnavailable, retryWhileDatabaseUnavailable } from "@rakazo/db
 import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
+import { settleChainStep } from "../../routines/chain/chain-runs.js";
 import {
   backOffRoutineAfterAccountError,
   modelAccountRefusal,
@@ -241,6 +243,11 @@ export async function failRun(
   if (run.trigger === BACKGROUND_HELPER_TRIGGER) {
     await returnHelperOutcome(deps, run, { status: "failed", text: message }).catch((returnError) =>
       getLogger().error("background helper failure return", returnError),
+    );
+  }
+  if (run.trigger === ROUTINE_STEP_TRIGGER) {
+    await settleChainStep(deps, run, { status: "failed", text: message }).catch((returnError) =>
+      getLogger().error("routine step failure return", returnError),
     );
   }
   // A refusal of the deployment's own key is the operator's problem, not the user's.

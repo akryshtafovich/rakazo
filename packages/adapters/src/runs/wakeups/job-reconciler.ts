@@ -4,6 +4,7 @@ import { runContinueJob } from "@rakazo/adapter-kit";
 import {
   BACKGROUND_HELPER_TRIGGER,
   mapConcurrent,
+  ROUTINE_STEP_TRIGGER,
   settleWithTimeout,
   stuckWorkStatusMessages,
 } from "@rakazo/core";
@@ -14,6 +15,7 @@ import type { PoolClient } from "pg";
 import { reconcileCallRequests } from "../../calls/call-request.js";
 import { scheduleComputerControlExpiry } from "../../computers/screens/computer-control.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
+import { settleChainStep } from "../../routines/chain/chain-runs.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import { messageBlocksText } from "../assembly/run-replies.prompt.js";
 import { findRunRecoveryBlockers } from "../lifecycle/run-recovery.js";
@@ -389,6 +391,40 @@ export function createJobReconciler(
             });
           });
         }
+      }
+
+      // A routine step whose result did not reach its routine: a crash after the run ended.
+      const steps = !events
+        ? []
+        : await deps.prisma.run.findMany({
+            where: {
+              trigger: ROUTINE_STEP_TRIGGER,
+              status: { in: ["completed", "failed", "cancelled"] },
+              botOutcomeReturnedAt: null,
+            },
+            orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+            take: batchSize,
+            select: { id: true, status: true, error: true },
+          });
+      for (const run of steps) {
+        const outcome =
+          run.status === "completed"
+            ? {
+                status: "completed" as const,
+                text: (await botRunOutcomeText(deps.prisma, run.id)).text,
+              }
+            : run.status === "failed"
+              ? { status: "failed" as const, text: run.error ?? "It failed" }
+              : { status: "stopped" as const, text: "" };
+        await settleChainStep({ ...deps, events: events as ThreadEvents }, run, outcome).catch(
+          async (error) => {
+            report("routine step outcome reconciliation", error);
+            await deps.prisma.run.updateMany({
+              where: { id: run.id, botOutcomeReturnedAt: null },
+              data: { updatedAt: new Date() },
+            });
+          },
+        );
       }
 
       // A queued run already has a job while it waits out failure backoff.

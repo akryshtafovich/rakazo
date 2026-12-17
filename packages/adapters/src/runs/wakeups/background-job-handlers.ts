@@ -12,6 +12,7 @@ import type {
   PaymentWalletProvider,
   SandboxProvider,
   SecretStore,
+  TransactionalEmailProvider,
 } from "@rakazo/adapter-kit";
 import {
   memoryRetainTurnJob,
@@ -69,6 +70,7 @@ import type { TeamChat } from "../../messaging/team-chat/team-chat.js";
 import type { ExpoPushProvider } from "../../notifications/expo-push.js";
 import { pollPurchase } from "../../payments/purchase-poll.js";
 import type { PhoneCallService } from "../../phone-calls/phone-call-service.js";
+import { advanceChainRun, resumeChainSend } from "../../routines/chain/chain-runs.js";
 import { compactHistory } from "../../runtime/context/history-compaction.js";
 import { expireRunSecrets } from "../../secrets/run-secrets-expiry.js";
 import { retrySecretCleanup } from "../../secrets/secret-cleanup.js";
@@ -137,6 +139,9 @@ export function createBackgroundJobHandlers(deps: {
   /** Absent where telephony is not configured; a call's recovery job is then dropped. */
   phoneCalls?: PhoneCallService;
   maxUploadSizeBytes?: number;
+  /** Sends a routine's email step from its bot's address; absent where bots cannot send mail. */
+  email?: TransactionalEmailProvider;
+  inboundEmailDomain?: string;
   /** Sends a lifecycle mail; absent where account mail is not configured, and the job is dropped. */
   meetingCalendarSync?: (job: BackgroundJobPayloads["meeting.calendar-sync"]) => Promise<void>;
   pageRevisionWork?: (requestId: string, attempt?: BackgroundJobAttempt) => Promise<void>;
@@ -149,6 +154,8 @@ export function createBackgroundJobHandlers(deps: {
   const cleanupDeps = { prisma: deps.prisma, secrets: deps.secretStore };
   const run = ({ runId }: { runId: string }) =>
     deps.prisma.run.findUnique({ where: { id: runId }, select: OWNER });
+  const chainRun = ({ chainRunId }: { chainRunId: string }) =>
+    deps.prisma.routineChainRun.findUnique({ where: { id: chainRunId }, select: OWNER });
   const routine = ({ routineId }: { routineId: string }) =>
     deps.prisma.routine.findUnique({ where: { id: routineId }, select: OWNER });
   const computer = ({ computerId }: { computerId: string }) =>
@@ -389,6 +396,10 @@ export function createBackgroundJobHandlers(deps: {
         await deps.events.publishSpaceChange?.(spaceId, "routines");
         await deps.events.publishSpaceChange?.(spaceId, "runs");
       }
+    }),
+    "routine.chain": spaceWork(chainRun, async (payload) => {
+      await advanceChainRun(deps, payload.chainRunId);
+      await resumeChainSend(deps, payload.chainRunId);
     }),
     "routine.retry": spaceWork(run, async (payload, _execution, { spaceId }) => {
       try {

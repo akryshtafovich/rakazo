@@ -22,15 +22,24 @@ import {
   routineNoticeTarget,
   runBeforeEnd,
   stableStringify,
+  startChainRun,
   validateMcpRoutineEvent,
   validateRoutineWatch,
   wakeRun,
 } from "@rakazo/adapters";
-import type { Actor, PageRoutineAction, RoutineWatch } from "@rakazo/contracts";
+import type {
+  Actor,
+  CreateRoutineInput,
+  PageRoutineAction,
+  Routine,
+  RoutineStep,
+  RoutineWatch,
+} from "@rakazo/contracts";
 import {
   canonicalPiProviderId,
   ROUTINE_TRIGGER_REQUIRED,
   RoutineEventFiltersSchema,
+  RoutineStepsSchema,
   routineEventFiltersIssue,
 } from "@rakazo/contracts";
 import {
@@ -77,6 +86,7 @@ import {
 } from "../routines/routines.js";
 import { stopThreadRuns } from "../threads/thread-stop.js";
 import type { RouterContext } from "./context.js";
+import { routineChainDeps, routineChainRoutes } from "./routine-chains.js";
 
 /** A watch the caller wrote that cannot be checked is theirs to fix; anything else is a fault. */
 async function assertRoutineWatch(
@@ -105,6 +115,59 @@ async function readMcpEvents<T>(read: () => Promise<T>): Promise<T> {
 
 export function routinesRoutes(ctx: RouterContext) {
   const { deps, repos, announceRoutine, codexCatalog, agentSkills, authed } = ctx;
+
+  /** A new routine; with steps, it is stored as steps from the start. */
+  async function createRoutine(
+    actor: Actor,
+    input: CreateRoutineInput,
+    steps?: RoutineStep[],
+  ): Promise<Routine> {
+    assertRoutineSchedule(input);
+    const bot = await repos.getBot(actor, input.botId);
+
+    await assertCanChangeBot(deps.prisma, actor, bot, { ignorePrivateMode: true });
+    // Webhook, GitHub, and email deliveries run as the bot's creator and select only their routines.
+    if (
+      (input.webhookEnabled || input.githubEnabled || input.emailSenders) &&
+      actor.userId !== bot.userId
+    ) {
+      throw new ClientError(
+        "FORBIDDEN",
+        "Only the bot's creator can add a webhook, GitHub, or email trigger to its routines.",
+      );
+    }
+    if (input.watch) await validateWatch(input.watch, actor, bot);
+    if (input.emailSenders) {
+      await assertEmailTrigger(deps.prisma, deps.env.inboundEmailDomain, bot.id);
+    }
+    await assertRoutineModel(deps, actor, input, codexCatalog);
+    const data = routineRowData(actor, input, routineNextRunAt(input), isPrivateBot(bot));
+    const endError = routineEndError(
+      {
+        ...data,
+        watch: input.watch,
+        events: hasRoutineEvents(input),
+      },
+      { end: true, nextRun: true },
+    );
+    if (endError) throw new ClientError("BAD_REQUEST", endError);
+    const row = await deps.prisma.routine.create({
+      data: {
+        ...data,
+        ...(steps
+          ? { steps: steps as Prisma.InputJsonValue, draftSteps: steps as Prisma.InputJsonValue }
+          : {}),
+      },
+    });
+    await announceRoutine(actor, bot, row);
+    await postRoutineNotice(deps, {
+      ...routineNoticeTarget(row),
+      change: "created",
+      name: row.name,
+      routine: { webhookEnabled: row.webhookEnabled, active: row.active },
+    });
+    return await routineView(deps, actor, row, new Map([[bot.id, bot.userId]]));
+  }
 
   async function validateWatch(
     watch: RoutineWatch,
@@ -172,6 +235,37 @@ export function routinesRoutes(ctx: RouterContext) {
     return fingerprint;
   }
 
+  /** "Run now" on a routine made of steps: a real run of its live steps, started by hand. */
+  async function runStepsNow(
+    actor: Actor,
+    routine: {
+      id: string;
+      spaceId: string;
+      userId: string;
+      botId: string;
+      steps: unknown;
+      liveVersion: number;
+    },
+    nonce: string | undefined,
+  ) {
+    const steps = RoutineStepsSchema.parse(routine.steps);
+    const chainRunId = await startChainRun(routineChainDeps(deps), {
+      routine,
+      steps,
+      version: routine.liveVersion,
+      event: { kind: "manual", text: "Started by hand." },
+      ...(nonce ? { startKey: nonce } : {}),
+    });
+    await deps.events.publishSpaceChange?.(actor.spaceId, "routines");
+    const step = await deps.prisma.run.findFirst({
+      where: { routineChainRunId: chainRunId },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, thread: { select: { groupId: true } } },
+    });
+    if (!step) throw new ClientError("BAD_REQUEST", "Its first step does not run a bot.");
+    return { runId: step.id, groupId: step.thread.groupId };
+  }
+
   async function runNow(
     actor: Actor,
     routineId: string,
@@ -199,6 +293,7 @@ export function routinesRoutes(ctx: RouterContext) {
     });
     const existing = await findExisting();
     if (existing) return runResult(existing);
+    if (target.routine.steps != null) return runStepsNow(actor, target.routine, nonce);
     const skillRecords = await agentSkills.listWithContent(actor);
     const prompt = expandSkillReferencesInPrompt(target.routine.prompt, skillRecords);
     let run: { id: string; thread: { groupId: string | null } };
@@ -280,6 +375,27 @@ export function routinesRoutes(ctx: RouterContext) {
           routines: views.filter((routine) => routine.botId === bot.id),
         }));
       }),
+      space: authed.routines.space.handler(async ({ context }) => {
+        const { actor } = context;
+        const spaceOwner = await safeIsSpaceOwner(deps.prisma, actor);
+        const bots = await deps.prisma.bot.findMany({
+          where: {
+            spaceId: actor.spaceId,
+            archivedAt: null,
+            AND: [visibleBotWhere(actor.userId, spaceOwner)],
+          },
+          select: { id: true, userId: true },
+        });
+        const rows = await deps.prisma.routine.findMany({
+          where: {
+            botId: { in: bots.map((bot) => bot.id) },
+            spaceId: actor.spaceId,
+            AND: [routineActorVisibleWhere(actor.userId)],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        });
+        return routineViews(deps, actor, rows, new Map(bots.map((bot) => [bot.id, bot.userId])));
+      }),
       history: authed.routines.history.handler(async ({ context, input }) =>
         listRoutineRuns(deps.prisma, context.actor, input.routineId, input.before, input.limit),
       ),
@@ -332,50 +448,10 @@ export function routinesRoutes(ctx: RouterContext) {
         }
         return { ok: true as const };
       }),
-      create: authed.routines.create.handler(async ({ context, input }) => {
-        assertRoutineSchedule(input);
-        const bot = await repos.getBot(context.actor, input.botId);
-        await assertCanChangeBot(deps.prisma, context.actor, bot, { ignorePrivateMode: true });
-        // Webhook, GitHub, and email deliveries run as the bot's creator and select only their routines.
-        if (
-          (input.webhookEnabled || input.githubEnabled || input.emailSenders) &&
-          context.actor.userId !== bot.userId
-        ) {
-          throw new ClientError(
-            "FORBIDDEN",
-            "Only the bot's creator can add a webhook, GitHub, or email trigger to its routines.",
-          );
-        }
-        if (input.watch) await validateWatch(input.watch, context.actor, bot);
-        if (input.emailSenders) {
-          await assertEmailTrigger(deps.prisma, deps.env.inboundEmailDomain, bot.id);
-        }
-        await assertRoutineModel(deps, context.actor, input, codexCatalog);
-        const data = routineRowData(
-          context.actor,
-          input,
-          routineNextRunAt(input),
-          isPrivateBot(bot),
-        );
-        const endError = routineEndError(
-          {
-            ...data,
-            watch: input.watch,
-            events: hasRoutineEvents(input),
-          },
-          { end: true, nextRun: true },
-        );
-        if (endError) throw new ClientError("BAD_REQUEST", endError);
-        const row = await deps.prisma.routine.create({ data });
-        await announceRoutine(context.actor, bot, row);
-        await postRoutineNotice(deps, {
-          ...routineNoticeTarget(row),
-          change: "created",
-          name: row.name,
-          routine: { webhookEnabled: row.webhookEnabled, active: row.active },
-        });
-        return await routineView(deps, context.actor, row, new Map([[bot.id, bot.userId]]));
-      }),
+      create: authed.routines.create.handler(({ context, input }) =>
+        createRoutine(context.actor, input),
+      ),
+      ...routineChainRoutes(ctx, createRoutine),
       update: authed.routines.update.handler(async ({ context, input }) => {
         // Archived bots keep their routines paused, so resolve an active parent before any write.
         const existing = await deps.prisma.routine.findFirst({
@@ -387,6 +463,12 @@ export function routinesRoutes(ctx: RouterContext) {
           },
         });
         if (!existing) throw new ORPCError("NOT_FOUND");
+        if (existing.steps != null && input.prompt !== undefined && input.prompt !== existing.prompt) {
+          throw new ClientError("BAD_REQUEST", "This routine is made of steps. Edit its steps.");
+        }
+        if (existing.steps != null && input.active && existing.liveVersion === 0) {
+          throw new ClientError("BAD_REQUEST", "Update the routine to turn it on.");
+        }
         // A routine runs with its owner's accounts, so only they change what it does. Anyone in
         // the Space may still turn it on or off, which keeps it theirs.
         if (existing.userId !== context.actor.userId) {

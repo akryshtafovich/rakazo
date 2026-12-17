@@ -53,7 +53,7 @@ function routineTriggerIcon(routine: Routine): LucideIcon {
 }
 
 /** How many routines a preview shows before it leaves the rest to the whole list. */
-export const ROUTINE_PREVIEW_COUNT = 3;
+const ROUTINE_PREVIEW_COUNT = 3;
 
 /** On routines first, soonest next run first; the rest keep their order. */
 function upcomingRoutines(routines: Routine[]): Routine[] {

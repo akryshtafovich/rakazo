@@ -1,5 +1,5 @@
 import { plural } from "@lingui/core/macro";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type {
   Bot,
   BotAvatarSet,
@@ -14,9 +14,10 @@ import { botModelKey, botModelState, composerDraftKey } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import { Button, clayVars } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { BotEmailAddressField } from "../../../components/BotEmailAddressField";
 import { ComputerHomeVersions } from "../../../components/computers/ComputerHomeVersions";
 import { ErrorBoundary, lazyOverlay, SectionLoadFailed } from "../../../components/ErrorBoundary";
@@ -28,7 +29,7 @@ import { useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { useMemberLimits } from "../../../lib/spaces/space-policy";
 import { useLab } from "../../../lib/use-lab";
-import { ROUTINE_PREVIEW_COUNT, RoutineList } from "../../routines/RoutineList";
+import { RoutineList } from "../../routines/RoutineList";
 import { PanelHeader } from "../panel-header";
 import type { BotPanelView } from "../right-panel-state";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
@@ -706,36 +707,22 @@ export function BotSettings({
         </ErrorBoundary>
         <MemorySuggestionsSection key={bot.id} botId={bot.id} />
         {routines ? (
-          <PanelSection
-            label={
-              routineCount > ROUTINE_PREVIEW_COUNT ? (
-                <button
-                  type="button"
-                  onClick={() => openView("routines")}
-                  className="flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Trans>Routines</Trans>
-                  <ChevronRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
-                </button>
+          <PanelSection label={<Trans>Routines</Trans>}>
+            <Link
+              to={`/app/routines?bot=${bot.id}`}
+              data-testid="bot-routines-link"
+              className="flex items-center justify-between rounded-lg px-2 py-1.5 text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {routineCount > 0 ? (
+                <Plural value={routineCount} one="# routine" other="# routines" />
               ) : (
-                <Trans>Routines</Trans>
-              )
-            }
-            action={
-              routineCount > 0 && canEdit ? (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  data-testid="routine-create-button"
-                  aria-label={t`Create routine`}
-                  onClick={routines.onCreate}
-                >
-                  <Plus className="size-4" />
-                </Button>
-              ) : null
-            }
-          >
-            <RoutineList {...routines} preview />
+                <Trans>Make a routine</Trans>
+              )}
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground rtl:rotate-180"
+              />
+            </Link>
           </PanelSection>
         ) : null}
         {onOpenFiles ? <BotFiles botId={bot.id} onOpen={onOpenFiles} /> : null}

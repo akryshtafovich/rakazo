@@ -1773,6 +1773,10 @@ model Run {
   sourceMessage        Message?          @relation("RunSourceMessage", fields: [sourceMessageId], references: [id], onDelete: SetNull)
   routineId            String?
   routine              Routine?          @relation(fields: [routineId], references: [id], onDelete: SetNull)
+  /// Set on a run that does one step of a routine made of steps.
+  routineChainRunId    String?
+  routineChainRun      RoutineChainRun?  @relation(fields: [routineChainRunId], references: [id], onDelete: SetNull)
+  routineStepId        String?
   retryOfRunId         String?           @unique
   // Durable retry schedule; null means runnable immediately when queued.
   wakeAt               DateTime?
@@ -1809,6 +1813,7 @@ model Run {
   // Partial index runs_bot_outcome_pending_idx (unreturned bot-message outcomes) is created in SQL.
   // Partial index runs_helper_outcome_pending_idx (unreturned background-helper outcomes) is created in SQL.
   @@index([routineId, createdAt])
+  @@index([routineChainRunId])
   @@map("runs")
 }
 
@@ -2102,10 +2107,17 @@ model Routine {
   resumeOnRestore Boolean  @default(false)
   /// Set on routines made in a member's private chat: they run there and only that member sees them.
   memberUserId   String?
+  /// The live chain of steps. Null for a routine from before steps, which runs its prompt.
+  steps          Json?
+  /// Changed steps that wait for Update; the live steps keep running until then.
+  draftSteps     Json?
+  /// Bumped each time steps go live; 0 for a draft that was never turned on.
+  liveVersion    Int       @default(0)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   runs           Run[]
   items          RoutineItem[]
+  chainRuns      RoutineChainRun[]
 
   @@index([active, nextRunAt])
   @@index([spaceId, botId])
@@ -2132,6 +2144,37 @@ model RoutineItem {
   @@index([routineId, decidedAt(sort: Desc), id])
   @@index([decidedAt, id])
   @@map("routine_items")
+}
+
+/// One run of a routine made of steps: the steps it runs, frozen when it started, and each step's state.
+model RoutineChainRun {
+  id            String    @id @default(cuid())
+  spaceId       String
+  routineId     String
+  routine       Routine   @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  userId        String
+  botId         String
+  version       Int
+  steps         Json
+  state         Json      @default("{}")
+  /// running, waiting, completed, failed, stopped or declined.
+  status        String
+  /// A test: send steps only record what they would do, and nothing counts it as a run.
+  test          Boolean   @default(false)
+  startEvent    Json
+  waitingStepId String?
+  /// The event delivery that started it, so a retried delivery starts it once.
+  startKey      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  finishedAt    DateTime?
+  stepRuns      Run[]
+
+  @@unique([routineId, startKey])
+  @@index([spaceId, routineId, createdAt(sort: Desc)])
+  @@index([spaceId, userId, status])
+  @@index([status, updatedAt])
+  @@map("routine_chain_runs")
 }
 
 /// A bot's inbound email name. The row outlives its bot, so a name is never handed out twice.

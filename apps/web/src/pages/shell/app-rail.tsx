@@ -2,7 +2,15 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
 import { Button, buttonVariants, cn, TooltipProvider } from "@rakazo/ui-web";
-import { Calendar, FolderOpen, Mail, MessagesSquare, SquareKanban, Table2 } from "lucide-react";
+import {
+  Calendar,
+  FolderOpen,
+  Mail,
+  MessagesSquare,
+  Repeat,
+  SquareKanban,
+  Table2,
+} from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
@@ -109,6 +117,7 @@ function AppRail({
   const activeAppId =
     apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ?? null;
   const driveActive = matchPath({ path: "/app/artifacts", end: false }, pathname) !== null;
+  const routinesActive = matchPath({ path: "/app/routines", end: false }, pathname) !== null;
   const railSizing = isWideAppRail(desktop)
     ? "w-18 pt-5"
     : hasWindowChrome
@@ -133,11 +142,18 @@ function AppRail({
         {organizations.length > 0 ? (
           <div className="my-1 w-9 border-t border-sidebar-border" />
         ) : null}
-        <RailLink to="/app" label={t`Chats`} active={activeAppId === null && !driveActive}>
+        <RailLink
+          to="/app"
+          label={t`Chats`}
+          active={activeAppId === null && !driveActive && !routinesActive}
+        >
           <MessagesSquare strokeWidth={1.75} />
         </RailLink>
         <RailLink to="/app/artifacts" label={t`Drive`} active={driveActive}>
           <FolderOpen strokeWidth={1.75} />
+        </RailLink>
+        <RailLink to="/app/routines" label={t`Routines`} active={routinesActive}>
+          <Repeat strokeWidth={1.75} />
         </RailLink>
         {apps.map((app) => {
           const meta = appMeta[app.id as WorkspaceAppId];
