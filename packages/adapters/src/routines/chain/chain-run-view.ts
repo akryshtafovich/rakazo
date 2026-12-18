@@ -118,7 +118,17 @@ export function chainRunView(row: {
       nodes,
     };
   }
-  const steps = StepsSchema.parse(row.steps);
+  // A run the previous release started on a graph routine: it never ran anything.
+  const steps = StepsSchema.safeParse(row.steps).data;
+  if (!steps)
+    return {
+      ...base,
+      status: "failed",
+      finishedAt: base.finishedAt ?? base.createdAt,
+      steps: [],
+      state: {},
+      waiting: null,
+    };
   const state = StatesSchema.parse(row.state);
   const waitingStep = row.waitingStepId ? findRoutineStep(steps, row.waitingStepId) : undefined;
   return {

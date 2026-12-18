@@ -3,23 +3,27 @@ import type { BackgroundJob, JobPublisher } from "@rakazo/adapter-kit";
 import type { RoutineEdge, RoutineGraph, RoutineNode, RoutineNodeStates } from "@rakazo/contracts";
 import { ROUTINE_GRAPH_STEPS_SENTINEL, RoutineGraphSchema } from "@rakazo/contracts";
 import { routineActionTestOutput } from "@rakazo/core";
+import { deferred } from "@rakazo/core/test-async";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { asSystem, createDb, provisionMessagingIdentity, runAsSystem } from "@rakazo/db";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { chainRunView } from "./chain-run-view.js";
 import {
   advanceChainRun,
   resumeChainSend,
   routineToolStepCall,
   settleChainStep,
 } from "./chain-runs.js";
+import { runApprovalTrigger } from "./chain-step-trust.js";
 import { answerGraphNode, stopGraphRun } from "./graph-run-owner.js";
 import {
-  graphRunStart,
+  createGraphRun,
   keepRoutineActionOutput,
   resumeGraphNode,
   startGraphRun,
 } from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
+import { emailFromRoutine } from "./routine-sends.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
@@ -43,7 +47,10 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     identity = { userId, spaceId, botId, threadId };
     const publisher = {
       enqueue: async () => undefined,
-      enqueueIn: async (_tx: unknown, job: BackgroundJob) => {
+      // A backup job is only one when it commits with the change it covers.
+      enqueueIn: async (tx: unknown, job: BackgroundJob) => {
+        if (tx === system || tx === db.prisma)
+          throw new Error(`${job.replaceKey} was enqueued outside a transaction`);
         if (job.replaceKey) jobs.set(job.replaceKey, job);
       },
       cancelIn: async (_tx: unknown, key: string) => void jobs.delete(key),
@@ -101,6 +108,22 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       },
     });
     return { row, graph };
+  }
+
+  /** Deps whose transactions after the first `commits` throw, as a process that died there. */
+  function crashingAfter(commits: number): RoutineChainDeps {
+    let transactions = 0;
+    const prisma = new Proxy(system, {
+      get: (target, key, receiver) =>
+        key === "$transaction"
+          ? (...args: unknown[]) => {
+              transactions += 1;
+              if (transactions > commits) throw new Error("crashed");
+              return (target.$transaction as (...a: unknown[]) => unknown)(...args);
+            }
+          : Reflect.get(target, key, receiver),
+    });
+    return { ...deps, prisma };
   }
 
   /** A graph routine and a run of it started by hand, or a test run. */
@@ -361,11 +384,38 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       where: { id: { in: ended.map((item) => item.id) } },
       data: { status: "completed" },
     });
-    await Promise.all(
-      ended.map((item) =>
-        settleChainStep(deps, item, { status: "completed", text: `${item.routineStepId} done` }),
-      ),
+    // Hold the run's row while both settle: each must wait for it before it claims its node's
+    // run, so the runs stay free to lock. Claiming first, as settles once did, deadlocks against
+    // an advance that holds the run and starts the merge.
+    const held = deferred();
+    const lockTaken = deferred();
+    const holder = system.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM routine_chain_runs WHERE id = ${id} FOR UPDATE`;
+        lockTaken.resolve();
+        await held.promise;
+        const ids = ended.map((item) => item.id);
+        return tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM runs WHERE id = ANY(${ids}) FOR UPDATE NOWAIT`;
+      },
+      { timeout: 20_000 },
     );
+    await lockTaken.promise;
+    const settles = ended.map((item) =>
+      settleChainStep(deps, item, { status: "completed", text: `${item.routineStepId} done` }),
+    );
+    await vi.waitUntil(
+      async () => {
+        const [waiting] = await system.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%routine_chain_runs%FOR UPDATE%'`;
+        return (waiting?.n ?? 0) >= 2;
+      },
+      { interval: 20, timeout: 10_000 },
+    );
+    held.resolve();
+    await expect(holder).resolves.toHaveLength(2);
+    await Promise.all(settles);
     const row = await chain(id);
     expect(row.states.a?.output).toEqual({ result: "a done" });
     expect(row.states.b?.output).toEqual({ result: "b done" });
@@ -389,19 +439,12 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
         liveVersion: 1,
       },
     });
-    const created = await system.$transaction(async (tx) =>
-      tx.routineChainRun.create({
-        data: {
-          spaceId: identity.spaceId,
-          routineId: routineRow.id,
-          userId: identity.userId,
-          botId: identity.botId,
-          version: 1,
-          ...(await graphRunStart(tx, routineRow.id, graph, {
-            kind: "schedule",
-            text: "Scheduled.",
-          })),
-        },
+    const created = await system.$transaction((tx) =>
+      createGraphRun(tx, deps.jobs, {
+        routine: routineRow,
+        graph,
+        version: 1,
+        event: { kind: "schedule", text: "Scheduled." },
       }),
     );
     await advanceChainRun(deps, created.id);
@@ -544,5 +587,186 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     });
     expect(row.states.app).toMatchObject({ status: "done", stub: true, output: {} });
     expect(row.states.ask).toMatchObject({ status: "waiting", output: { text: "Made [Title]" } });
+  });
+
+  it("advances from the backup job, or a repeated delivery, a run whose start crashed", async () => {
+    const { row, graph } = await graphRoutine([start, bot("a", "A")], [line("start", "a")]);
+    const input = {
+      routine: row,
+      graph,
+      version: 1,
+      event: { kind: "manual" as const, text: "Started by hand." },
+    };
+    // The run is created; the process dies before the advance's transaction.
+    await expect(startGraphRun(crashingAfter(1), { ...input, startKey: "k1" })).rejects.toThrow(
+      "crashed",
+    );
+    const started = await system.routineChainRun.findFirstOrThrow({
+      where: { routineId: row.id, startKey: "k1" },
+    });
+    expect(jobs.get(`routine.chain:${started.id}`)).toMatchObject({ name: "routine.chain" });
+    expect((await chain(started.id)).states.a).toBeUndefined();
+    await advanceChainRun(deps, started.id);
+    expect((await chain(started.id)).states.a?.status).toBe("running");
+
+    await expect(startGraphRun(crashingAfter(1), { ...input, startKey: "k2" })).rejects.toThrow(
+      "crashed",
+    );
+    const again = await startGraphRun(deps, { ...input, startKey: "k2" });
+    expect((await chain(again)).states.a?.status).toBe("running");
+  });
+
+  it("finishes a notify node from its backup job after a crash before it was recorded", async () => {
+    const send: RoutineNode = {
+      id: "tell",
+      name: "Send",
+      kind: "send",
+      to: "notify",
+      title: "",
+      text: "Done",
+    };
+    const { row, graph } = await graphRoutine([start, send], [line("start", "tell")]);
+    // Created and advanced; the notification's record never commits.
+    await expect(
+      startGraphRun(crashingAfter(2), {
+        routine: row,
+        graph,
+        version: 1,
+        event: { kind: "manual", text: "Started by hand." },
+      }),
+    ).rejects.toThrow("crashed");
+    const [created] = await system.routineChainRun.findMany({ where: { routineId: row.id } });
+    expect((await chain(created!.id)).states.tell?.status).toBe("running");
+    expect(jobs.has(`routine.node:${created!.id}:tell`)).toBe(true);
+    await resumeGraphNode(deps, created!.id, "tell");
+    const ended = await chain(created!.id);
+    expect(ended.states.tell).toMatchObject({ status: "done", output: { sent: "Notified you" } });
+    expect(ended.status).toBe("completed");
+    expect(jobs.has(`routine.node:${created!.id}:tell`)).toBe(false);
+  });
+
+  it("starts the work after commit even when the signal to clients fails", async () => {
+    const failing = {
+      ...deps,
+      events: {
+        ...deps.events,
+        publishSpaceChange: async () => {
+          throw new Error("signal down");
+        },
+      } as unknown as ThreadEvents,
+    };
+    const send: RoutineNode = {
+      id: "post",
+      name: "Send",
+      kind: "send",
+      to: "chat",
+      title: "",
+      text: "Hello",
+    };
+    const { row, graph } = await graphRoutine(
+      [start, send, bot("a", "A")],
+      [line("start", "post"), line("start", "a")],
+    );
+    const woken: string[] = [];
+    const id = await startGraphRun(
+      {
+        ...failing,
+        jobs: {
+          ...deps.jobs,
+          enqueue: async (job: BackgroundJob) => void woken.push(job.name),
+        } as JobPublisher,
+      },
+      { routine: row, graph, version: 1, event: { kind: "manual", text: "Go" } },
+    );
+    expect((await chain(id)).states.post?.status).toBe("done");
+    expect(woken.length).toBeGreaterThan(0);
+  });
+
+  it("fails a running node whose run was deleted, so the run ends", async () => {
+    const id = await run([start, bot("a", "A")], [line("start", "a")]);
+    const [nodeRun] = await nodeRuns(id, "a");
+    await system.run.delete({ where: { id: nodeRun!.id } });
+    await advanceChainRun(deps, id);
+    const row = await chain(id);
+    expect(row.states.a).toMatchObject({ status: "failed", reason: "This step's run was deleted" });
+    expect(row.status).toBe("failed");
+  });
+
+  it("shows and closes, as failed, a run the previous release started on a graph routine", async () => {
+    const { row, graph } = await graphRoutine([start, bot("a", "A")], [line("start", "a")]);
+    // What the previous release's timer commits before its advance fails on the sentinel.
+    const old = await system.routineChainRun.create({
+      data: {
+        spaceId: identity.spaceId,
+        routineId: row.id,
+        userId: identity.userId,
+        botId: identity.botId,
+        version: 1,
+        steps: [...ROUTINE_GRAPH_STEPS_SENTINEL],
+        state: {},
+        status: "running",
+        startEvent: { kind: "schedule", text: "Scheduled." },
+      },
+    });
+    expect(chainRunView(old)).toMatchObject({ status: "failed", steps: [], state: {} });
+    await startGraphRun(deps, {
+      routine: row,
+      graph,
+      version: 1,
+      event: { kind: "manual", text: "Go" },
+    });
+    const closed = await system.routineChainRun.findUniqueOrThrow({ where: { id: old.id } });
+    expect(closed.status).toBe("failed");
+    expect(closed.finishedAt).not.toBeNull();
+  });
+
+  it("counts an email as sent when an earlier attempt under its key got as far as saving it", async () => {
+    const id = await run([start, bot("a", "A")], [line("start", "a")]);
+    const key = `routine-send:${id}:mail`;
+    await system.botEmailAddress.upsert({
+      where: { name: `graph-${identity.botId}` },
+      create: { name: `graph-${identity.botId}`, botId: identity.botId },
+      update: {},
+    });
+    // The first attempt saved the email, sent it, and died before recording the node.
+    await system.botEmailMessage.create({
+      data: {
+        spaceId: identity.spaceId,
+        botId: identity.botId,
+        key: `sent:${key}`,
+        fromAddress: "bot@rakazo.test",
+        fromName: "Bot",
+        verified: true,
+        sent: true,
+        subject: "Graph",
+        text: "Hello",
+      },
+    });
+    const mailDeps = {
+      ...deps,
+      email: { send: async () => undefined } as unknown as RoutineChainDeps["email"],
+      inboundEmailDomain: "rakazo.test",
+    };
+    await expect(
+      emailFromRoutine(mailDeps, id, { to: "email_owner", text: "Hello", key }),
+    ).resolves.toMatchObject({ ok: true });
+  });
+
+  it("judges a graph node's run of a chain started from outside as a webhook run", async () => {
+    const { row, graph } = await graphRoutine(
+      [start, bot("a", "A", "Summarize the issue")],
+      [line("start", "a")],
+    );
+    const id = await startGraphRun(deps, {
+      routine: row,
+      graph,
+      version: 1,
+      event: { kind: "git", text: "An issue was opened" },
+    });
+    const [nodeRun] = await nodeRuns(id, "a");
+    await expect(runApprovalTrigger(system, nodeRun!)).resolves.toEqual({
+      trigger: "webhook",
+      stepOwnerWords: "Summarize the issue",
+    });
   });
 });

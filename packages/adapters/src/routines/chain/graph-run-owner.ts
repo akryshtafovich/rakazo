@@ -1,7 +1,7 @@
 import { routineChainJobKey } from "@rakazo/adapter-kit";
 import type { RoutineNodeState } from "@rakazo/contracts";
 import { ClientError, routineNodesToCancel } from "@rakazo/core";
-import { advanceGraphRun, lockGraphRun, saveGraphRun } from "./graph-runs.js";
+import { advanceGraphRun, lockGraphRun, publishRoutineSignal, saveGraphRun } from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
 
 const now = () => new Date().toISOString();
@@ -38,7 +38,7 @@ export async function answerGraphNode(
     return run.spaceId;
   });
   if (!answered) return { alreadyAnswered: true };
-  await deps.events.publishSpaceChange?.(answered, "routines");
+  await publishRoutineSignal(deps, answered);
   await advanceGraphRun(deps, input.chainRunId);
   return { alreadyAnswered: false };
 }
@@ -72,6 +72,6 @@ export async function stopGraphRun(
     return { spaceId: run.spaceId, runIds };
   });
   if (!stopped) return { runIds: [] };
-  await deps.events.publishSpaceChange?.(stopped.spaceId, "routines");
+  await publishRoutineSignal(deps, stopped.spaceId);
   return { runIds: stopped.runIds };
 }

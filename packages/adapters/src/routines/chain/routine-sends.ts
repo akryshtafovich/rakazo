@@ -153,5 +153,8 @@ export async function emailFromRoutine(
       idempotencyKey: send.key,
     },
   );
+  // An earlier attempt under the same key got as far as saving the email: it went out, or was
+  // as good as sent, so sending it again would be the only way to mail it twice.
+  if (!outcome.ok && outcome.code === "interrupted") return { ok: true, to };
   return outcome.ok ? { ok: true, to } : { ok: false, message: outcome.message };
 }

@@ -31,7 +31,7 @@ import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { protectedComputerLifecycleRefusal } from "../../providers/computer/desktop/desktop-command-guard.js";
 import { advanceChainRun } from "../../routines/chain/chain-runs.js";
-import { graphRunStart } from "../../routines/chain/graph-runs.js";
+import { createGraphRun } from "../../routines/chain/graph-runs.js";
 import { findPendingRoutineTick, routineTimerNonce } from "../../routines/routine-coalescing.js";
 import {
   deleteEndedRoutine,
@@ -308,6 +308,28 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
         kind: watchTick ? "watch" : "schedule",
         text: watchTick?.run ? watchTick.note.trim() : `Scheduled for ${scheduledFor}.`,
       };
+      const owner = {
+        id: routine.id,
+        spaceId: routine.spaceId,
+        userId: routine.userId,
+        botId: bot.id,
+      };
+      if (current.graph != null) {
+        const graph = RoutineGraphSchema.safeParse(current.graph);
+        if (!graph.success) {
+          getLogger().warn("routine graph does not parse; this occurrence is skipped", {
+            routineId: routine.id,
+          });
+          return null;
+        }
+        const run = await createGraphRun(tx, deps.jobs, {
+          routine: owner,
+          graph: graph.data,
+          version: current.liveVersion,
+          event: startEvent,
+        });
+        return { chainRunId: run.id };
+      }
       const chain = await tx.routineChainRun.create({
         data: {
           spaceId: routine.spaceId,
@@ -315,14 +337,10 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
           userId: routine.userId,
           botId: bot.id,
           version: current.liveVersion,
-          ...(current.graph != null
-            ? await graphRunStart(
-                tx,
-                routine.id,
-                RoutineGraphSchema.parse(current.graph),
-                startEvent,
-              )
-            : { steps: current.steps, state: {}, status: "running", startEvent }),
+          steps: current.steps,
+          state: {},
+          status: "running",
+          startEvent,
         },
         select: { id: true },
       });

@@ -24,8 +24,8 @@ import {
   routineInstructionData,
   routineStartOutput,
 } from "@rakazo/core";
-import type { Prisma } from "@rakazo/db";
-import { isUniqueViolation } from "@rakazo/db";
+import { isUniqueViolation, Prisma } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 import * as z from "zod";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { wakeRun } from "../../runs/wakeups/wake-run.js";
@@ -73,9 +73,8 @@ type GraphRun = {
 type AfterCommit =
   | { kind: "wake"; runId: string }
   | { kind: "posted"; threadId: string; seq: number }
-  | { kind: "notify"; text: string; title: string }
   | { kind: "ask"; question: string }
-  | { kind: "email"; nodeId: string };
+  | { kind: "send"; nodeId: string };
 
 const now = () => new Date().toISOString();
 
@@ -170,28 +169,76 @@ function graphRunData(graph: RoutineGraph, event: RoutineChainEvent) {
 }
 
 /**
- * What a new run of a graph routine holds, in the transaction that creates it. The routine's row
- * is locked, so concurrent starts count one another: past the cap the run is recorded as skipped
- * with the reason on Start, and nothing runs. Nothing waits for a slot.
+ * Closes, as failed, runs the previous release started on a graph routine during a deploy: it
+ * wrote the sentinel in `steps` without a graph and failed before running anything, so they
+ * would read as running forever.
  */
-export async function graphRunStart(
+export async function closeOldReleaseRuns(
+  db: Pick<Tx, "routineChainRun">,
+  where: { id: string } | { routineId: string },
+): Promise<boolean> {
+  const closed = await db.routineChainRun.updateMany({
+    where: {
+      ...where,
+      status: { in: ["running", "waiting"] },
+      graph: { equals: Prisma.AnyNull },
+      steps: { equals: [...ROUTINE_GRAPH_STEPS_SENTINEL] },
+    },
+    data: { status: "failed", finishedAt: new Date() },
+  });
+  return closed.count > 0;
+}
+
+/**
+ * Creates a run of a graph routine in the caller's transaction, with its backup job, so a crash
+ * before the first advance is picked up. The routine's row is locked, so concurrent starts count
+ * one another: past the cap the run is recorded as skipped with the reason on Start, and nothing
+ * runs. Nothing waits for a slot.
+ */
+export async function createGraphRun(
   tx: Tx,
-  routineId: string,
-  graph: RoutineGraph,
-  event: RoutineChainEvent,
-) {
+  jobs: RoutineChainDeps["jobs"],
+  input: {
+    routine: { id: string; spaceId: string; userId: string; botId: string };
+    graph: RoutineGraph;
+    version: number;
+    event: RoutineChainEvent;
+    test?: boolean;
+    startKey?: string | null;
+  },
+): Promise<{ id: string }> {
+  const routineId = input.routine.id;
   await tx.$queryRaw`SELECT id FROM routines WHERE id = ${routineId} FOR UPDATE`;
+  await closeOldReleaseRuns(tx, { routineId });
   const running = await tx.routineChainRun.count({ where: { routineId, status: "running" } });
-  const data = graphRunData(graph, event);
-  if (running < ROUTINE_RUNNING_MAX) return data;
-  const start = graph.nodes.find((node) => node.kind === "start");
+  const data = graphRunData(input.graph, input.event);
+  const start = input.graph.nodes.find((node) => node.kind === "start");
   const reason = `${ROUTINE_RUNNING_MAX} runs of this routine are still running`;
-  return {
-    ...data,
-    state: (start ? { [start.id]: { status: "skipped", reason } } : {}) as Prisma.InputJsonValue,
-    status: "skipped",
-    finishedAt: new Date(),
-  };
+  const row = await tx.routineChainRun.create({
+    data: {
+      spaceId: input.routine.spaceId,
+      routineId,
+      userId: input.routine.userId,
+      botId: input.routine.botId,
+      version: input.version,
+      test: input.test ?? false,
+      startKey: input.startKey ?? null,
+      ...data,
+      ...(running < ROUTINE_RUNNING_MAX
+        ? {}
+        : {
+            state: (start
+              ? { [start.id]: { status: "skipped", reason } }
+              : {}) as Prisma.InputJsonValue,
+            status: "skipped",
+            finishedAt: new Date(),
+          }),
+    },
+    select: { id: true },
+  });
+  if (running < ROUTINE_RUNNING_MAX)
+    await jobs.enqueueIn(tx, routineChainJob(row.id, new Date(Date.now() + TRANSITION_BACKUP_MS)));
+  return row;
 }
 
 /** Starts a run of a graph and the nodes after Start at once. */
@@ -215,33 +262,24 @@ export async function startGraphRun(
           select: { id: true },
         })
       : null;
-  const started = await findStarted();
-  if (started) return started.id;
-  const row = await deps.prisma
-    .$transaction(async (tx) =>
-      tx.routineChainRun.create({
-        data: {
-          spaceId: input.routine.spaceId,
-          routineId: input.routine.id,
-          userId: input.routine.userId,
-          botId: input.routine.botId,
-          version: input.version,
-          test: input.test ?? false,
-          startKey,
-          ...(await graphRunStart(tx, input.routine.id, input.graph, input.event)),
-        },
-        select: { id: true },
-      }),
-    )
-    .catch(async (error: unknown) => {
-      // The same delivery arriving twice at once: the other one started it.
-      const other = isUniqueViolation(error) ? await findStarted() : null;
-      if (!other) throw error;
-      return other;
-    });
+  // A retried delivery moves on the run it started, in case the first one stopped before that.
+  const row =
+    (await findStarted()) ??
+    (await deps.prisma
+      .$transaction((tx) => createGraphRun(tx, deps.jobs, { ...input, startKey }))
+      .catch(async (error: unknown) => {
+        // The same delivery arriving twice at once: the other one started it.
+        const other = isUniqueViolation(error) ? await findStarted() : null;
+        if (!other) throw error;
+        return other;
+      }));
   await advanceGraphRun(deps, row.id);
   return row.id;
 }
+
+/** Publishes the content-free signal that routines changed; a failure never stops the work. */
+export const publishRoutineSignal = (deps: RoutineChainDeps, spaceId: string) =>
+  bestEffort("routine signal", deps.events.publishSpaceChange?.(spaceId, "routines"));
 
 /**
  * Moves a graph run on from its node states: records what `nextRoutineNodes` says in one
@@ -253,7 +291,7 @@ export async function advanceGraphRun(deps: RoutineChainDeps, chainRunId: string
   const spaceId = await deps.prisma.$transaction(async (tx) => {
     const run = await lockGraphRun(tx, chainRunId);
     if (run?.status !== "running") return null;
-    let moved = false;
+    let moved = await failLostNodeRuns(tx, run);
     // Each round settles at least one pending node, so this ends within the graph's size.
     for (let round = 0; round <= run.graph.nodes.length; round++) {
       const next = nextRoutineNodes(run.graph, run.states);
@@ -269,16 +307,40 @@ export async function advanceGraphRun(deps: RoutineChainDeps, chainRunId: string
     await saveGraphRun(tx, deps, run);
     return moved ? run.spaceId : null;
   });
-  if (spaceId) await deps.events.publishSpaceChange?.(spaceId, "routines");
   await Promise.all(
     after.map(async (item) => {
       if (item.kind === "wake") return wakeRun(deps.jobs, item.runId);
       if (item.kind === "posted") return deps.events.notify(item.threadId, item.seq);
-      if (item.kind === "notify") return notifyChainOwner(deps, chainRunId, item.text, item.title);
       if (item.kind === "ask") return notifyChainOwner(deps, chainRunId, item.question, "", "help");
-      return sendGraphEmail(deps, chainRunId, item.nodeId);
+      return finishGraphSend(deps, chainRunId, item.nodeId);
     }),
   );
+  if (spaceId) await publishRoutineSignal(deps, spaceId);
+}
+
+/**
+ * Fails each running node whose run is gone (its chat or bot was deleted with it), so the run
+ * ends instead of waiting on it. True when any was.
+ */
+async function failLostNodeRuns(tx: Tx, run: GraphRun): Promise<boolean> {
+  const runIds = Object.values(run.states).flatMap((state) =>
+    state.status === "running" && state.runId ? [state.runId] : [],
+  );
+  if (!runIds.length) return false;
+  const found = await tx.run.findMany({ where: { id: { in: runIds } }, select: { id: true } });
+  const present = new Set(found.map((item) => item.id));
+  let lost = false;
+  for (const [nodeId, state] of Object.entries(run.states)) {
+    if (state.status !== "running" || !state.runId || present.has(state.runId)) continue;
+    run.states[nodeId] = {
+      ...state,
+      status: "failed",
+      reason: "This step's run was deleted",
+      endedAt: now(),
+    };
+    lost = true;
+  }
+  return lost;
 }
 
 const asText = (value: unknown) =>
@@ -342,17 +404,14 @@ async function startNode(
       after.push({ kind: "posted", ...posted });
       return done({ sent: "Posted in your chat" });
     }
-    if (node.to === "notify") {
-      after.push({ kind: "notify", text: content.text, title: content.title });
-      return done({ sent: "Notified you" });
-    }
-    // Email leaves the database: recorded as started, with a backup of its own that sends it
-    // again under the same key, so finishing another node never clears it.
+    // A notification or an email leaves the database: recorded as started, with a backup of
+    // its own that sends it again (an email under the same key), so finishing another node
+    // never clears it, and the node is done only once it went out.
     await deps.jobs.enqueueIn(
       tx,
       routineChainJob(run.id, new Date(Date.now() + SEND_BACKUP_MS), node.id),
     );
-    after.push({ kind: "email", nodeId: node.id });
+    after.push({ kind: "send", nodeId: node.id });
     return { status: "running", startedAt };
   }
   const prompt = nodePrompt(run, node);
@@ -399,8 +458,8 @@ function nodePrompt(
   };
 }
 
-/** Sends an email node's text once, records how it went, and moves the run on. */
-async function sendGraphEmail(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
+/** Sends a notify or email node's text, records how it went, and moves the run on. */
+async function finishGraphSend(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
   const row = await deps.prisma.routineChainRun.findUnique({
     where: { id: chainRunId },
     select: { graph: true, state: true },
@@ -412,17 +471,22 @@ async function sendGraphEmail(deps: RoutineChainDeps, chainRunId: string, nodeId
   };
   const node = run.graph.nodes.find((item) => item.id === nodeId);
   if (node?.kind !== "send" || run.states[nodeId]?.status !== "running") return;
-  if (node.to !== "email_owner" && node.to !== "email_sender") return;
+  if (node.to === "chat") return;
   const content = sendContent(run, node);
+  const to = node.to;
   const outcome =
     "error" in content
       ? ({ ok: false, message: content.error } as const)
-      : await emailFromRoutine(deps, chainRunId, {
-          to: node.to,
-          title: content.title,
-          text: content.text,
-          key: `routine-send:${chainRunId}:${nodeId}`,
-        });
+      : to === "notify"
+        ? await notifyChainOwner(deps, chainRunId, content.text, content.title).then(
+            () => ({ ok: true, sent: "Notified you" }) as const,
+          )
+        : await emailFromRoutine(deps, chainRunId, {
+            to,
+            title: content.title,
+            text: content.text,
+            key: `routine-send:${chainRunId}:${nodeId}`,
+          }).then((sent) => (sent.ok ? ({ ok: true, sent: `Emailed ${sent.to}` } as const) : sent));
   const spaceId = await deps.prisma.$transaction(async (tx) => {
     const locked = await lockGraphRun(tx, chainRunId);
     const state = locked?.states[nodeId];
@@ -430,7 +494,7 @@ async function sendGraphEmail(deps: RoutineChainDeps, chainRunId: string, nodeId
     locked.states[nodeId] = outcome.ok
       ? {
           status: "done",
-          output: { sent: `Emailed ${outcome.to}` },
+          output: { sent: outcome.sent },
           startedAt: state.startedAt,
           endedAt: now(),
         }
@@ -439,7 +503,7 @@ async function sendGraphEmail(deps: RoutineChainDeps, chainRunId: string, nodeId
     await saveGraphRun(tx, deps, locked);
     return locked.spaceId;
   });
-  if (spaceId) await deps.events.publishSpaceChange?.(spaceId, "routines");
+  if (spaceId) await publishRoutineSignal(deps, spaceId);
   await advanceGraphRun(deps, chainRunId);
 }
 
@@ -460,7 +524,7 @@ async function expireGraphAsk(deps: RoutineChainDeps, chainRunId: string, nodeId
     await saveGraphRun(tx, deps, run);
     return run.spaceId;
   });
-  if (spaceId) await deps.events.publishSpaceChange?.(spaceId, "routines");
+  if (spaceId) await publishRoutineSignal(deps, spaceId);
 }
 
 /**
@@ -468,7 +532,7 @@ async function expireGraphAsk(deps: RoutineChainDeps, chainRunId: string, nodeId
  * long, then re-evaluates the run.
  */
 export async function resumeGraphNode(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
-  await sendGraphEmail(deps, chainRunId, nodeId);
+  await finishGraphSend(deps, chainRunId, nodeId);
   await expireGraphAsk(deps, chainRunId, nodeId);
   await advanceGraphRun(deps, chainRunId);
 }
@@ -528,7 +592,7 @@ export async function settleGraphNode(
     await saveGraphRun(tx, deps, graphRun);
     return graphRun.spaceId;
   });
-  if (recorded) await deps.events.publishSpaceChange?.(recorded, "routines");
+  if (recorded) await publishRoutineSignal(deps, recorded);
   await advanceGraphRun(deps, run.chainRunId);
 }
 

@@ -547,7 +547,10 @@ async function startInboundChains(
       ...(input.idempotencyKey ? { startKey: `${input.source}:${input.idempotencyKey}` } : {}),
     };
     if (routine.graph != null) {
-      await startGraphRun(deps, { ...start, graph: RoutineGraphSchema.parse(routine.graph) });
+      // One routine's broken graph never keeps the event from the others.
+      const graph = RoutineGraphSchema.safeParse(routine.graph);
+      if (graph.success) await startGraphRun(deps, { ...start, graph: graph.data });
+      else getLogger().warn("routine graph does not parse; not started", { routineId: routine.id });
       continue;
     }
     const steps = RoutineStepsSchema.safeParse(routine.steps);

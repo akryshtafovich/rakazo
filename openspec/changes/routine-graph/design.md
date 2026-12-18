@@ -203,12 +203,22 @@ Following AGENTS.md:
   run ends or only waits for the owner. Node runs have no single attempt timeout to wait for, and
   need none from this job: the run recovery already restarts a run whose wake was lost and hands
   back a result whose settle was lost, so this job only has to cover the advance.
+- A run is created with its run job in the same transaction (the timer's claim included), so a
+  crash before the first advance is picked up; a repeated delivery that finds its run by start key
+  advances it too. An advance fails a running node whose run is gone (deleted with its chat or
+  bot), so the run ends. The signal to clients is published after the work starts, best effort.
+- A run the previous release started on a graph routine (sentinel in `steps`, no `graph`) reads as
+  failed, and is closed as failed by the next start of that routine or any advance of it, so it
+  never counts against the cap.
+- An email send whose key the mail store already holds ("interrupted") counts as sent: the first
+  attempt saved it before sending, so a second send could only mail it twice.
 - Sends (and later Ask me expiry) back up each node on its own key
   `routine.node:<chainRunId>:<nodeId>`, so finishing one node never clears another's backup.
   Decided when meeting the code: this is the existing `routine.chain` task with a `nodeId` in its
   payload rather than a new task; the previous release strips the unknown field, fails on the
   sentinel and retries it, as it would an unknown task. An Action needs no node job: its run is
-  recovered like any run. Sends keep the delivery key `routine-send:<chainRunId>:<nodeId>`; an
+  recovered like any run. Notify sends go the same way: the node is done only once the notice went out. Sends keep the
+  delivery key `routine-send:<chainRunId>:<nodeId>`; an
   Action's run keeps the nonce `routine-node:<chainRunId>:<nodeId>`; bot and condition runs keep
   `routine-step:<chainRunId>:<nodeId>`.
 - An Action's output is kept on its node state by its run (`keepRoutineActionOutput`) right after

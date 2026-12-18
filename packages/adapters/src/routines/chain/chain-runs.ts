@@ -30,7 +30,13 @@ import * as z from "zod";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { wakeRun } from "../../runs/wakeups/wake-run.js";
 import { answerGraphNode, stopGraphRun } from "./graph-run-owner.js";
-import { advanceGraphRun, graphActionCall, isGraphRun, settleGraphNode } from "./graph-runs.js";
+import {
+  advanceGraphRun,
+  closeOldReleaseRuns,
+  graphActionCall,
+  isGraphRun,
+  settleGraphNode,
+} from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
 import {
   emailFromRoutine,
@@ -156,6 +162,7 @@ type AfterCommit =
  */
 export async function advanceChainRun(deps: RoutineChainDeps, chainRunId: string): Promise<void> {
   if (await isGraphRun(deps.prisma, chainRunId)) return advanceGraphRun(deps, chainRunId);
+  if (await closeOldReleaseRuns(deps.prisma, { id: chainRunId })) return;
   for (let instant = 0; instant < INSTANT_STEPS_MAX; instant++) {
     const outcome = await deps.prisma.$transaction((tx) => advanceOnce(tx, deps, chainRunId));
     if (outcome.changed) await publish(deps, outcome.spaceId);
