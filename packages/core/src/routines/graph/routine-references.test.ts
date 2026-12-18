@@ -5,6 +5,7 @@ import {
   fillRoutineReferences,
   routineInstructionData,
   routineReferences,
+  splitRoutineReferences,
 } from "./routine-references.js";
 
 const tickets = [
@@ -104,5 +105,20 @@ describe("capRoutineNodeOutput", () => {
     expect(capped.truncated).toBe(true);
     expect(JSON.stringify(capped.output).length).toBeLessThanOrEqual(400);
     expect(capped.output).toMatchObject({ title: "Page" });
+  });
+});
+
+describe("splitRoutineReferences", () => {
+  it("splits text around references and joins back to the same text", () => {
+    const text = "Brief from {{find.tickets}} and {{start}}.";
+    const parts = splitRoutineReferences(text);
+    expect(parts).toEqual([
+      { text: "Brief from " },
+      { nodeId: "find", path: ["tickets"], token: "{{find.tickets}}" },
+      { text: " and " },
+      { nodeId: "start", path: [], token: "{{start}}" },
+      { text: "." },
+    ]);
+    expect(parts.map((part) => ("token" in part ? part.token : part.text)).join("")).toBe(text);
   });
 });

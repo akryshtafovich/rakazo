@@ -17,7 +17,6 @@ import { formatRelativeTime } from "../../../lib/locale/relative-time";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
 import { AskSlip } from "./ask-slip";
-import { blankStep } from "./chain-edit";
 import { PageBar } from "./page-bar";
 import {
   editedSteps,
@@ -52,7 +51,7 @@ export function RoutinesHome() {
       return rpc.routines.createDraft({
         botId,
         name: t`New routine`,
-        steps: [blankStep("bot", botId)],
+        graph: { nodes: [{ id: "start", name: "Start", kind: "start" }], edges: [] },
         crons: [cronFromPreset(defaultCronPreset())],
         timezone,
       });
