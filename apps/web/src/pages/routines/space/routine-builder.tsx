@@ -507,6 +507,7 @@ function Overview({
       failed: t`Failed`,
       stopped: t`Stopped`,
       declined: t`You said no`,
+      skipped: t`Skipped`,
     })[run.status];
   return (
     <>

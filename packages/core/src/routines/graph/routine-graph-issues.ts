@@ -1,12 +1,11 @@
-import type { RoutineGraph, RoutineNode, RoutineStartTrigger } from "@rakazo/contracts";
+import type {
+  RoutineGraph,
+  RoutineGraphIssue,
+  RoutineNode,
+  RoutineStartTrigger,
+} from "@rakazo/contracts";
 import { routineNodeOutputFields } from "./routine-node-outputs.js";
 import { routineReferences } from "./routine-references.js";
-
-type RoutineGraphIssue = {
-  nodeId: string;
-  code: "unreachable" | "blank" | "bot" | "email_sender" | "reference";
-  message: string;
-};
 
 /** Every node each node descends from, through the lines into it. */
 function ancestorsOf(graph: RoutineGraph): Map<string, Set<string>> {

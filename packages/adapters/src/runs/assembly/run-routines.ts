@@ -31,7 +31,7 @@ import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { protectedComputerLifecycleRefusal } from "../../providers/computer/desktop/desktop-command-guard.js";
 import { advanceChainRun } from "../../routines/chain/chain-runs.js";
-import { graphRunData } from "../../routines/chain/graph-runs.js";
+import { graphRunStart } from "../../routines/chain/graph-runs.js";
 import { findPendingRoutineTick, routineTimerNonce } from "../../routines/routine-coalescing.js";
 import {
   deleteEndedRoutine,
@@ -316,7 +316,12 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
           botId: bot.id,
           version: current.liveVersion,
           ...(current.graph != null
-            ? graphRunData(RoutineGraphSchema.parse(current.graph), startEvent)
+            ? await graphRunStart(
+                tx,
+                routine.id,
+                RoutineGraphSchema.parse(current.graph),
+                startEvent,
+              )
             : { steps: current.steps, state: {}, status: "running", startEvent }),
         },
         select: { id: true },

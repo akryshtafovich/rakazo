@@ -160,3 +160,50 @@ export function routineGraphLayout(graph: RoutineGraph): RoutineGraphLayout {
   }
   return layout;
 }
+
+/**
+ * A graph's nodes in run order as flat tree steps, for clients from before graphs: they list a
+ * graph routine's steps and runs read-only. A condition carries no branches here, and Start is
+ * left out.
+ */
+export function routineGraphSteps(graph: RoutineGraph): RoutineStep[] {
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const order = routineGraphOrder(graph) ?? graph.nodes.map((node) => node.id);
+  return order.flatMap((id): RoutineStep[] => {
+    const node = byId.get(id);
+    switch (node?.kind) {
+      case "bot":
+        return [
+          {
+            id: node.id,
+            kind: "bot",
+            botId: node.botId,
+            instruction: node.instruction,
+            modelProvider: node.modelProvider,
+            modelId: node.modelId,
+            thinkingLevel: node.thinkingLevel,
+          },
+        ];
+      case "action":
+        return [{ id: node.id, kind: "tool", botId: node.botId, tool: node.tool, args: node.args }];
+      case "condition":
+        return [
+          {
+            id: node.id,
+            kind: "condition",
+            question: node.question,
+            yes: [],
+            no: [],
+            yesEnds: false,
+            noEnds: false,
+          },
+        ];
+      case "ask":
+        return [{ id: node.id, kind: "ask", question: node.question.trim() || node.name }];
+      case "send":
+        return [{ id: node.id, kind: "send", to: node.to }];
+      default:
+        return [];
+    }
+  });
+}

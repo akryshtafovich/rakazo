@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BackgroundJob, JobPublisher } from "@rakazo/adapter-kit";
 import type { RoutineEdge, RoutineGraph, RoutineNode, RoutineNodeStates } from "@rakazo/contracts";
 import { ROUTINE_GRAPH_STEPS_SENTINEL, RoutineGraphSchema } from "@rakazo/contracts";
+import { routineActionTestOutput } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { asSystem, createDb, provisionMessagingIdentity, runAsSystem } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,10 +12,11 @@ import {
   routineToolStepCall,
   settleChainStep,
 } from "./chain-runs.js";
+import { answerGraphNode, stopGraphRun } from "./graph-run-owner.js";
 import {
-  answerGraphNode,
-  graphRunData,
+  graphRunStart,
   keepRoutineActionOutput,
+  resumeGraphNode,
   startGraphRun,
 } from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
@@ -84,8 +86,8 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     to,
   });
 
-  /** A graph routine and a run of it started by hand. */
-  async function run(nodes: RoutineNode[], edges: RoutineEdge[]) {
+  /** A graph routine. */
+  async function graphRoutine(nodes: RoutineNode[], edges: RoutineEdge[]) {
     const graph = RoutineGraphSchema.parse({ nodes, edges });
     const row = await system.routine.create({
       data: {
@@ -98,10 +100,17 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
         liveVersion: 1,
       },
     });
+    return { row, graph };
+  }
+
+  /** A graph routine and a run of it started by hand, or a test run. */
+  async function run(nodes: RoutineNode[], edges: RoutineEdge[], test = false) {
+    const { row, graph } = await graphRoutine(nodes, edges);
     return startGraphRun(deps, {
       routine: row,
       graph,
       version: 1,
+      test,
       event: { kind: "manual", text: "Started by hand." },
     });
   }
@@ -380,19 +389,160 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
         liveVersion: 1,
       },
     });
-    const created = await system.routineChainRun.create({
-      data: {
-        spaceId: identity.spaceId,
-        routineId: routineRow.id,
-        userId: identity.userId,
-        botId: identity.botId,
-        version: 1,
-        ...graphRunData(graph, { kind: "schedule", text: "Scheduled." }),
-      },
-    });
+    const created = await system.$transaction(async (tx) =>
+      tx.routineChainRun.create({
+        data: {
+          spaceId: identity.spaceId,
+          routineId: routineRow.id,
+          userId: identity.userId,
+          botId: identity.botId,
+          version: 1,
+          ...(await graphRunStart(tx, routineRow.id, graph, {
+            kind: "schedule",
+            text: "Scheduled.",
+          })),
+        },
+      }),
+    );
     await advanceChainRun(deps, created.id);
     const row = await chain(created.id);
     expect(row.states.start?.output).toMatchObject({ text: "Scheduled." });
     expect(row.states.a?.status).toBe("running");
+  });
+
+  it("records a sixth start of a routine as skipped while five runs are running", async () => {
+    const { row, graph } = await graphRoutine([start, bot("a", "A")], [line("start", "a")]);
+    const event = { kind: "manual" as const, text: "Started by hand." };
+    const starts = Array.from({ length: 6 }, () =>
+      startGraphRun(deps, { routine: row, graph, version: 1, event }),
+    );
+    const ids = await Promise.all(starts);
+    const runs = await Promise.all(ids.map(chain));
+    expect(runs.filter((item) => item.status === "running")).toHaveLength(5);
+    const [skipped] = runs.filter((item) => item.status === "skipped");
+    expect(skipped?.states.start).toEqual({
+      status: "skipped",
+      reason: "5 runs of this routine are still running",
+    });
+    expect(skipped?.finishedAt).not.toBeNull();
+    expect(await nodeRuns(skipped!.id, "a")).toHaveLength(0);
+  });
+
+  it("stops a run: running and pending nodes are cancelled and the run ends stopped", async () => {
+    const id = await run(
+      [start, bot("a", "A"), bot("b", "B"), bot("m", "M")],
+      [line("start", "a"), line("start", "b"), line("a", "m"), line("b", "m")],
+    );
+    const running = await system.run.findMany({ where: { routineChainRunId: id } });
+    const stopped = await stopGraphRun(deps, { chainRunId: id, userId: identity.userId });
+    expect(stopped.runIds.sort()).toEqual(running.map((item) => item.id).sort());
+    const row = await chain(id);
+    expect(row.status).toBe("stopped");
+    for (const nodeId of ["a", "b", "m"])
+      expect(row.states[nodeId]).toMatchObject({ status: "cancelled", reason: "Stopped" });
+    expect(jobs.has(`routine.chain:${id}`)).toBe(false);
+    // A node's run that ends after Stop finds its node settled and changes nothing.
+    await finishNode(id, "a", { text: "Late" });
+    expect((await chain(id)).states.a?.status).toBe("cancelled");
+    expect(await nodeRuns(id, "m")).toHaveLength(0);
+  });
+
+  it("answers one of two waiting Ask me nodes by its id, and clears only its expiry", async () => {
+    const ask = (id: string): RoutineNode => ({
+      id,
+      name: `Ask ${id}`,
+      kind: "ask",
+      show: "Draft",
+      question: "Go?",
+    });
+    const id = await run([start, ask("x"), ask("y")], [line("start", "x"), line("start", "y")]);
+    expect(jobs.has(`routine.node:${id}:x`)).toBe(true);
+    expect(jobs.has(`routine.node:${id}:y`)).toBe(true);
+    const answer = { chainRunId: id, userId: identity.userId, yes: true };
+    await expect(answerGraphNode(deps, answer)).rejects.toThrow("Pick which step to answer.");
+    await answerGraphNode(deps, { ...answer, nodeId: "y", text: "Edited" });
+    const row = await chain(id);
+    expect(row.states.y?.output).toEqual({ answer: "yes", text: "Edited" });
+    expect(row.states.x?.status).toBe("waiting");
+    expect(jobs.has(`routine.node:${id}:y`)).toBe(false);
+    expect(jobs.has(`routine.node:${id}:x`)).toBe(true);
+  });
+
+  it("declines an Ask me left unanswered for 7 days when its job fires", async () => {
+    const id = await run(
+      [start, { id: "ask", name: "Ask me", kind: "ask", show: "Draft", question: "Go?" }],
+      [line("start", "ask")],
+    );
+    // A job that fires early leaves it waiting.
+    await resumeGraphNode(deps, id, "ask");
+    expect((await chain(id)).states.ask?.status).toBe("waiting");
+    const row = await chain(id);
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+    await system.routineChainRun.update({
+      where: { id },
+      data: { state: { ...row.states, ask: { ...row.states.ask, startedAt: weekAgo } } },
+    });
+    await resumeGraphNode(deps, id, "ask");
+    const expired = await chain(id);
+    expect(expired.states.ask).toMatchObject({
+      status: "declined",
+      reason: "No answer in 7 days",
+    });
+    expect(expired.status).toBe("stopped");
+  });
+
+  it("gives a test's write action a stand-in output the steps after it can read", async () => {
+    const id = await run(
+      [
+        start,
+        {
+          id: "create",
+          name: "Create a ticket",
+          kind: "action",
+          botId: identity.botId,
+          tool: "ticket_create",
+          args: { title: "From a test" },
+          askFirst: true,
+        },
+        {
+          id: "app",
+          name: "App",
+          kind: "action",
+          botId: identity.botId,
+          tool: "crm_add",
+          args: {},
+          askFirst: true,
+        },
+        {
+          id: "ask",
+          name: "Ask me",
+          kind: "ask",
+          show: "Made {{create.ticket.title}}{{app.id}}",
+          question: "Go?",
+        },
+      ],
+      [line("start", "create"), line("start", "app"), line("create", "ask"), line("app", "ask")],
+      true,
+    );
+    // What an action's run keeps when a test does not make its call.
+    for (const [nodeId, tool] of [
+      ["create", "ticket_create"],
+      ["app", "crm_add"],
+    ] as const) {
+      const [nodeRun] = await nodeRuns(id, nodeId);
+      await keepRoutineActionOutput(system, nodeRun!, routineActionTestOutput(tool), {
+        summary: `Would run ${tool}`,
+      });
+      await finishNode(id, nodeId, { text: `Would run ${tool}` });
+    }
+    const row = await chain(id);
+    expect(row.states.create).toMatchObject({
+      status: "done",
+      stub: true,
+      summary: "Would run ticket_create",
+      output: { ticket: { ref: "[Ticket number]", title: "[Title]", status: "[Status]" } },
+    });
+    expect(row.states.app).toMatchObject({ status: "done", stub: true, output: {} });
+    expect(row.states.ask).toMatchObject({ status: "waiting", output: { text: "Made [Title]" } });
   });
 });

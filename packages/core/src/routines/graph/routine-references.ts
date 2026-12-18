@@ -38,7 +38,8 @@ function referenceLabel(scope: RoutineReferenceScope, reference: RoutineReferenc
 
 /**
  * One reference's value. A skipped node, the other side of a condition before a merge, reads as
- * null; a field that is not in a finished node's output is an error naming both.
+ * null, as does a field a test's stand-in lacks; a field that is not in a finished node's output
+ * is an error naming both.
  */
 function resolveReference(scope: RoutineReferenceScope, reference: RoutineReference): Resolved {
   const node = scope.nodes.find((item) => item.id === reference.nodeId);
@@ -51,6 +52,7 @@ function resolveReference(scope: RoutineReferenceScope, reference: RoutineRefere
     const found = Array.isArray(value)
       ? /^\d+$/.test(key) && Number(key) < value.length
       : value !== null && typeof value === "object" && Object.hasOwn(value, key);
+    if (!found && state.stub) return { value: null };
     if (!found) {
       const field = reference.path.slice(0, index + 1).join(".");
       const cut = state.truncated ? " (its output was too large and was cut)" : "";

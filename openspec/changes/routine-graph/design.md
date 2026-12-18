@@ -224,13 +224,19 @@ Following AGENTS.md:
   owner answers; its node job is set to 7 days, and when it fires on a node still
   waiting the node becomes `declined` with "No answer in 7 days". Starting to wait pushes a
   notification to the owner. `routines.answer` takes `{ chainRunId, nodeId, yes, text? }`
-  (`nodeId` optional only for tree runs). The waiting list finds graph runs with status `running`
-  and a waiting node in `state`.
-- Stop: `routines.stopRun({ chainRunId })` marks `routineNodesToCancel` cancelled, cancels their
-  runs, and the run's status becomes `stopped`.
-- Cap: starting a graph run locks the routine row and counts its `running` chain runs; at 5, it
-  records a finished run with status `skipped` whose Start state carries the reason "5 runs of
-  this routine are still running". Tree routines keep today's behaviour.
+  (`nodeId` may be left out while exactly one node waits, so older clients keep answering;
+  `result` stays accepted as the old name of `text`). The waiting list finds graph runs with status
+  `running` and a waiting node in `state`, and lists the run once per waiting node with that node
+  as `run.waiting.stepId`. The push is the approval one: `notifyRun` with kind `help`.
+- Stop: `routines.stopChainRun({ chainRunId })` (`stopRun` already names stopping one run by its
+  run id) marks `routineNodesToCancel` cancelled, deletes their node jobs, cancels their runs after
+  commit through the thread stop, and the run's status becomes `stopped`. A tree run stops the same
+  way: its running or waiting step is marked failed "Stopped".
+- Cap: starting a graph run (`graphRunStart`, in the transaction that creates the row, the
+  timer's claim included) locks the routine row and counts its `running` chain runs; at 5, it
+  records a finished run with status `skipped` whose Start state is `skipped` with the reason "5
+  runs of this routine are still running". Test runs count too. Tree routines keep today's
+  behaviour.
 
 ### Actions catalog
 
@@ -248,8 +254,35 @@ An Action node runs as today's tool step: a run with `trigger: "routine_step"` w
 `runFixedToolCall`, with arguments from `fillRoutineReferences`. `askFirst` true asks the owner
 before the call even where the approval policy would allow it; the canvas sets it to false for a
 tool the server marks read-only. The node's output is the tool's result object (unwrapped from
-`agent_tool_result`), not its text. A test run calls read-only tools and describes the others:
-`Would run <label> with <arguments>`, and sends say `Would …` as today.
+`agent_tool_result`), not its text. A test run calls read-only tools and does not call the others.
+Decided when meeting the code: the node's output in a test is a stand-in shaped by the fields the
+catalog declares (`routineActionTestOutput`: each leaf its label in brackets, `[Title]`), marked
+`stub: true`, and a field the stand-in lacks reads as empty, so references after it keep working
+(a connected-app tool declares none and gets `{}`). The readable `Would run <label> with
+<arguments>` goes in the node state's `summary`. Sends say `Would …` in `sent` as today.
+
+A test of a graph starts from the owner's sample if given, else the start event of the routine's
+last real run, else `routineSampleEvent` for its first trigger, so Start holds the fields the
+steps read.
+
+### API
+
+- `routines.graph({ routineId })` → `{ routineId, graph, draftGraph, layout, issues, outputs,
+  live, version }`: a tree or one-prompt routine comes back converted; `layout` is the stored one
+  over `routineGraphLayout`; `issues` and `outputs` (each node's declared fields with labels, from
+  `routineNodeOutputs`; null for any field) are of the draft, else the live graph.
+- `routines.saveGraph({ routineId, graph })` → the same view: stores `dedupeRoutineNodeNames(graph)`
+  as `draftGraph` and clears a tree draft. `publish`, `discardDraft` and `test` take the graph
+  draft when there is one; `publish` and `test` refuse with a `ClientError` naming the first issue.
+  `saveDraft` (tree steps) refuses a graph routine. `createDraft` takes `steps` or `graph`; a graph
+  routine is created with `graph`, `draftGraph` and the sentinel in `steps`, off, at version 0.
+- `routines.saveLayout({ routineId, layout })` → `{ ok }`: never touches a draft.
+- Chain run views add `graph` and `nodes` (node states) for a graph run, and keep `steps` and
+  `state` as the nodes in run order as flat steps (`routineGraphSteps`) with their states mapped
+  (blocked reads skipped, cancelled reads failed), so older clients show graph runs read-only.
+- Start fields: the event gains optional `fields`; the GitHub delivery sets `event`, `title` (the
+  pull request's, issue's, release's or run's, else the event name) and `url` (else the
+  repository's), and a message delivery sets `from` (the sender's name, else its handle).
 
 ## Risks / Trade-offs
 

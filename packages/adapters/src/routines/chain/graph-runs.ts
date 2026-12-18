@@ -46,6 +46,10 @@ const TRANSITION_BACKUP_MS = 60_000;
 const RUNNING_BACKUP_MS = 15 * 60_000;
 /** How long an email send waits before its backup sends it again with the same key. */
 const SEND_BACKUP_MS = 5 * 60_000;
+/** How long an Ask me waits for the owner before it is declined. */
+const ASK_EXPIRY_MS = 7 * 24 * 60 * 60_000;
+/** Runs of one routine that may run at once; a start beyond them is recorded as skipped. */
+const ROUTINE_RUNNING_MAX = 5;
 
 const StatesSchema = z.record(z.string(), RoutineNodeStateSchema);
 
@@ -70,6 +74,7 @@ type AfterCommit =
   | { kind: "wake"; runId: string }
   | { kind: "posted"; threadId: string; seq: number }
   | { kind: "notify"; text: string; title: string }
+  | { kind: "ask"; question: string }
   | { kind: "email"; nodeId: string };
 
 const now = () => new Date().toISOString();
@@ -142,7 +147,7 @@ export async function saveGraphRun(tx: Tx, deps: RoutineChainDeps, run: GraphRun
 }
 
 /** What a new graph run's row holds: the frozen graph, the sentinel, and Start done. */
-export function graphRunData(graph: RoutineGraph, event: RoutineChainEvent) {
+function graphRunData(graph: RoutineGraph, event: RoutineChainEvent) {
   const start = graph.nodes.find((node) => node.kind === "start");
   const at = new Date();
   const state: RoutineNodeStates = start
@@ -161,6 +166,31 @@ export function graphRunData(graph: RoutineGraph, event: RoutineChainEvent) {
     state: state as Prisma.InputJsonValue,
     status: "running",
     startEvent: event as Prisma.InputJsonValue,
+  };
+}
+
+/**
+ * What a new run of a graph routine holds, in the transaction that creates it. The routine's row
+ * is locked, so concurrent starts count one another: past the cap the run is recorded as skipped
+ * with the reason on Start, and nothing runs. Nothing waits for a slot.
+ */
+export async function graphRunStart(
+  tx: Tx,
+  routineId: string,
+  graph: RoutineGraph,
+  event: RoutineChainEvent,
+) {
+  await tx.$queryRaw`SELECT id FROM routines WHERE id = ${routineId} FOR UPDATE`;
+  const running = await tx.routineChainRun.count({ where: { routineId, status: "running" } });
+  const data = graphRunData(graph, event);
+  if (running < ROUTINE_RUNNING_MAX) return data;
+  const start = graph.nodes.find((node) => node.kind === "start");
+  const reason = `${ROUTINE_RUNNING_MAX} runs of this routine are still running`;
+  return {
+    ...data,
+    state: (start ? { [start.id]: { status: "skipped", reason } } : {}) as Prisma.InputJsonValue,
+    status: "skipped",
+    finishedAt: new Date(),
   };
 }
 
@@ -187,20 +217,22 @@ export async function startGraphRun(
       : null;
   const started = await findStarted();
   if (started) return started.id;
-  const row = await deps.prisma.routineChainRun
-    .create({
-      data: {
-        spaceId: input.routine.spaceId,
-        routineId: input.routine.id,
-        userId: input.routine.userId,
-        botId: input.routine.botId,
-        version: input.version,
-        test: input.test ?? false,
-        startKey,
-        ...graphRunData(input.graph, input.event),
-      },
-      select: { id: true },
-    })
+  const row = await deps.prisma
+    .$transaction(async (tx) =>
+      tx.routineChainRun.create({
+        data: {
+          spaceId: input.routine.spaceId,
+          routineId: input.routine.id,
+          userId: input.routine.userId,
+          botId: input.routine.botId,
+          version: input.version,
+          test: input.test ?? false,
+          startKey,
+          ...(await graphRunStart(tx, input.routine.id, input.graph, input.event)),
+        },
+        select: { id: true },
+      }),
+    )
     .catch(async (error: unknown) => {
       // The same delivery arriving twice at once: the other one started it.
       const other = isUniqueViolation(error) ? await findStarted() : null;
@@ -243,6 +275,7 @@ export async function advanceGraphRun(deps: RoutineChainDeps, chainRunId: string
       if (item.kind === "wake") return wakeRun(deps.jobs, item.runId);
       if (item.kind === "posted") return deps.events.notify(item.threadId, item.seq);
       if (item.kind === "notify") return notifyChainOwner(deps, chainRunId, item.text, item.title);
+      if (item.kind === "ask") return notifyChainOwner(deps, chainRunId, item.question, "", "help");
       return sendGraphEmail(deps, chainRunId, item.nodeId);
     }),
   );
@@ -290,6 +323,12 @@ async function startNode(
   if (node.kind === "ask") {
     const show = fillRoutineReferences(node.show, scopeOf(run));
     if ("error" in show) return failed(show.error);
+    // It waits on its own key, so an answer or the expiry never touches another node's backup.
+    await deps.jobs.enqueueIn(
+      tx,
+      routineChainJob(run.id, new Date(Date.now() + ASK_EXPIRY_MS), node.id),
+    );
+    after.push({ kind: "ask", question: node.question.trim() || node.name });
     // Until the owner answers, the output holds the text they are shown.
     return { status: "waiting", output: { text: asText(show.value) }, startedAt };
   }
@@ -384,10 +423,10 @@ async function sendGraphEmail(deps: RoutineChainDeps, chainRunId: string, nodeId
           text: content.text,
           key: `routine-send:${chainRunId}:${nodeId}`,
         });
-  await deps.prisma.$transaction(async (tx) => {
+  const spaceId = await deps.prisma.$transaction(async (tx) => {
     const locked = await lockGraphRun(tx, chainRunId);
     const state = locked?.states[nodeId];
-    if (locked?.status !== "running" || state?.status !== "running") return;
+    if (locked?.status !== "running" || state?.status !== "running") return null;
     locked.states[nodeId] = outcome.ok
       ? {
           status: "done",
@@ -398,13 +437,39 @@ async function sendGraphEmail(deps: RoutineChainDeps, chainRunId: string, nodeId
       : { status: "failed", reason: outcome.message, startedAt: state.startedAt, endedAt: now() };
     await deps.jobs.cancelIn(tx, routineChainJobKey(chainRunId, nodeId));
     await saveGraphRun(tx, deps, locked);
+    return locked.spaceId;
   });
+  if (spaceId) await deps.events.publishSpaceChange?.(spaceId, "routines");
   await advanceGraphRun(deps, chainRunId);
 }
 
-/** A node's backup job: finishes a send a crash interrupted, then re-evaluates the run. */
+/** Declines an Ask me the owner left unanswered for 7 days. A job that fires early does nothing. */
+async function expireGraphAsk(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
+  const spaceId = await deps.prisma.$transaction(async (tx) => {
+    const run = await lockGraphRun(tx, chainRunId);
+    const state = run?.states[nodeId];
+    if (run?.status !== "running" || state?.status !== "waiting") return null;
+    const since = Date.parse(state.startedAt ?? "");
+    if (Date.now() - since < ASK_EXPIRY_MS - TRANSITION_BACKUP_MS) return null;
+    run.states[nodeId] = {
+      status: "declined",
+      reason: "No answer in 7 days",
+      startedAt: state.startedAt,
+      endedAt: now(),
+    };
+    await saveGraphRun(tx, deps, run);
+    return run.spaceId;
+  });
+  if (spaceId) await deps.events.publishSpaceChange?.(spaceId, "routines");
+}
+
+/**
+ * A node's backup job: finishes a send a crash interrupted, declines an Ask me that waited too
+ * long, then re-evaluates the run.
+ */
 export async function resumeGraphNode(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
   await sendGraphEmail(deps, chainRunId, nodeId);
+  await expireGraphAsk(deps, chainRunId, nodeId);
   await advanceGraphRun(deps, chainRunId);
 }
 
@@ -434,6 +499,8 @@ function settledState(
       status: "done",
       output: state.output,
       ...(state.truncated ? { truncated: true } : {}),
+      ...(state.stub ? { stub: true } : {}),
+      ...(state.summary ? { summary: state.summary } : {}),
     };
   if (node.kind === "action") return { ...base, status: "done", output: outcome.text };
   return { ...base, status: "done", ...cappedOutput({ result: outcome.text.trim() }) };
@@ -497,6 +564,8 @@ export async function keepRoutineActionOutput(
     routineStepId: string | null;
   },
   output: unknown,
+  /** A test's stand-in for a call it did not make, with the line that says what it would do. */
+  test?: { summary: string },
 ): Promise<void> {
   const { routineChainRunId: chainRunId, routineStepId: nodeId } = run;
   if (run.trigger !== ROUTINE_STEP_TRIGGER || !chainRunId || !nodeId) return;
@@ -504,41 +573,14 @@ export async function keepRoutineActionOutput(
     const graphRun = await lockGraphRun(tx, chainRunId);
     const state = graphRun?.states[nodeId];
     if (!graphRun || state?.status !== "running" || state.runId !== run.id) return;
-    graphRun.states[nodeId] = { ...state, ...cappedOutput(output) };
+    graphRun.states[nodeId] = {
+      ...state,
+      ...cappedOutput(output),
+      ...(test ? { stub: true, summary: test.summary } : {}),
+    };
     await tx.routineChainRun.update({
       where: { id: chainRunId },
       data: { state: graphRun.states as Prisma.InputJsonValue },
     });
   });
-}
-
-/**
- * The owner's answer to one waiting Ask me node: yes with the shown text, or as they edited it,
- * or no, which declines it. A second answer changes nothing.
- */
-export async function answerGraphNode(
-  deps: RoutineChainDeps,
-  input: { chainRunId: string; nodeId: string; userId: string; yes: boolean; text?: string },
-): Promise<{ alreadyAnswered: boolean }> {
-  const answered = await deps.prisma.$transaction(async (tx) => {
-    const run = await lockGraphRun(tx, input.chainRunId);
-    if (!run || run.userId !== input.userId) throw new ClientError("NOT_FOUND", "No such run");
-    const state = run.states[input.nodeId];
-    if (run.status !== "running" || state?.status !== "waiting") return null;
-    const shown = (state.output as { text?: unknown } | undefined)?.text;
-    run.states[input.nodeId] = input.yes
-      ? {
-          status: "done",
-          output: { answer: "yes", text: input.text ?? asText(shown) },
-          startedAt: state.startedAt,
-          endedAt: now(),
-        }
-      : { status: "declined", startedAt: state.startedAt, endedAt: now() };
-    await saveGraphRun(tx, deps, run);
-    return run.spaceId;
-  });
-  if (!answered) return { alreadyAnswered: true };
-  await deps.events.publishSpaceChange?.(answered, "routines");
-  await advanceGraphRun(deps, input.chainRunId);
-  return { alreadyAnswered: false };
 }

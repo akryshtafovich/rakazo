@@ -84,7 +84,12 @@ export async function runModelTurn(
     if (fixedCall) {
       const called = await runFixedToolCall(ctx, fixedCall);
       if (called.paused) return;
-      await keepRoutineActionOutput(deps.prisma, { ...ctx.run, id: runId }, called.output);
+      await keepRoutineActionOutput(
+        deps.prisma,
+        { ...ctx.run, id: runId },
+        called.output,
+        called.summary !== undefined ? { summary: called.summary } : undefined,
+      );
     } else {
       const runtimeEvents = deps.runtime.run(modelTurnRequest(services, hold, turn), {
         ...context,

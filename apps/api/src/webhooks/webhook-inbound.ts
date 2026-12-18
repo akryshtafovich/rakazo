@@ -372,6 +372,8 @@ export async function deliverWebhookEvent(
   target: InboundTarget,
   input: {
     prompt: string;
+    /** Start's fields this event carries beyond its text, for routine graphs. */
+    startFields?: Record<string, string>;
     attachmentBlocks?: Extract<MessageBlock, { kind: "file" | "image" }>[];
     /** The mail a routine starts from, so a step can answer its sender. */
     email?: { from: string; subject: string; botEmailMessageId: string };
@@ -521,6 +523,7 @@ async function startInboundChains(
   }>,
   input: {
     prompt: string;
+    startFields?: Record<string, string>;
     source: InboundSource;
     idempotencyKey?: string;
     email?: { from: string; subject: string; botEmailMessageId: string };
@@ -539,6 +542,7 @@ async function startInboundChains(
         kind: CHAIN_EVENT_KIND[input.source],
         text: input.prompt,
         ...(input.email ? { email: input.email } : {}),
+        ...(input.startFields ? { fields: input.startFields } : {}),
       },
       ...(input.idempotencyKey ? { startKey: `${input.source}:${input.idempotencyKey}` } : {}),
     };

@@ -194,7 +194,7 @@ export const RoutineGraphSchema = z
 export type RoutineGraph = z.infer<typeof RoutineGraphSchema>;
 
 /** Where each node sits on the canvas; kept apart from versions, so moving one is not an edit. */
-const RoutineGraphLayoutSchema = z.record(
+export const RoutineGraphLayoutSchema = z.record(
   NodeId,
   z.object({ x: z.number().finite(), y: z.number().finite() }),
 );
@@ -220,6 +220,13 @@ export const RoutineNodeStateSchema = z.object({
   output: z.json().optional(),
   /** The output was larger than a run keeps and was cut. */
   truncated: z.literal(true).optional(),
+  /**
+   * A test's stand-in for an action that changes something, shaped by the fields the action
+   * declares; a field it lacks reads as empty, so the steps after it still run.
+   */
+  stub: z.literal(true).optional(),
+  /** One readable line of what the node did, or in a test would have done. */
+  summary: z.string().optional(),
   /** Why the node failed, was declined, cancelled or skipped. */
   reason: z.string().optional(),
   runId: z.string().optional(),
@@ -228,3 +235,15 @@ export const RoutineNodeStateSchema = z.object({
 });
 export type RoutineNodeState = z.infer<typeof RoutineNodeStateSchema>;
 export type RoutineNodeStates = Record<string, RoutineNodeState>;
+
+/** Something that stops a graph from going live or being tested, on the node it belongs to. */
+export const RoutineGraphIssueSchema = z.object({
+  nodeId: z.string(),
+  code: z.enum(["unreachable", "blank", "bot", "email_sender", "reference"]),
+  message: z.string(),
+});
+export type RoutineGraphIssue = z.infer<typeof RoutineGraphIssueSchema>;
+
+/** An output field a later node may refer to, with how the editor names it. */
+export const RoutineNodeOutputSchema = z.object({ path: z.string(), label: z.string() });
+export type RoutineNodeOutput = z.infer<typeof RoutineNodeOutputSchema>;

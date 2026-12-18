@@ -100,6 +100,7 @@ export async function wakeMessageRoutines(
       },
       {
         prompt,
+        startFields: { from: senderName(event) ?? event.from },
         attachmentBlocks: options?.artifacts?.map(messageBlockForArtifact),
         routines,
         source: "messaging",

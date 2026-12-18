@@ -276,17 +276,17 @@ export * from "./providers/web/fake/fake-web.js";
 export * from "./providers/web/keenable/keenable-web.js";
 export * from "./providers/web/keyless-http/keyless-http-web.js";
 export * from "./providers/web/parallel/parallel-web.js";
+export { chainRunView, graphRunWaiting } from "./routines/chain/chain-run-view.js";
 export {
   advanceChainRun,
   answerChainRun,
-  chainRunView,
   type RoutineChainDeps,
   settleChainStep,
   startChainRun,
+  stopChainRun,
 } from "./routines/chain/chain-runs.js";
 export {
   advanceGraphRun,
-  answerGraphNode,
   lockGraphRun,
   saveGraphRun,
   startGraphRun,

@@ -1,7 +1,6 @@
 import { routineChainJob, routineChainJobKey } from "@rakazo/adapter-kit";
 import type {
   RoutineChainEvent,
-  RoutineChainRun,
   RoutineChainRunStatus,
   RoutineSendStep,
   RoutineStep,
@@ -30,6 +29,7 @@ import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { wakeRun } from "../../runs/wakeups/wake-run.js";
+import { answerGraphNode, stopGraphRun } from "./graph-run-owner.js";
 import { advanceGraphRun, graphActionCall, isGraphRun, settleGraphNode } from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
 import {
@@ -91,61 +91,6 @@ function saveState(tx: Tx, chain: ChainRow, data: Prisma.RoutineChainRunUpdateIn
     where: { id: chain.id },
     data: { state: chain.state as Prisma.InputJsonValue, ...data },
   });
-}
-
-/** The run as clients read it. */
-export function chainRunView(row: {
-  id: string;
-  routineId: string;
-  version: number;
-  status: string;
-  test: boolean;
-  steps: unknown;
-  state: unknown;
-  startEvent: unknown;
-  waitingStepId: string | null;
-  createdAt: Date;
-  finishedAt: Date | null;
-  graph?: unknown;
-}): RoutineChainRun {
-  // A graph run holds the sentinel in `steps`; its nodes are read through the graph views.
-  if (row.graph != null)
-    return {
-      id: row.id,
-      routineId: row.routineId,
-      version: row.version,
-      status: row.status as RoutineChainRunStatus,
-      test: row.test,
-      steps: [],
-      state: {},
-      event: RoutineChainEventSchema.parse(row.startEvent),
-      waiting: null,
-      createdAt: row.createdAt.toISOString(),
-      finishedAt: row.finishedAt?.toISOString() ?? null,
-    };
-  const steps = StepsSchema.parse(row.steps);
-  const state = StatesSchema.parse(row.state);
-  const waitingStep = row.waitingStepId ? findRoutineStep(steps, row.waitingStepId) : undefined;
-  return {
-    id: row.id,
-    routineId: row.routineId,
-    version: row.version,
-    status: row.status as RoutineChainRunStatus,
-    test: row.test,
-    steps,
-    state,
-    event: RoutineChainEventSchema.parse(row.startEvent),
-    waiting:
-      waitingStep?.kind === "ask"
-        ? {
-            stepId: waitingStep.id,
-            question: waitingStep.question,
-            result: routineResultBefore(steps, state, waitingStep.id),
-          }
-        : null,
-    createdAt: row.createdAt.toISOString(),
-    finishedAt: row.finishedAt?.toISOString() ?? null,
-  };
 }
 
 /** Starts a run of the given steps and its first step at once. */
@@ -491,11 +436,24 @@ export async function routineToolStepCall(
   return { tool: step.tool, args, test: row.test };
 }
 
-/** The owner's yes or no to a waiting run; a second answer changes nothing. */
+/**
+ * The owner's yes or no to a waiting run, or to one Ask me node of a graph run; a second answer
+ * changes nothing.
+ */
 export async function answerChainRun(
   deps: RoutineChainDeps,
-  input: { chainRunId: string; userId: string; yes: boolean; result?: string },
+  input: {
+    chainRunId: string;
+    nodeId?: string;
+    userId: string;
+    yes: boolean;
+    text?: string;
+    result?: string;
+  },
 ): Promise<{ alreadyAnswered: boolean }> {
+  const text = input.text ?? input.result;
+  if (await isGraphRun(deps.prisma, input.chainRunId))
+    return answerGraphNode(deps, { ...input, ...(text !== undefined ? { text } : {}) });
   const answered = await deps.prisma.$transaction(async (tx) => {
     const chain = await lockChain(tx, input.chainRunId);
     if (!chain || chain.userId !== input.userId) throw new ClientError("NOT_FOUND", "No such run");
@@ -507,7 +465,7 @@ export async function answerChainRun(
           status: "done",
           startedAt,
           endedAt: now(),
-          ...(input.result !== undefined ? { result: input.result } : {}),
+          ...(text !== undefined ? { result: text } : {}),
         }
       : { status: "declined", startedAt, endedAt: now() };
     await saveState(tx, chain, {
@@ -536,4 +494,32 @@ export async function resumeChainSend(deps: RoutineChainDeps, chainRunId: string
   if (step?.kind !== "send" || state[step.id]?.status !== "running") return;
   await sendChainEmail(deps, chainRunId, step, routineResultBefore(steps, state, step.id));
   await advanceChainRun(deps, chainRunId);
+}
+
+/**
+ * Stop: ends a running or waiting run as stopped, with what it was doing marked so. Returns the
+ * step runs still going, which the caller cancels after this commits.
+ */
+export async function stopChainRun(
+  deps: RoutineChainDeps,
+  input: { chainRunId: string; userId: string },
+): Promise<{ runIds: string[] }> {
+  if (await isGraphRun(deps.prisma, input.chainRunId)) return stopGraphRun(deps, input);
+  const stopped = await deps.prisma.$transaction(async (tx) => {
+    const chain = await lockChain(tx, input.chainRunId);
+    if (!chain || chain.userId !== input.userId) throw new ClientError("NOT_FOUND", "No such run");
+    if (chain.status !== "running" && chain.status !== "waiting") return null;
+    const runIds: string[] = [];
+    for (const [id, state] of Object.entries(chain.state)) {
+      if (state.status !== "running" && state.status !== "waiting") continue;
+      if (state.runId) runIds.push(state.runId);
+      chain.state[id] = { ...state, status: "failed", reason: "Stopped", endedAt: now() };
+    }
+    await saveState(tx, chain, { status: "stopped", finishedAt: new Date(), waitingStepId: null });
+    await deps.jobs.cancelIn(tx, routineChainJobKey(chain.id));
+    return { spaceId: chain.spaceId, runIds };
+  });
+  if (!stopped) return { runIds: [] };
+  await publish(deps, stopped.spaceId);
+  return { runIds: stopped.runIds };
 }

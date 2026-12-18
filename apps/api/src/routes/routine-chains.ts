@@ -6,27 +6,51 @@ import {
   builtinAgentTools,
   chainRunView,
   connectedContextFor,
+  graphRunWaiting,
   parseRoutineWatch,
   startChainRun,
+  startGraphRun,
 } from "@rakazo/adapters";
 import type { Actor, Routine, RoutineStep } from "@rakazo/contracts";
 import {
   CreateRoutineInput,
   ROUTINE_CHAIN_RUNS_PAGE_SIZE,
+  ROUTINE_GRAPH_STEPS_SENTINEL,
   RoutineStepsSchema,
 } from "@rakazo/contracts";
-import { allRoutineSteps, ClientError, legacyRoutineChain, routineChainIssues } from "@rakazo/core";
+import {
+  allRoutineSteps,
+  ClientError,
+  dedupeRoutineNodeNames,
+  legacyRoutineChain,
+  routineAction,
+  routineChainIssues,
+  routineGraphSteps,
+} from "@rakazo/core";
 import { Prisma, safeIsSpaceOwner, visibleBotWhere } from "@rakazo/db";
 import { connectionContext } from "../integrations/connection-flows.js";
 import { routineNextRunAt, routineView } from "../routines/routines.js";
 import type { RouterContext } from "./context.js";
+import {
+  assertGraphReady,
+  graphTestEvent,
+  isGraphRoutine,
+  routineGraphOf,
+  routineGraphRoutes,
+} from "./routine-graphs.js";
 
 type BotThinking = Extract<RoutineStep, { kind: "bot" }>["thinkingLevel"];
+
+/** The columns a routine made of steps, or of a graph, is created with. */
+export type RoutineChainColumns = Pick<
+  Prisma.RoutineUncheckedCreateInput,
+  "steps" | "draftSteps" | "graph" | "draftGraph"
+>;
 
 type CreateRoutine = (
   actor: Actor,
   input: CreateRoutineInput,
-  steps?: RoutineStep[],
+  chain?: RoutineChainColumns,
 ) => Promise<Routine>;
 
 /** The text older clients and the routine list show for a routine made of steps. */
@@ -63,6 +87,20 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     return routine;
   }
 
+  /** The bots the caller may put in a routine's steps. */
+  async function usableBotIds(actor: Actor): Promise<ReadonlySet<string>> {
+    const isOwner = await safeIsSpaceOwner(deps.prisma, actor);
+    const bots = await deps.prisma.bot.findMany({
+      where: {
+        spaceId: actor.spaceId,
+        archivedAt: null,
+        ...visibleBotWhere(actor.userId, isOwner),
+      },
+      select: { id: true },
+    });
+    return new Set(bots.map((bot) => bot.id));
+  }
+
   /** A draft may be unfinished; only a bot the owner may not use stops it. */
   async function assertSteps(
     actor: Actor,
@@ -74,17 +112,8 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     if (!shape.success) {
       throw new ClientError("BAD_REQUEST", shape.error.issues[0]?.message ?? "Check the steps.");
     }
-    const isOwner = await safeIsSpaceOwner(deps.prisma, actor);
-    const bots = await deps.prisma.bot.findMany({
-      where: {
-        spaceId: actor.spaceId,
-        archivedAt: null,
-        ...visibleBotWhere(actor.userId, isOwner),
-      },
-      select: { id: true },
-    });
     const issue = routineChainIssues(steps, {
-      usableBotIds: new Set(bots.map((bot) => bot.id)),
+      usableBotIds: await usableBotIds(actor),
       startsFromEmail,
     }).find((found) => complete || found.code === "bot");
     if (issue) throw new ClientError("BAD_REQUEST", issue.message);
@@ -96,7 +125,10 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     return routineView(deps, actor, row);
   }
 
+  const chainDeps = routineChainDeps(deps);
+
   return {
+    ...routineGraphRoutes(ctx, { ownedRoutine, usableBotIds, chainDeps }),
     stepTools: authed.routines.stepTools.handler(async ({ context, input }) => {
       const { actor } = context;
       const isOwner = await safeIsSpaceOwner(deps.prisma, actor);
@@ -122,28 +154,53 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       return [
         ...own,
         ...apps.filter((tool) => !tool.batch).map((tool) => ({ ...tool, app: true })),
-      ].map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        readOnly: tool.explicitApproval ? false : tool.readOnly,
-        app: tool.app,
-        inputSchema: tool.inputSchema,
-      }));
+      ].map((tool) => {
+        const action = tool.app ? undefined : routineAction(tool.name);
+        return {
+          name: tool.name,
+          description: tool.description,
+          readOnly: tool.explicitApproval ? false : tool.readOnly,
+          app: tool.app,
+          inputSchema: tool.inputSchema,
+          ...(action
+            ? {
+                label: action.label,
+                group: action.group,
+                fields: [...action.fields],
+                outputs: [...action.outputs],
+              }
+            : {}),
+        };
+      });
     }),
     createDraft: authed.routines.createDraft.handler(async ({ context, input }) => {
-      const { steps, ...settings } = input;
-      await assertSteps(context.actor, steps, settings.emailSenders != null, false);
+      const { steps, graph, ...settings } = input;
+      if (steps) await assertSteps(context.actor, steps, settings.emailSenders != null, false);
+      const named = graph && dedupeRoutineNodeNames(graph);
       const routine = CreateRoutineInput.parse({
         ...settings,
-        prompt: stepsSummary(steps, settings.name),
+        prompt: stepsSummary(steps ?? (named ? routineGraphSteps(named) : []), settings.name),
         active: false,
         notify: false,
         inChat: false,
       });
-      return createRoutine(context.actor, routine, steps);
+      // A graph routine holds the sentinel in its steps, which the previous release refuses.
+      return createRoutine(
+        context.actor,
+        routine,
+        named
+          ? {
+              steps: [...ROUTINE_GRAPH_STEPS_SENTINEL],
+              graph: named as Prisma.InputJsonValue,
+              draftGraph: named as Prisma.InputJsonValue,
+            }
+          : { steps: steps as Prisma.InputJsonValue, draftSteps: steps as Prisma.InputJsonValue },
+      );
     }),
     saveDraft: authed.routines.saveDraft.handler(async ({ context, input }) => {
       const routine = await ownedRoutine(context.actor, input.routineId);
+      if (isGraphRoutine(routine))
+        throw new ClientError("BAD_REQUEST", "This routine is edited on the canvas.");
       await assertSteps(context.actor, input.steps, routine.emailSenders != null, false);
       await deps.prisma.routine.update({
         where: { id: routine.id },
@@ -165,9 +222,11 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     }),
     publish: authed.routines.publish.handler(async ({ context, input }) => {
       const routine = await ownedRoutine(context.actor, input.routineId);
+      const draftGraph = routine.draftGraph != null ? routineGraphOf(routine, "draft") : null;
+      if (draftGraph) assertGraphReady(routine, draftGraph, await usableBotIds(context.actor));
       const draft = RoutineStepsSchema.safeParse(routine.draftSteps).data;
       if (draft) await assertSteps(context.actor, draft, routine.emailSenders != null, true);
-      if (!draft && routine.liveVersion === 0)
+      if (!draft && !draftGraph && routine.liveVersion === 0)
         throw new ClientError("BAD_REQUEST", "Add steps before turning it on.");
       const turnOn = input.turnOn && !routine.active;
       const nextRunAt = turnOn
@@ -186,7 +245,18 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       await deps.prisma.routine.update({
         where: { id: routine.id },
         data: {
-          ...(draft
+          // From here the routine runs as a graph; its steps hold what the previous release refuses.
+          ...(draftGraph
+            ? {
+                graph: draftGraph as Prisma.InputJsonValue,
+                draftGraph: Prisma.DbNull,
+                steps: [...ROUTINE_GRAPH_STEPS_SENTINEL],
+                draftSteps: Prisma.DbNull,
+                liveVersion: { increment: 1 },
+                prompt: stepsSummary(routineGraphSteps(draftGraph), routine.name),
+              }
+            : {}),
+          ...(draft && !draftGraph
             ? {
                 steps: draft as Prisma.InputJsonValue,
                 draftSteps: Prisma.DbNull,
@@ -206,13 +276,27 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       if (routine.liveVersion > 0) {
         await deps.prisma.routine.update({
           where: { id: routine.id },
-          data: { draftSteps: Prisma.DbNull },
+          data: { draftSteps: Prisma.DbNull, draftGraph: Prisma.DbNull },
         });
       }
       return changed(context.actor, routine.id);
     }),
     test: authed.routines.test.handler(async ({ context, input }) => {
       const routine = await ownedRoutine(context.actor, input.routineId);
+      // A tree routine saved once as a graph keeps testing its live tree until it is published.
+      const graph = routineGraphOf(routine, input.version);
+      if (graph) {
+        assertGraphReady(routine, graph, await usableBotIds(context.actor));
+        const id = await startGraphRun(chainDeps, {
+          routine,
+          graph,
+          version: routine.liveVersion,
+          test: true,
+          event: await graphTestEvent(deps.prisma, routine, input.sample),
+        });
+        const row = await deps.prisma.routineChainRun.findUniqueOrThrow({ where: { id } });
+        return chainRunView(row);
+      }
       const live = RoutineStepsSchema.safeParse(routine.steps).data;
       const draft = RoutineStepsSchema.safeParse(routine.draftSteps).data;
       const steps =
@@ -222,7 +306,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
           thinkingLevel: routine.thinkingLevel as BotThinking,
         });
       await assertSteps(context.actor, steps, routine.emailSenders != null, true);
-      const id = await startChainRun(routineChainDeps(deps), {
+      const id = await startChainRun(chainDeps, {
         routine,
         steps,
         version: routine.liveVersion,
@@ -234,7 +318,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       return chainRunView(row);
     }),
     answer: authed.routines.answer.handler(async ({ context, input }) => {
-      const outcome = await answerChainRun(routineChainDeps(deps), {
+      const outcome = await answerChainRun(chainDeps, {
         ...input,
         userId: context.actor.userId,
       });
@@ -277,18 +361,34 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       };
     }),
     waiting: authed.routines.waiting.handler(async ({ context }) => {
+      // A tree run waits as a whole; a graph run runs while its Ask me nodes wait.
       const rows = await deps.prisma.routineChainRun.findMany({
-        where: { spaceId: context.actor.spaceId, userId: context.actor.userId, status: "waiting" },
+        where: {
+          spaceId: context.actor.spaceId,
+          userId: context.actor.userId,
+          OR: [{ status: "waiting" }, { status: "running", graph: { not: Prisma.AnyNull } }],
+        },
         orderBy: { updatedAt: "desc" },
         take: 50,
         include: { routine: { select: { name: true, botId: true } } },
       });
-      return rows.map((row) => ({
-        routineId: row.routineId,
-        routineName: row.routine.name,
-        botId: row.routine.botId,
-        run: chainRunView(row),
-      }));
+      return rows.flatMap((row) => {
+        const view = chainRunView(row);
+        const waiting =
+          view.graph && view.nodes ? graphRunWaiting(view.graph, view.nodes) : [view.waiting];
+        return waiting.flatMap((item) =>
+          item
+            ? [
+                {
+                  routineId: row.routineId,
+                  routineName: row.routine.name,
+                  botId: row.routine.botId,
+                  run: { ...view, waiting: item },
+                },
+              ]
+            : [],
+        );
+      });
     }),
   };
 }

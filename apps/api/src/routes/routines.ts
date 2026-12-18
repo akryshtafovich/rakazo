@@ -33,7 +33,6 @@ import type {
   CreateRoutineInput,
   PageRoutineAction,
   Routine,
-  RoutineStep,
   RoutineWatch,
 } from "@rakazo/contracts";
 import {
@@ -88,6 +87,7 @@ import {
 } from "../routines/routines.js";
 import { stopThreadRuns } from "../threads/thread-stop.js";
 import type { RouterContext } from "./context.js";
+import type { RoutineChainColumns } from "./routine-chains.js";
 import { routineChainDeps, routineChainRoutes } from "./routine-chains.js";
 
 /** A watch the caller wrote that cannot be checked is theirs to fix; anything else is a fault. */
@@ -118,11 +118,11 @@ async function readMcpEvents<T>(read: () => Promise<T>): Promise<T> {
 export function routinesRoutes(ctx: RouterContext) {
   const { deps, repos, announceRoutine, codexCatalog, agentSkills, authed } = ctx;
 
-  /** A new routine; with steps, it is stored as steps from the start. */
+  /** A new routine; with steps or a graph, it is stored as such from the start. */
   async function createRoutine(
     actor: Actor,
     input: CreateRoutineInput,
-    steps?: RoutineStep[],
+    chain?: RoutineChainColumns,
   ): Promise<Routine> {
     assertRoutineSchedule(input);
     const bot = await repos.getBot(actor, input.botId);
@@ -154,12 +154,7 @@ export function routinesRoutes(ctx: RouterContext) {
     );
     if (endError) throw new ClientError("BAD_REQUEST", endError);
     const row = await deps.prisma.routine.create({
-      data: {
-        ...data,
-        ...(steps
-          ? { steps: steps as Prisma.InputJsonValue, draftSteps: steps as Prisma.InputJsonValue }
-          : {}),
-      },
+      data: { ...data, ...chain },
     });
     await announceRoutine(actor, bot, row);
     await postRoutineNotice(deps, {

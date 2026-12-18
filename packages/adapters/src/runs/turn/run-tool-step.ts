@@ -1,4 +1,4 @@
-import { redactSecrets } from "@rakazo/core";
+import { redactSecrets, routineActionTestOutput } from "@rakazo/core";
 import { isToolPauseResult } from "../../approvals/approval-effect.js";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
 import type { RoutineToolCall } from "../../routines/chain/step-runs.js";
@@ -29,12 +29,13 @@ function toolPayload(result: unknown): unknown {
  * a model's call, with no model. The tool's text becomes the step's result and `output` what the
  * tool returned, redacted. `paused` when the call waits for the owner's approval; the run makes
  * the same call again once it is answered. A test calls only a tool declared to read; any other
- * it describes with the arguments it would get, and that description is the output.
+ * it describes with the arguments it would get: that line is its `summary` and its text, and its
+ * output a stand-in of the fields the tool declares, so the steps after it still run.
  */
 export async function runFixedToolCall(
   ctx: RunContext,
   call: RoutineToolCall,
-): Promise<{ paused: true } | { paused: false; output: unknown }> {
+): Promise<{ paused: true } | { paused: false; output: unknown; summary?: string }> {
   const { deps, run, runId, bot, thread } = ctx;
   const { reply } = ctx.state;
   const connectorTool = ctx.tools.connector.get(call.tool);
@@ -48,7 +49,7 @@ export async function runFixedToolCall(
     );
     reply.assembled = text;
     reply.currentTextSegment = text;
-    return { paused: false, output: text };
+    return { paused: false, output: routineActionTestOutput(call.tool), summary: text };
   }
   const executionId = `routine-step:${runId}`;
   const startedAt = Date.now();

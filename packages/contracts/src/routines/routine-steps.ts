@@ -158,16 +158,6 @@ export const RoutineStepStateSchema = z.object({
 export type RoutineStepState = z.infer<typeof RoutineStepStateSchema>;
 export type RoutineStepStates = Record<string, RoutineStepState>;
 
-const RoutineChainRunStatusSchema = z.enum([
-  "running",
-  "waiting",
-  "completed",
-  "failed",
-  "stopped",
-  "declined",
-]);
-export type RoutineChainRunStatus = z.infer<typeof RoutineChainRunStatusSchema>;
-
 /** What started a run, as the steps and the owner see it. */
 export const RoutineChainEventSchema = z.object({
   kind: z.enum(["schedule", "webhook", "git", "email", "chat", "watch", "test", "manual"]),
@@ -182,21 +172,7 @@ export const RoutineChainEventSchema = z.object({
       botEmailMessageId: z.string().optional(),
     })
     .optional(),
+  /** Start's fields the event carries beyond its text: a git event's title and link, a sender. */
+  fields: z.record(z.string(), z.string().max(ROUTINE_STEP_TEXT_MAX_LENGTH)).optional(),
 });
 export type RoutineChainEvent = z.infer<typeof RoutineChainEventSchema>;
-
-export const RoutineChainRunSchema = z.object({
-  id: Id,
-  routineId: Id,
-  version: z.number().int(),
-  status: RoutineChainRunStatusSchema,
-  test: z.boolean(),
-  steps: z.array(RoutineStepSchema),
-  state: z.record(z.string(), RoutineStepStateSchema),
-  event: RoutineChainEventSchema,
-  /** The ask-me step the run waits on, with the result the owner approves. */
-  waiting: z.object({ stepId: z.string(), question: z.string(), result: z.string() }).nullable(),
-  createdAt: z.string(),
-  finishedAt: z.string().nullable(),
-});
-export type RoutineChainRun = z.infer<typeof RoutineChainRunSchema>;

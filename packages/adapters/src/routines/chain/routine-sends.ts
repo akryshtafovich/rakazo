@@ -68,12 +68,16 @@ export async function postInRoutineChat(
   return { threadId, seq: event.seq };
 }
 
-/** Notifies the routine's owner; a failure is logged, never thrown. */
+/**
+ * Notifies the routine's owner: a send's text, or with `help` that a step waits for their
+ * answer, as an approval does. A failure is logged, never thrown.
+ */
 export async function notifyChainOwner(
   deps: RoutineChainDeps,
   chainRunId: string,
   text: string,
   title?: string,
+  kind: "completion" | "help" = "completion",
 ) {
   const chain = await deps.prisma.routineChainRun.findUnique({
     where: { id: chainRunId },
@@ -96,8 +100,9 @@ export async function notifyChainOwner(
     deps,
     { ...chain, threadId, trigger: "routine" },
     {
-      kind: "completion",
-      title: title || chain.routine.name,
+      kind,
+      title:
+        title || (kind === "help" ? `${chain.routine.name} needs your answer` : chain.routine.name),
       body: text.slice(0, 280) || "Done",
       botId: chain.botId,
       threadId,
