@@ -1,16 +1,19 @@
 ## 1. Contracts (done in the first half)
 
-- [ ] 1.1 `packages/contracts/src/routines/routine-graph.ts`: node, edge, graph, layout and node state schemas, caps, structural checks (one Start, ports, one line per Condition port, dangling and duplicate lines, cycles), `routineGraphOrder`, `ROUTINE_GRAPH_STEPS_SENTINEL`. Test: `routine-graph.test.ts` for each structural refusal and the sentinel failing the tree schema.
-- [ ] 1.2 `routinesRpc.stepTools` output gains optional `label`, `group`, `fields`, `outputs`. No test: plain Zod.
+- [x] 1.1 `packages/contracts/src/routines/routine-graph.ts`: node, edge, graph, layout and node state schemas, caps, structural checks (one Start, ports, one line per Condition port, dangling and duplicate lines, cycles), `routineGraphOrder`, `ROUTINE_GRAPH_STEPS_SENTINEL`. Test: `routine-graph.test.ts` for each structural refusal and the sentinel failing the tree schema.
+- [x] 1.2 `routinesRpc.stepTools` output gains optional `label`, `group`, `fields`, `outputs`. No test: plain Zod.
 
 ## 2. Core (done in the first half)
 
-- [ ] 2.1 `packages/core/src/routines/graph/routine-graph-run.ts`: edge states, `nextRoutineNodes`, `routineGraphRunStatus`, `routineNodesToCancel`. Test: `routine-graph-run.test.ts` (one case per scenario of "Ready nodes start together", "A failure blocks only what depends on it", the status rules) and `routine-graph-run.property.test.ts` (P1 to P5).
-- [ ] 2.2 `routine-node-outputs.ts`: declared fields per kind and per trigger, `capRoutineNodeOutput`. Test: `routine-references.test.ts` covers the cap.
-- [ ] 2.3 `routine-references.ts`: parse, `fillRoutineReferences` (type kept for a whole reference, skipped node empty, missing field error), `routineInstructionData`. Test: `routine-references.test.ts`.
-- [ ] 2.4 `routine-graph-issues.ts`: `routineGraphIssues` (reachability, blanks, bots, reply to sender, references) and `dedupeRoutineNodeNames`. Test: `routine-graph-issues.test.ts`.
-- [ ] 2.5 `routine-graph-convert.ts`: `routineGraphFromChain` and `routineGraphLayout`. Test: `routine-graph-convert.test.ts` (rejoin, branch that ends, `{{previous}}` and `{{start}}` rewritten, layout by depth, legacy one-prompt routine).
-- [ ] 2.6 `packages/core/src/routines/actions/routine-actions.ts`: the catalog. No test in core: it is data. Whether entries match the real tools needs their schemas, which live in adapters, so that check is task 4.6; the issues tests cover the catalog's declared outputs.
+- [x] 2.1 `packages/core/src/routines/graph/routine-graph-run.ts`: edge states, `nextRoutineNodes`, `routineGraphRunStatus`, `routineNodesToCancel`. Test: `routine-graph-run.test.ts` (one case per scenario of "Ready nodes start together", "A failure blocks only what depends on it", the status rules) and `routine-graph-run.property.test.ts` (P1 to P5).
+- [x] 2.2 `routine-node-outputs.ts`: declared fields per kind and per trigger, `capRoutineNodeOutput`. Test: `routine-references.test.ts` covers the cap.
+- [x] 2.3 `routine-references.ts`: parse, `fillRoutineReferences` (type kept for a whole reference, skipped node empty, missing field error), `routineInstructionData`. Test: `routine-references.test.ts`.
+- [x] 2.4 `routine-graph-issues.ts`: `routineGraphIssues` (reachability, blanks, bots, reply to sender, references) and `dedupeRoutineNodeNames`. Test: `routine-graph-issues.test.ts`.
+- [x] 2.5 `routine-graph-convert.ts`: `routineGraphFromChain` and `routineGraphLayout`. Test: `routine-graph-convert.test.ts` (rejoin, branch that ends, `{{previous}}` and `{{start}}` rewritten, layout by depth, legacy one-prompt routine).
+- [x] 2.6 `packages/core/src/routines/actions/routine-actions.ts`: the catalog. No test in core: it is data. Whether entries match the real tools needs their schemas, which live in adapters, so that check is task 4.6; the issues tests cover the catalog's declared outputs.
+
+Contracts keep `RoutineGraphLayoutSchema` and `RoutineNodeStateSchema` unexported until the server
+reads them (the unreferenced-exports check); export them with their first use.
 
 ## 3. Storage (server half)
 

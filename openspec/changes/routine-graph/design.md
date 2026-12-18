@@ -131,7 +131,8 @@ cancelled`; a node with no state is pending.
 
 `nextRoutineNodes(graph, states)` goes through the nodes once in topological order on a working
 copy. A pending node whose incoming edges are all resolved resolves: any blocked → `block`; else
-any live → `start`; else → `skip`. A node with no incoming edges (only Start) is started. Skipped
+any live → `start`; else → `skip`. Start, with no incoming edges, is started; any other node without incoming edges (only a draft
+has one) is skipped rather than run. Skipped
 and blocked nodes are written to the copy before their descendants are looked at, so one call
 returns the whole cascade: `{ start, skip, block }`, node ids in topological order. The caller
 records them in one transaction.

@@ -95,6 +95,7 @@ export * from "./models/voice-errors.js";
 export * from "./personal-calendar/personal-calendar.js";
 export * from "./phone-calls/phone-calls.js";
 export * from "./routines/routine.js";
+export * from "./routines/routine-graph.js";
 export * from "./routines/routine-steps.js";
 export * from "./routines/routine-watch.js";
 export * from "./rpc/app-contract.js";

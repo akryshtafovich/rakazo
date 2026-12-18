@@ -183,6 +183,12 @@ export {
 } from "./primitives/time.js";
 export * from "./primitives/user-error.js";
 export * from "./primitives/utf8.js";
+export * from "./routines/actions/routine-actions.js";
+export * from "./routines/graph/routine-graph-convert.js";
+export * from "./routines/graph/routine-graph-issues.js";
+export * from "./routines/graph/routine-graph-run.js";
+export * from "./routines/graph/routine-node-outputs.js";
+export * from "./routines/graph/routine-references.js";
 export * from "./routines/inbound-routine.js";
 export * from "./routines/routine-chain.js";
 export * from "./routines/routine-dispatch.js";

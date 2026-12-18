@@ -197,6 +197,11 @@ export const routinesRpc = {
           /** A connected app's tool rather than one of the bot's own. */
           app: z.boolean(),
           inputSchema: z.record(z.string(), z.unknown()),
+          /** From the actions catalog, for builtin tools it lists; connected apps have none. */
+          label: z.string().optional(),
+          group: z.string().optional(),
+          fields: z.array(z.object({ name: z.string(), label: z.string() })).optional(),
+          outputs: z.array(z.object({ path: z.string(), label: z.string() })).optional(),
         }),
       ),
     ),
