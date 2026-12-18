@@ -1,5 +1,7 @@
 import { redactSecrets } from "@rakazo/core";
 import { isToolPauseResult } from "../../approvals/approval-effect.js";
+import { redactConnectorPayload } from "../../integrations/connector-safety.js";
+import type { RoutineToolCall } from "../../routines/chain/step-runs.js";
 import { declaredRead } from "../../routines/routine-watch.js";
 import { toolResultText } from "../../routines/routine-watch-reading.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -24,14 +26,15 @@ function toolPayload(result: unknown): unknown {
 
 /**
  * A routine tool step's turn: its one fixed call, through the same gate, approvals and audit as
- * a model's call, with no model. The tool's result becomes the step's result. True when the call
- * paused for the owner's approval; the run makes the same call again once it is answered. A test
- * calls only a tool declared to read; any other it describes with the arguments it would get.
+ * a model's call, with no model. The tool's text becomes the step's result and `output` what the
+ * tool returned, redacted. `paused` when the call waits for the owner's approval; the run makes
+ * the same call again once it is answered. A test calls only a tool declared to read; any other
+ * it describes with the arguments it would get, and that description is the output.
  */
 export async function runFixedToolCall(
   ctx: RunContext,
-  call: { tool: string; args: Record<string, unknown>; test: boolean },
-): Promise<boolean> {
+  call: RoutineToolCall,
+): Promise<{ paused: true } | { paused: false; output: unknown }> {
   const { deps, run, runId, bot, thread } = ctx;
   const { reply } = ctx.state;
   const connectorTool = ctx.tools.connector.get(call.tool);
@@ -40,12 +43,12 @@ export async function runFixedToolCall(
     : READ_ONLY_AGENT_TOOLS.has(call.tool);
   if (call.test && !reads) {
     const text = redactSecrets(
-      `Would run ${call.tool} with ${JSON.stringify(call.args)}`,
+      `Would run ${call.label ?? call.tool} with ${JSON.stringify(call.args)}`,
       ctx.secrets,
     );
     reply.assembled = text;
     reply.currentTextSegment = text;
-    return false;
+    return { paused: false, output: text };
   }
   const executionId = `routine-step:${runId}`;
   const startedAt = Date.now();
@@ -53,7 +56,9 @@ export async function runFixedToolCall(
   const base = { name: call.tool, executionId };
   let result: unknown;
   try {
-    result = await applyTool(ctx, call.tool, call.args, executionId);
+    result = await applyTool(ctx, call.tool, call.args, executionId, undefined, undefined, {
+      askFirst: call.askFirst === true,
+    });
   } catch (error) {
     reply.toolOutcomes.set(executionId, "failed");
     await appendToolCompletionAudit(
@@ -74,14 +79,15 @@ export async function runFixedToolCall(
   await appendToolCompletionAudit(deps, audit, completion, ctx.secrets, {
     refused: refusalCode(result) !== undefined,
   });
-  if (isToolPauseResult(result)) return true;
+  if (isToolPauseResult(result)) return { paused: true };
   const failure = toolResultError(result);
   if (failure !== undefined)
     throw new Error(
       `${call.tool} failed: ${typeof failure === "string" ? failure : JSON.stringify(failure)}`,
     );
-  const text = redactSecrets(toolResultText(toolPayload(result)), ctx.secrets);
+  const payload = toolPayload(result);
+  const text = redactSecrets(toolResultText(payload), ctx.secrets);
   reply.assembled = text;
   reply.currentTextSegment = text;
-  return false;
+  return { paused: false, output: redactConnectorPayload(payload, ctx.secrets) };
 }

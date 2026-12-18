@@ -25,25 +25,24 @@ import {
   untakenBranchSteps,
 } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
-import {
-  appendEventInTransaction,
-  createThreadMessageInTransaction,
-  isUniqueViolation,
-} from "@rakazo/db";
+import { isUniqueViolation } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
 import { routineRunModelPin } from "../../models/model-selection.js";
-import { sendBotEmailCore } from "../../providers/mail/bot/index.js";
-import type { ExecutorDeps } from "../../runs/executor/executor-deps.js";
-import { notifyRun } from "../../runs/lifecycle/run-notifications.js";
 import { wakeRun } from "../../runs/wakeups/wake-run.js";
-import { routineHomeThreadId } from "../routine-thread.js";
+import { advanceGraphRun, graphActionCall, isGraphRun, settleGraphNode } from "./graph-runs.js";
+import type { RoutineChainDeps } from "./routine-sends.js";
+import {
+  emailFromRoutine,
+  notifyChainOwner,
+  postInRoutineChat,
+  wouldSendText,
+} from "./routine-sends.js";
 import { routineConditionPrompt, routineStepPrompt } from "./routine-step.prompt.js";
+import type { RoutineToolCall } from "./step-runs.js";
+import { claimStepResult, createRoutineStepRun } from "./step-runs.js";
 
-export type RoutineChainDeps = Pick<
-  ExecutorDeps,
-  "prisma" | "jobs" | "events" | "notifications" | "email" | "inboundEmailDomain"
->;
+export type { RoutineChainDeps } from "./routine-sends.js";
 
 /** How long a send waits before its backup finishes it: a send that crashed mid-way. */
 const SEND_BACKUP_MS = 5 * 60_000;
@@ -107,7 +106,23 @@ export function chainRunView(row: {
   waitingStepId: string | null;
   createdAt: Date;
   finishedAt: Date | null;
+  graph?: unknown;
 }): RoutineChainRun {
+  // A graph run holds the sentinel in `steps`; its nodes are read through the graph views.
+  if (row.graph != null)
+    return {
+      id: row.id,
+      routineId: row.routineId,
+      version: row.version,
+      status: row.status as RoutineChainRunStatus,
+      test: row.test,
+      steps: [],
+      state: {},
+      event: RoutineChainEventSchema.parse(row.startEvent),
+      waiting: null,
+      createdAt: row.createdAt.toISOString(),
+      finishedAt: row.finishedAt?.toISOString() ?? null,
+    };
   const steps = StepsSchema.parse(row.steps);
   const state = StatesSchema.parse(row.state);
   const waitingStep = row.waitingStepId ? findRoutineStep(steps, row.waitingStepId) : undefined;
@@ -195,6 +210,7 @@ type AfterCommit =
  * already has a run, or a send already made, is left alone.
  */
 export async function advanceChainRun(deps: RoutineChainDeps, chainRunId: string): Promise<void> {
+  if (await isGraphRun(deps.prisma, chainRunId)) return advanceGraphRun(deps, chainRunId);
   for (let instant = 0; instant < INSTANT_STEPS_MAX; instant++) {
     const outcome = await deps.prisma.$transaction((tx) => advanceOnce(tx, deps, chainRunId));
     if (outcome.changed) await publish(deps, outcome.spaceId);
@@ -228,7 +244,7 @@ async function advanceOnce(
   chainRunId: string,
 ): Promise<{ after: AfterCommit; changed: boolean; spaceId: string }> {
   const chain = await lockChain(tx, chainRunId);
-  if (!chain || chain.status !== "running")
+  if (chain?.status !== "running")
     return { after: { kind: "stop" }, changed: false, spaceId: chain?.spaceId ?? "" };
   const done = (after: AfterCommit) => ({ after, changed: true, spaceId: chain.spaceId });
   const next = nextRoutineStep(chain.steps, chain.state);
@@ -268,83 +284,33 @@ async function createStepRun(
   chain: ChainRow,
   step: Extract<RoutineStep, { kind: "bot" | "tool" | "condition" }>,
 ): Promise<string | null> {
-  const routine = await tx.routine.findUnique({
-    where: { id: chain.routineId },
-    select: { name: true, threadId: true, memberUserId: true },
-  });
-  const botId = step.kind === "condition" ? chain.botId : step.botId;
-  const bot = await tx.bot.findFirst({
-    where: { id: botId, spaceId: chain.spaceId, archivedAt: null },
-    select: { id: true },
-  });
-  if (!routine || !bot) return null;
-  const threadId = await routineHomeThreadId(
-    tx,
-    {
-      threadId: botId === chain.botId ? routine.threadId : null,
-      spaceId: chain.spaceId,
-      userId: chain.userId,
-      memberUserId: routine.memberUserId,
-    },
-    botId,
-  );
-  if (!threadId) return null;
   const names = await botNames(tx, chain);
   const earlier = earlierRoutineResults(chain.steps, chain.state, step.id).map((item) => ({
     botName: names.get(item.step.botId) ?? "A bot",
     result: item.result,
   }));
-  const prompt =
-    step.kind === "tool"
-      ? `Run ${step.tool} for the routine "${routine.name}".`
-      : step.kind === "bot"
-        ? routineStepPrompt({
-            routineName: routine.name,
-            instruction: step.instruction,
-            event: chain.event,
-            earlier,
-          })
-        : routineConditionPrompt({
-            routineName: routine.name,
-            question: step.question,
-            event: chain.event,
-            earlier,
-          });
-  const clientNonce = `routine-step:${chain.id}:${step.id}`;
-  const existing = await tx.run.findFirst({
-    where: { spaceId: chain.spaceId, clientNonce },
-    select: { id: true },
+  return createRoutineStepRun(tx, chain, {
+    id: step.id,
+    botId: step.kind === "condition" ? chain.botId : step.botId,
+    clientNonce: `routine-step:${chain.id}:${step.id}`,
+    prompt: (routineName) =>
+      step.kind === "tool"
+        ? `Run ${step.tool} for the routine "${routineName}".`
+        : step.kind === "bot"
+          ? routineStepPrompt({
+              routineName,
+              instruction: step.instruction,
+              event: chain.event,
+              earlier,
+            })
+          : routineConditionPrompt({
+              routineName,
+              question: step.question,
+              event: chain.event,
+              earlier,
+            }),
+    ...(step.kind === "bot" ? { modelPin: routineRunModelPin(step) } : {}),
   });
-  if (existing) return existing.id;
-  const task = await tx.task.create({
-    data: {
-      spaceId: chain.spaceId,
-      botId,
-      threadId,
-      userId: chain.userId,
-      prompt,
-      status: "queued",
-    },
-    select: { id: true },
-  });
-  const run = await tx.run.create({
-    data: {
-      spaceId: chain.spaceId,
-      botId,
-      threadId,
-      taskId: task.id,
-      userId: chain.userId,
-      status: "queued",
-      trigger: ROUTINE_STEP_TRIGGER,
-      routineId: chain.routineId,
-      routineChainRunId: chain.id,
-      routineStepId: step.id,
-      clientNonce,
-      ...(step.kind === "bot" ? routineRunModelPin(step) : {}),
-    },
-    select: { id: true },
-  });
-  return run.id;
 }
 
 async function botNames(tx: Tx, chain: ChainRow): Promise<Map<string, string>> {
@@ -366,13 +332,6 @@ async function botNames(tx: Tx, chain: ChainRow): Promise<Map<string, string>> {
   return new Map(bots.map((bot) => [bot.id, bot.name]));
 }
 
-function wouldText(step: RoutineSendStep, chain: ChainRow): string {
-  if (step.to === "chat") return "Would post in your chat";
-  if (step.to === "notify") return "Would notify you";
-  if (step.to === "email_owner") return "Would email you";
-  return `Would email ${chain.event.email?.from ?? "the sender"}`;
-}
-
 async function startSend(
   tx: Tx,
   deps: RoutineChainDeps,
@@ -385,47 +344,18 @@ async function startSend(
     await saveState(tx, chain);
   };
   if (chain.test) {
-    await finish(wouldText(step, chain));
+    await finish(wouldSendText(step.to, chain.event));
     return { kind: "again" };
   }
   if (step.to === "chat") {
-    const routine = await tx.routine.findUnique({
-      where: { id: chain.routineId },
-      select: { threadId: true, memberUserId: true },
-    });
-    const threadId = routine
-      ? await routineHomeThreadId(
-          tx,
-          {
-            threadId: routine.threadId,
-            spaceId: chain.spaceId,
-            userId: chain.userId,
-            memberUserId: routine.memberUserId,
-          },
-          chain.botId,
-        )
-      : null;
-    if (!threadId) {
+    const posted = await postInRoutineChat(tx, chain, text);
+    if (!posted) {
       chain.state[step.id] = { status: "failed", reason: "The chat is gone", endedAt: now() };
       await saveState(tx, chain);
       return { kind: "again" };
     }
-    const blocks = [{ kind: "text" as const, text: text || "Done." }];
-    const message = await createThreadMessageInTransaction(tx, {
-      threadId,
-      role: "bot",
-      botId: chain.botId,
-      blocks,
-    });
-    const event = await appendEventInTransaction(tx, {
-      spaceId: chain.spaceId,
-      threadId,
-      botId: chain.botId,
-      type: "thread.message.created",
-      payload: { messageId: message.id, role: "bot", blocks },
-    });
     await finish("Posted in your chat");
-    return { kind: "posted", threadId, seq: event.seq };
+    return { kind: "posted", ...posted };
   }
   if (step.to === "notify") {
     await finish("Notified you");
@@ -438,37 +368,6 @@ async function startSend(
   return { kind: "email", step, text };
 }
 
-async function notifyChainOwner(deps: RoutineChainDeps, chainRunId: string, text: string) {
-  const chain = await deps.prisma.routineChainRun.findUnique({
-    where: { id: chainRunId },
-    select: {
-      spaceId: true,
-      userId: true,
-      botId: true,
-      routineId: true,
-      routine: { select: { name: true, threadId: true, memberUserId: true } },
-    },
-  });
-  if (!chain) return;
-  const threadId = await routineHomeThreadId(
-    deps.prisma,
-    { ...chain.routine, spaceId: chain.spaceId, userId: chain.userId },
-    chain.botId,
-  );
-  if (!threadId) return;
-  await notifyRun(
-    deps,
-    { ...chain, threadId, trigger: "routine" },
-    {
-      kind: "completion",
-      title: chain.routine.name,
-      body: text.slice(0, 280) || "Done",
-      botId: chain.botId,
-      threadId,
-    },
-  ).catch((error) => getLogger().error("routine notify step", error));
-}
-
 /** Sends a send step's email once: the key makes a repeat after a crash a no-op. */
 async function sendChainEmail(
   deps: RoutineChainDeps,
@@ -476,53 +375,19 @@ async function sendChainEmail(
   step: RoutineSendStep,
   text: string,
 ): Promise<void> {
-  const chain = await deps.prisma.routineChainRun.findUnique({
-    where: { id: chainRunId },
-    select: {
-      spaceId: true,
-      userId: true,
-      startEvent: true,
-      botId: true,
-      routine: { select: { name: true } },
-    },
+  if (step.to !== "email_owner" && step.to !== "email_sender") return;
+  const outcome = await emailFromRoutine(deps, chainRunId, {
+    to: step.to,
+    text,
+    key: `routine-send:${chainRunId}:${step.id}`,
   });
-  if (!chain) return;
-  const event = RoutineChainEventSchema.parse(chain.startEvent);
-  const [bot, owner] = await Promise.all([
-    deps.prisma.bot.findFirst({
-      where: { id: chain.botId, spaceId: chain.spaceId },
-      select: { id: true, spaceId: true, userId: true, name: true },
-    }),
-    deps.prisma.user.findUnique({ where: { id: chain.userId }, select: { email: true } }),
-  ]);
-  const to = step.to === "email_sender" ? event.email?.from : owner?.email;
-  const outcome =
-    bot && to
-      ? await sendBotEmailCore(
-          { prisma: deps.prisma, email: deps.email, inboundEmailDomain: deps.inboundEmailDomain },
-          {
-            actor: { spaceId: chain.spaceId, userId: chain.userId },
-            bot,
-            to: [to],
-            subject:
-              step.to === "email_sender" && event.email
-                ? `Re: ${event.email.subject}`
-                : chain.routine.name,
-            text: text || "Done.",
-            ...(step.to === "email_sender" && event.email?.botEmailMessageId
-              ? { inReplyToMessageId: event.email.botEmailMessageId }
-              : {}),
-            idempotencyKey: `routine-send:${chainRunId}:${step.id}`,
-          },
-        )
-      : ({ ok: false as const, message: "There is nobody to email" } as const);
   await deps.prisma.$transaction(async (tx) => {
     const locked = await lockChain(tx, chainRunId);
     if (locked?.status !== "running" || locked.state[step.id]?.status !== "running") return;
     locked.state[step.id] = outcome.ok
       ? {
           status: "done",
-          result: `Emailed ${to}`,
+          result: `Emailed ${outcome.to}`,
           startedAt: locked.state[step.id]?.startedAt,
           endedAt: now(),
         }
@@ -548,19 +413,13 @@ export async function settleChainStep(
   if (!link?.routineChainRunId || !link.routineStepId) return;
   const chainRunId = link.routineChainRunId;
   const stepId = link.routineStepId;
+  if (await isGraphRun(deps.prisma, chainRunId))
+    return settleGraphNode(deps, { id: run.id, chainRunId, nodeId: stepId }, outcome);
   const settled = await deps.prisma.$transaction(async (tx) => {
-    const claimed = await tx.run.updateMany({
-      where: {
-        id: run.id,
-        trigger: ROUTINE_STEP_TRIGGER,
-        status: { in: ["completed", "failed", "cancelled"] },
-        botOutcomeReturnedAt: null,
-      },
-      data: { botOutcomeReturnedAt: new Date() },
-    });
-    if (claimed.count !== 1) return false;
+    // The run before its step's run, as every transition locks them.
     const chain = await lockChain(tx, chainRunId);
-    if (!chain || chain.status !== "running") return false;
+    if (!(await claimStepResult(tx, run.id))) return false;
+    if (chain?.status !== "running") return false;
     const step = findRoutineStep(chain.steps, stepId);
     if (!step || chain.state[stepId]?.runId !== run.id) return false;
     const base = { runId: run.id, startedAt: chain.state[stepId]?.startedAt, endedAt: now() };
@@ -613,14 +472,15 @@ export async function settleChainStep(
 export async function routineToolStepCall(
   prisma: RoutineChainDeps["prisma"],
   run: { trigger: string; routineChainRunId: string | null; routineStepId: string | null },
-): Promise<{ tool: string; args: Record<string, unknown>; test: boolean } | null> {
+): Promise<RoutineToolCall | null> {
   if (run.trigger !== ROUTINE_STEP_TRIGGER || !run.routineChainRunId || !run.routineStepId)
     return null;
   const row = await prisma.routineChainRun.findUnique({
     where: { id: run.routineChainRunId },
-    select: { steps: true, state: true, startEvent: true, test: true },
+    select: { steps: true, graph: true, state: true, startEvent: true, test: true },
   });
   if (!row) return null;
+  if (row.graph != null) return graphActionCall(row, run.routineStepId);
   const steps = StepsSchema.parse(row.steps);
   const step = findRoutineStep(steps, run.routineStepId);
   if (step?.kind !== "tool") return null;
@@ -666,7 +526,8 @@ export async function answerChainRun(
 /** The backup for a send a crash interrupted: sends it, with its key, then moves the run on. */
 export async function resumeChainSend(deps: RoutineChainDeps, chainRunId: string): Promise<void> {
   const row = await deps.prisma.routineChainRun.findUnique({ where: { id: chainRunId } });
-  if (row?.status !== "running") return;
+  // A graph run's sends have backups of their own (resumeGraphNode).
+  if (row?.status !== "running" || row.graph != null) return;
   const steps = StepsSchema.parse(row.steps);
   const state = StatesSchema.parse(row.state);
   const next = nextRoutineStep(steps, state);

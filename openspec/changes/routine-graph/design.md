@@ -196,20 +196,32 @@ Following AGENTS.md:
 - Every transition is one transaction: lock the chain run row `FOR UPDATE`, then any `runs` row
   (this change fixes `settleChainStep` to lock in that order), record node states, apply
   `nextRoutineNodes`, write the derived status, and replace the keyed backup job
-  `routine.chain:<chainRunId>` with run-at = the longest running node's attempt timeout plus a
-  margin (deleted when the run ends). Work starts after commit. The job re-evaluates the run, which
-  is idempotent.
-- Send and Action nodes, and Ask me expiry, use their own job `routine.node:<chainRunId>:<nodeId>`,
-  so finishing one node never clears another's backup. Sends keep the delivery key
-  `routine-send:<chainRunId>:<nodeId>`; an Action's run keeps the nonce
-  `routine-node:<chainRunId>:<nodeId>`.
+  `routine.chain:<chainRunId>` (`saveGraphRun`). Work starts after commit. The job re-evaluates the
+  run, which is idempotent.
+- Decided when meeting the code: the run's job is due in a minute while a transition is due (a
+  settle committed, its advance not yet), in 15 minutes while a node runs, and is deleted once the
+  run ends or only waits for the owner. Node runs have no single attempt timeout to wait for, and
+  need none from this job: the run recovery already restarts a run whose wake was lost and hands
+  back a result whose settle was lost, so this job only has to cover the advance.
+- Sends (and later Ask me expiry) back up each node on its own key
+  `routine.node:<chainRunId>:<nodeId>`, so finishing one node never clears another's backup.
+  Decided when meeting the code: this is the existing `routine.chain` task with a `nodeId` in its
+  payload rather than a new task; the previous release strips the unknown field, fails on the
+  sentinel and retries it, as it would an unknown task. An Action needs no node job: its run is
+  recovered like any run. Sends keep the delivery key `routine-send:<chainRunId>:<nodeId>`; an
+  Action's run keeps the nonce `routine-node:<chainRunId>:<nodeId>`; bot and condition runs keep
+  `routine-step:<chainRunId>:<nodeId>`.
+- An Action's output is kept on its node state by its run (`keepRoutineActionOutput`) right after
+  the tool returns and before the run completes, so the settle, live or after a crash, records the
+  tool's object, not its text.
 - A node result is accepted while the run is `running`, whatever other nodes do. A result for a
   node that is already settled re-runs the evaluation instead of returning early, which repairs a
   crash between the settle and the advance.
 
 ### Ask me, Stop and the cap
 
-- Ask me: the node is `waiting`; its node job is set to 7 days, and when it fires on a node still
+- Ask me: the node is `waiting`, with the shown text (references filled) as its output until the
+  owner answers; its node job is set to 7 days, and when it fires on a node still
   waiting the node becomes `declined` with "No answer in 7 days". Starting to wait pushes a
   notification to the owner. `routines.answer` takes `{ chainRunId, nodeId, yes, text? }`
   (`nodeId` optional only for tree runs). The waiting list finds graph runs with status `running`

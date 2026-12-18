@@ -276,6 +276,21 @@ export * from "./providers/web/fake/fake-web.js";
 export * from "./providers/web/keenable/keenable-web.js";
 export * from "./providers/web/keyless-http/keyless-http-web.js";
 export * from "./providers/web/parallel/parallel-web.js";
+export {
+  advanceChainRun,
+  answerChainRun,
+  chainRunView,
+  type RoutineChainDeps,
+  settleChainStep,
+  startChainRun,
+} from "./routines/chain/chain-runs.js";
+export {
+  advanceGraphRun,
+  answerGraphNode,
+  lockGraphRun,
+  saveGraphRun,
+  startGraphRun,
+} from "./routines/chain/graph-runs.js";
 export * from "./routines/release-watch.js";
 export { releaseRoutineBackoffs } from "./routines/routine-backoff.js";
 export {
@@ -399,14 +414,6 @@ export * from "./storage/storage-migration.js";
 export { workspaceSaveLimits } from "./storage/workspace-save-policy.js";
 export * from "./tasks/api-key-access.js";
 export { returnHelperOutcome, startBackgroundHelper } from "./tasks/background-helpers.js";
-export {
-  advanceChainRun,
-  answerChainRun,
-  chainRunView,
-  type RoutineChainDeps,
-  settleChainStep,
-  startChainRun,
-} from "./routines/chain/chain-runs.js";
 export * from "./tasks/public-task.js";
 export * from "./tasks/scratchpad-tools.js";
 export * from "./tasks/task-callbacks.js";

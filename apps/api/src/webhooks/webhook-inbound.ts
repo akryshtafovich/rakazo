@@ -11,10 +11,11 @@ import {
   OwnerChatMovedError,
   ownerChatThreadId,
   startChainRun,
+  startGraphRun,
   wakeRun,
 } from "@rakazo/adapters";
 import type { MessageBlock, RoutineChainEvent, RoutineEmailSenders } from "@rakazo/contracts";
-import { RoutineStepsSchema } from "@rakazo/contracts";
+import { RoutineGraphSchema, RoutineStepsSchema } from "@rakazo/contracts";
 import type { RoutineEvent } from "@rakazo/core";
 import { inboundRoutineBlock, jsonEventField } from "@rakazo/core";
 import type { Prisma, PrismaClient, SendUserMessageInput } from "@rakazo/db";
@@ -339,6 +340,7 @@ export function findInboundRoutines(
       memberUserId: true,
       userId: true,
       steps: true,
+      graph: true,
       liveVersion: true,
     },
     orderBy: { updatedAt: "desc" },
@@ -376,6 +378,7 @@ export async function deliverWebhookEvent(
     routines: Array<{
       id?: string;
       steps?: unknown;
+      graph?: unknown;
       liveVersion?: number;
       memberUserId: string | null;
       name: string;
@@ -512,6 +515,7 @@ async function startInboundChains(
   routines: ReadonlyArray<{
     id?: string;
     steps?: unknown;
+    graph?: unknown;
     liveVersion?: number;
     memberUserId: string | null;
   }>,
@@ -527,11 +531,9 @@ async function startInboundChains(
     return;
   }
   for (const routine of routines) {
-    const steps = RoutineStepsSchema.safeParse(routine.steps);
-    if (!routine.id || !steps.success) continue;
-    await startChainRun(deps, {
+    if (!routine.id) continue;
+    const start = {
       routine: { id: routine.id, ...owner },
-      steps: steps.data,
       version: routine.liveVersion ?? 0,
       event: {
         kind: CHAIN_EVENT_KIND[input.source],
@@ -539,6 +541,12 @@ async function startInboundChains(
         ...(input.email ? { email: input.email } : {}),
       },
       ...(input.idempotencyKey ? { startKey: `${input.source}:${input.idempotencyKey}` } : {}),
-    });
+    };
+    if (routine.graph != null) {
+      await startGraphRun(deps, { ...start, graph: RoutineGraphSchema.parse(routine.graph) });
+      continue;
+    }
+    const steps = RoutineStepsSchema.safeParse(routine.steps);
+    if (steps.success) await startChainRun(deps, { ...start, steps: steps.data });
   }
 }

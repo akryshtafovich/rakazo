@@ -214,7 +214,7 @@ const RoutineNodeStatusSchema = z.enum([
 export type RoutineNodeStatus = z.infer<typeof RoutineNodeStatusSchema>;
 
 /** What one node records in a run. A node with no state is pending. */
-const RoutineNodeStateSchema = z.object({
+export const RoutineNodeStateSchema = z.object({
   status: RoutineNodeStatusSchema,
   /** The node's output, the fields its kind declares; set once it is done. */
   output: z.json().optional(),

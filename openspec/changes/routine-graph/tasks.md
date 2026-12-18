@@ -12,26 +12,27 @@
 - [x] 2.5 `routine-graph-convert.ts`: `routineGraphFromChain` and `routineGraphLayout`. Test: `routine-graph-convert.test.ts` (rejoin, branch that ends, `{{previous}}` and `{{start}}` rewritten, layout by depth, legacy one-prompt routine).
 - [x] 2.6 `packages/core/src/routines/actions/routine-actions.ts`: the catalog. No test in core: it is data. Whether entries match the real tools needs their schemas, which live in adapters, so that check is task 4.6; the issues tests cover the catalog's declared outputs.
 
-Contracts keep `RoutineGraphLayoutSchema` and `RoutineNodeStateSchema` unexported until the server
-reads them (the unreferenced-exports check); export them with their first use.
+Contracts keep `RoutineGraphLayoutSchema` unexported until the server reads it (the
+unreferenced-exports check); export it with its first use. `RoutineNodeStateSchema` is exported
+since 4.1.
 
 ## 3. Storage (server half)
 
-- [ ] 3.1 One migration: nullable `routines.graph`, `routines.draftGraph`, `routines.graphLayout`, `routine_chain_runs.graph`. No backfill. Test: none beyond the postgres suites below; the migration only adds nullable columns.
+- [x] 3.1 One migration: nullable `routines.graph`, `routines.draftGraph`, `routines.graphLayout`, `routine_chain_runs.graph`. No backfill. Test: none beyond the postgres suites below; the migration only adds nullable columns.
 - [ ] 3.2 Chain run status accepts `skipped` for a start refused by the cap; `RoutineChainRunSchema` gains `graph` and node states for graph runs. No test: plain Zod.
 
 ## 4. Engine (server half)
 
-- [ ] 4.1 `chain/graph-runs.ts`: `startGraphRun` (lock the routine row, cap of 5, Start state done with its output from the event, snapshot the graph, sentinel in `steps`), `advanceGraphRun` (lock chain run row, `nextRoutineNodes`, start each node by kind, write `routineGraphRunStatus`, replace job `routine.chain:<id>` at the longest attempt timeout plus margin, delete it when the run ends). Test: `graph-runs.postgres.test.ts` cases: parallel start, merge waits for both, sibling finishes while another node waits, merge after a failed branch, cap refusal recorded as skipped.
-- [ ] 4.2 Settle a node: lock chain run first, then claim the `runs` row; accept while the run is `running`; a second delivery of a settled node re-runs the advance. Store bot output `{ result }`, condition `{ answer, reason }` (fail on no clear answer), action the tool payload object through `capRoutineNodeOutput`. Fix `settleChainStep` lock order for tree runs too. Test: postgres cases "same result delivered twice" and "two parallel nodes settle in concurrent transactions".
-- [ ] 4.3 Backup jobs: `routine.chain` handler re-evaluates graph runs; new `routine.node:<runId>:<nodeId>` job for sends, actions and Ask me expiry. Test: postgres case "crash after commit before advance" (commit a settle without advancing, run the job handler, next node starts).
-- [ ] 4.4 Prompts in `routine-step.prompt.ts`: bot and condition nodes get the instruction from `routineInstructionData` with each value and the start event as data blocks. Say in the PR whether an eval ran.
-- [ ] 4.5 Action nodes: `runFixedToolCall` returns the payload object; arguments from `fillRoutineReferences` (a reference error fails the node with its reason); `askFirst` forces an approval; tests describe writes as `Would run <label> with <arguments>`. Test: extend `chain-runs.postgres.test.ts` tool cases to a graph action, and a test run that does not call a write tool.
+- [ ] 4.1 `chain/graph-runs.ts` (done except the cap and its test): `startGraphRun` (lock the routine row, cap of 5, Start state done with its output from the event, snapshot the graph, sentinel in `steps`), `advanceGraphRun` (lock chain run row, `nextRoutineNodes`, start each node by kind, write `routineGraphRunStatus`, replace job `routine.chain:<id>` at the longest attempt timeout plus margin, delete it when the run ends). Test: `graph-runs.postgres.test.ts` cases: parallel start, merge waits for both, sibling finishes while another node waits, merge after a failed branch, cap refusal recorded as skipped.
+- [x] 4.2 Settle a node: lock chain run first, then claim the `runs` row; accept while the run is `running`; a second delivery of a settled node re-runs the advance. Store bot output `{ result }`, condition `{ answer, reason }` (fail on no clear answer), action the tool payload object through `capRoutineNodeOutput`. Fix `settleChainStep` lock order for tree runs too. Test: postgres cases "same result delivered twice" and "two parallel nodes settle in concurrent transactions".
+- [x] 4.3 Backup jobs: `routine.chain` handler re-evaluates graph runs; `routine.chain` with a `nodeId`, keyed `routine.node:<runId>:<nodeId>`, for sends (Ask me expiry is 4.8). Test: postgres case "crash after commit before advance" (commit a settle without advancing, run the job handler, next node starts).
+- [x] 4.4 Prompts in `routine-step.prompt.ts`: bot and condition nodes get the instruction from `routineInstructionData` with each value and the start event as data blocks. Say in the PR whether an eval ran.
+- [ ] 4.5 Action nodes (done except the test-run case): `runFixedToolCall` returns the payload object; arguments from `fillRoutineReferences` (a reference error fails the node with its reason); `askFirst` forces an approval; tests describe writes as `Would run <label> with <arguments>`. Test: extend `chain-runs.postgres.test.ts` tool cases to a graph action, and a test run that does not call a write tool.
 - [ ] 4.6 `stepTools` adds catalog `label`, `group`, `fields`, `outputs` for builtin tools. Test: an adapters test that every catalog entry names a builtin tool and only fields in its input schema (`builtinAgentTools`).
-- [ ] 4.7 Sends: text and title from `fillRoutineReferences`, key `routine-send:<chainRunId>:<nodeId>`, output `{ sent }`. Test: replaying a send node delivers once.
-- [ ] 4.8 Ask me: waiting per node, push notification, 7 day expiry through the node job, `answer({ chainRunId, nodeId, yes, text? })` guarded per node. Test: postgres cases yes with edit (output `text`), no, double answer, expiry.
+- [ ] 4.7 Sends (done except the replay test): text and title from `fillRoutineReferences`, key `routine-send:<chainRunId>:<nodeId>`, output `{ sent }`. Test: replaying a send node delivers once.
+- [ ] 4.8 Ask me (waiting per node and `answerGraphNode` done; push, expiry, RPC and their tests open): waiting per node, push notification, 7 day expiry through the node job, `answer({ chainRunId, nodeId, yes, text? })` guarded per node. Test: postgres cases yes with edit (output `text`), no, double answer, expiry.
 - [ ] 4.9 `stopRun`: cancel node runs, mark `routineNodesToCancel` cancelled, status stopped. Test: postgres case stop with two running and one pending node.
-- [ ] 4.10 Starts: timer, events and run-by-hand start a graph run when `graph` is set; tree routines unchanged. Test: postgres timer start of a graph routine; existing tree tests stay green.
+- [ ] 4.10 Starts (done for timer, events and run by hand; the test covers a run written as the timer writes it, not the timer itself): timer, events and run-by-hand start a graph run when `graph` is set; tree routines unchanged. Test: postgres timer start of a graph routine; existing tree tests stay green.
 
 ## 5. API (server half)
 

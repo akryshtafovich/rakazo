@@ -23,6 +23,7 @@ import {
   runBeforeEnd,
   stableStringify,
   startChainRun,
+  startGraphRun,
   validateMcpRoutineEvent,
   validateRoutineWatch,
   wakeRun,
@@ -39,6 +40,7 @@ import {
   canonicalPiProviderId,
   ROUTINE_TRIGGER_REQUIRED,
   RoutineEventFiltersSchema,
+  RoutineGraphSchema,
   RoutineStepsSchema,
   routineEventFiltersIssue,
 } from "@rakazo/contracts";
@@ -244,18 +246,27 @@ export function routinesRoutes(ctx: RouterContext) {
       userId: string;
       botId: string;
       steps: unknown;
+      graph: unknown;
       liveVersion: number;
     },
     nonce: string | undefined,
   ) {
-    const steps = RoutineStepsSchema.parse(routine.steps);
-    const chainRunId = await startChainRun(routineChainDeps(deps), {
+    const start = {
       routine,
-      steps,
       version: routine.liveVersion,
-      event: { kind: "manual", text: "Started by hand." },
+      event: { kind: "manual" as const, text: "Started by hand." },
       ...(nonce ? { startKey: nonce } : {}),
-    });
+    };
+    const chainRunId =
+      routine.graph != null
+        ? await startGraphRun(routineChainDeps(deps), {
+            ...start,
+            graph: RoutineGraphSchema.parse(routine.graph),
+          })
+        : await startChainRun(routineChainDeps(deps), {
+            ...start,
+            steps: RoutineStepsSchema.parse(routine.steps),
+          });
     await deps.events.publishSpaceChange?.(actor.spaceId, "routines");
     const step = await deps.prisma.run.findFirst({
       where: { routineChainRunId: chainRunId },
@@ -463,7 +474,11 @@ export function routinesRoutes(ctx: RouterContext) {
           },
         });
         if (!existing) throw new ORPCError("NOT_FOUND");
-        if (existing.steps != null && input.prompt !== undefined && input.prompt !== existing.prompt) {
+        if (
+          existing.steps != null &&
+          input.prompt !== undefined &&
+          input.prompt !== existing.prompt
+        ) {
           throw new ClientError("BAD_REQUEST", "This routine is made of steps. Edit its steps.");
         }
         if (existing.steps != null && input.active && existing.liveVersion === 0) {

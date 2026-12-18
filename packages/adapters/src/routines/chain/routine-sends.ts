@@ -1,0 +1,152 @@
+import type { RoutineChainEvent } from "@rakazo/contracts";
+import { RoutineChainEventSchema } from "@rakazo/contracts";
+import type { Prisma } from "@rakazo/db";
+import { appendEventInTransaction, createThreadMessageInTransaction } from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
+import { sendBotEmailCore } from "../../providers/mail/bot/index.js";
+import type { ExecutorDeps } from "../../runs/executor/executor-deps.js";
+import { notifyRun } from "../../runs/lifecycle/run-notifications.js";
+import { routineHomeThreadId } from "../routine-thread.js";
+
+export type RoutineChainDeps = Pick<
+  ExecutorDeps,
+  "prisma" | "jobs" | "events" | "notifications" | "email" | "inboundEmailDomain"
+>;
+
+type Tx = Prisma.TransactionClient;
+type SendTo = "chat" | "email_owner" | "email_sender" | "notify";
+type ChainRef = { id: string; spaceId: string; routineId: string; userId: string; botId: string };
+
+/** What a send in a test run would have done. */
+export function wouldSendText(to: SendTo, event: RoutineChainEvent): string {
+  if (to === "chat") return "Would post in your chat";
+  if (to === "notify") return "Would notify you";
+  if (to === "email_owner") return "Would email you";
+  return `Would email ${event.email?.from ?? "the sender"}`;
+}
+
+/**
+ * Posts a send's text in the routine's chat, in the caller's transaction; null when the chat is
+ * gone. The caller notifies the thread after commit.
+ */
+export async function postInRoutineChat(
+  tx: Tx,
+  chain: ChainRef,
+  text: string,
+): Promise<{ threadId: string; seq: number } | null> {
+  const routine = await tx.routine.findUnique({
+    where: { id: chain.routineId },
+    select: { threadId: true, memberUserId: true },
+  });
+  const threadId = routine
+    ? await routineHomeThreadId(
+        tx,
+        {
+          threadId: routine.threadId,
+          spaceId: chain.spaceId,
+          userId: chain.userId,
+          memberUserId: routine.memberUserId,
+        },
+        chain.botId,
+      )
+    : null;
+  if (!threadId) return null;
+  const blocks = [{ kind: "text" as const, text: text || "Done." }];
+  const message = await createThreadMessageInTransaction(tx, {
+    threadId,
+    role: "bot",
+    botId: chain.botId,
+    blocks,
+  });
+  const event = await appendEventInTransaction(tx, {
+    spaceId: chain.spaceId,
+    threadId,
+    botId: chain.botId,
+    type: "thread.message.created",
+    payload: { messageId: message.id, role: "bot", blocks },
+  });
+  return { threadId, seq: event.seq };
+}
+
+/** Notifies the routine's owner; a failure is logged, never thrown. */
+export async function notifyChainOwner(
+  deps: RoutineChainDeps,
+  chainRunId: string,
+  text: string,
+  title?: string,
+) {
+  const chain = await deps.prisma.routineChainRun.findUnique({
+    where: { id: chainRunId },
+    select: {
+      spaceId: true,
+      userId: true,
+      botId: true,
+      routineId: true,
+      routine: { select: { name: true, threadId: true, memberUserId: true } },
+    },
+  });
+  if (!chain) return;
+  const threadId = await routineHomeThreadId(
+    deps.prisma,
+    { ...chain.routine, spaceId: chain.spaceId, userId: chain.userId },
+    chain.botId,
+  );
+  if (!threadId) return;
+  await notifyRun(
+    deps,
+    { ...chain, threadId, trigger: "routine" },
+    {
+      kind: "completion",
+      title: title || chain.routine.name,
+      body: text.slice(0, 280) || "Done",
+      botId: chain.botId,
+      threadId,
+    },
+  ).catch((error) => getLogger().error("routine notify step", error));
+}
+
+/**
+ * Emails a send's text from the routine's bot to its owner or to whoever mailed the routine. The
+ * key makes a repeat after a crash a no-op at the mail provider.
+ */
+export async function emailFromRoutine(
+  deps: RoutineChainDeps,
+  chainRunId: string,
+  send: { to: "email_owner" | "email_sender"; title?: string; text: string; key: string },
+): Promise<{ ok: true; to: string } | { ok: false; message: string }> {
+  const chain = await deps.prisma.routineChainRun.findUnique({
+    where: { id: chainRunId },
+    select: {
+      spaceId: true,
+      userId: true,
+      startEvent: true,
+      botId: true,
+      routine: { select: { name: true } },
+    },
+  });
+  if (!chain) return { ok: false, message: "The run is gone" };
+  const event = RoutineChainEventSchema.parse(chain.startEvent);
+  const [bot, owner] = await Promise.all([
+    deps.prisma.bot.findFirst({
+      where: { id: chain.botId, spaceId: chain.spaceId },
+      select: { id: true, spaceId: true, userId: true, name: true },
+    }),
+    deps.prisma.user.findUnique({ where: { id: chain.userId }, select: { email: true } }),
+  ]);
+  const to = send.to === "email_sender" ? event.email?.from : owner?.email;
+  if (!bot || !to) return { ok: false, message: "There is nobody to email" };
+  const reply = send.to === "email_sender" ? event.email : undefined;
+  const outcome = await sendBotEmailCore(
+    { prisma: deps.prisma, email: deps.email, inboundEmailDomain: deps.inboundEmailDomain },
+    {
+      actor: { spaceId: chain.spaceId, userId: chain.userId },
+      bot,
+      to: [to],
+      subject: reply ? `Re: ${reply.subject}` : send.title || chain.routine.name,
+      text: send.text || "Done.",
+      ...(reply?.botEmailMessageId ? { inReplyToMessageId: reply.botEmailMessageId } : {}),
+      idempotencyKey: send.key,
+    },
+  );
+  return outcome.ok ? { ok: true, to } : { ok: false, message: outcome.message };
+}

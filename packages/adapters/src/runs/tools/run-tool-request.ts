@@ -106,6 +106,8 @@ export interface ToolRequest {
   settingsChange: boolean;
   /** Outside text may have asked for it, so a saved Always allow rule does not skip its approval. */
   ignoresAllowRules: boolean;
+  /** A routine action the owner marked Ask first: a person approves it in Ask and Auto. */
+  ownerAsksFirst?: boolean;
   /** This page tool call completes a purchase, which a person approves each time. */
   purchase: PurchaseApproval | undefined;
   /** This page tool call types a saved card into a checkout, which a person approves each time. */

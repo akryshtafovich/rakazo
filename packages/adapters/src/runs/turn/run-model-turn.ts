@@ -10,6 +10,7 @@ import { isDatabaseUnavailable, recordUsage } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { routineToolStepCall } from "../../routines/chain/chain-runs.js";
+import { keepRoutineActionOutput } from "../../routines/chain/graph-runs.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
 import { backgroundHelpersAllowed, HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
@@ -81,7 +82,9 @@ export async function runModelTurn(
       .catch((error: unknown) => getLogger().warn("run.prompt_version_failed", { error }));
     const fixedCall = await routineToolStepCall(deps.prisma, ctx.run);
     if (fixedCall) {
-      if (await runFixedToolCall(ctx, fixedCall)) return;
+      const called = await runFixedToolCall(ctx, fixedCall);
+      if (called.paused) return;
+      await keepRoutineActionOutput(deps.prisma, { ...ctx.run, id: runId }, called.output);
     } else {
       const runtimeEvents = deps.runtime.run(modelTurnRequest(services, hold, turn), {
         ...context,

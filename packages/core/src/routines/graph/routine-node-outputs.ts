@@ -1,4 +1,4 @@
-import type { RoutineNode, RoutineStartTrigger } from "@rakazo/contracts";
+import type { RoutineChainEvent, RoutineNode, RoutineStartTrigger } from "@rakazo/contracts";
 import { routineAction } from "../actions/routine-actions.js";
 
 /** Start's fields per trigger. Every start also has `text`, the event as plain text. */
@@ -11,6 +11,33 @@ const START_FIELDS: Record<RoutineStartTrigger, readonly string[]> = {
   chat: ["from", "text"],
   watch: ["summary"],
 };
+
+/**
+ * Start's output in a run: the event as text, and the fields its trigger declares that the event
+ * carries. A field the event lacks (a git event's url) is left out, so a reference to it fails
+ * the node that reads it with a reason.
+ */
+export function routineStartOutput(event: RoutineChainEvent, at: Date): Record<string, string> {
+  const { text } = event;
+  switch (event.kind) {
+    case "schedule":
+      return { text, time: at.toISOString() };
+    case "manual":
+    case "test":
+      return { text, input: text };
+    case "email":
+      return event.email
+        ? { text, from: event.email.from, subject: event.email.subject, body: text }
+        : { text, body: text };
+    case "webhook":
+    case "git":
+      return { text, body: text };
+    case "watch":
+      return { text, summary: text };
+    case "chat":
+      return { text };
+  }
+}
 
 const KIND_FIELDS = {
   bot: ["result"],

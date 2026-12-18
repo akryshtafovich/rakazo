@@ -6,7 +6,8 @@ import {
   runContinueJob,
   TransientModelError,
 } from "@rakazo/adapter-kit";
-import { ROUTINE_WATCH_DEFAULT_MINUTES } from "@rakazo/contracts";
+import type { RoutineChainEvent } from "@rakazo/contracts";
+import { ROUTINE_WATCH_DEFAULT_MINUTES, RoutineGraphSchema } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   displayName,
@@ -30,6 +31,7 @@ import { getLogger } from "@rakazo/logging";
 import { routineRunModelPin } from "../../models/model-selection.js";
 import { protectedComputerLifecycleRefusal } from "../../providers/computer/desktop/desktop-command-guard.js";
 import { advanceChainRun } from "../../routines/chain/chain-runs.js";
+import { graphRunData } from "../../routines/chain/graph-runs.js";
 import { findPendingRoutineTick, routineTimerNonce } from "../../routines/routine-coalescing.js";
 import {
   deleteEndedRoutine,
@@ -295,12 +297,17 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
         modelId: true,
         thinkingLevel: true,
         steps: true,
+        graph: true,
         liveVersion: true,
       },
     });
     if (!current) return null;
     // A routine made of steps runs them as a chain; the occurrence is claimed above, once.
     if (current.steps != null) {
+      const startEvent: RoutineChainEvent = {
+        kind: watchTick ? "watch" : "schedule",
+        text: watchTick?.run ? watchTick.note.trim() : `Scheduled for ${scheduledFor}.`,
+      };
       const chain = await tx.routineChainRun.create({
         data: {
           spaceId: routine.spaceId,
@@ -308,13 +315,9 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
           userId: routine.userId,
           botId: bot.id,
           version: current.liveVersion,
-          steps: current.steps,
-          state: {},
-          status: "running",
-          startEvent: {
-            kind: watchTick ? "watch" : "schedule",
-            text: watchTick?.run ? watchTick.note.trim() : `Scheduled for ${scheduledFor}.`,
-          },
+          ...(current.graph != null
+            ? graphRunData(RoutineGraphSchema.parse(current.graph), startEvent)
+            : { steps: current.steps, state: {}, status: "running", startEvent }),
         },
         select: { id: true },
       });

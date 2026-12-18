@@ -2113,6 +2113,13 @@ model Routine {
   draftSteps     Json?
   /// Bumped each time steps go live; 0 for a draft that was never turned on.
   liveVersion    Int       @default(0)
+  /// The live routine graph. When set it runs instead of `steps`, which then holds a sentinel
+  /// the previous release refuses (`ROUTINE_GRAPH_STEPS_SENTINEL`).
+  graph          Json?
+  /// A changed graph that waits for Update; the live graph or steps keep running until then.
+  draftGraph     Json?
+  /// Where each node sits on the canvas, kept apart from versions.
+  graphLayout    Json?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   runs           Run[]
@@ -2156,6 +2163,8 @@ model RoutineChainRun {
   botId         String
   version       Int
   steps         Json
+  /// The graph a graph run follows, frozen when it started; `state` then holds node states.
+  graph         Json?
   state         Json      @default("{}")
   /// running, waiting, completed, failed, stopped or declined.
   status        String

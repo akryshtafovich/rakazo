@@ -155,10 +155,14 @@ export async function applyTool(
   executionId: string,
   _route?: unknown,
   observer?: AgentToolExecutionObserver,
+  /** A routine's fixed call: whether the owner asks first, whatever approvals allow. */
+  fixed?: { askFirst: boolean },
 ) {
+  const askFirst = fixed?.askFirst === true;
   ctx.state.toolStarted = true;
   // Refused there: a routine with its owner's computer is never offered update_bot.
-  if (ctx.source.ownerComputerRoutine) return dispatchTool(ctx, name, args, executionId, observer);
+  if (ctx.source.ownerComputerRoutine)
+    return dispatchTool(ctx, name, args, executionId, observer, askFirst);
   // A bot naming itself in bot_id means its own settings. Dropping it here sends the call down
   // the own path everywhere: preparation, the stored approval, the handler and its taint check.
   if (
@@ -171,7 +175,7 @@ export async function applyTool(
   }
   if (name === "update_bot" && ownFieldsBesideInstructions(args).length)
     return applyOwnUpdateWithInstructions(ctx, args, executionId, observer);
-  return dispatchTool(ctx, name, args, executionId, observer);
+  return dispatchTool(ctx, name, args, executionId, observer, askFirst);
 }
 
 /** The other fields an own update_bot call changes along with its instructions, if it does. */
@@ -258,6 +262,7 @@ async function dispatchTool(
   args: Record<string, unknown>,
   executionId: string,
   observer: AgentToolExecutionObserver | undefined,
+  askFirst = false,
 ) {
   ctx.context.signal.throwIfAborted();
   // A call turned away before its tool runs is logged by its refusal code. `target` is the
@@ -370,6 +375,12 @@ async function dispatchTool(
   if (await credentialProxySignUpHeld(ctx, request.name)) {
     request.heldForApproval = true;
     request.ignoresAllowRules = true;
+  }
+  // A routine's action the owner marked Ask first: a person approves it whatever rules allow.
+  if (askFirst) {
+    request.heldForApproval = true;
+    request.ignoresAllowRules = true;
+    request.ownerAsksFirst = true;
   }
   noteComputerTaskStep(ctx.state.reply, request.name);
   const gate = await gateToolCall(ctx, request, observer);
