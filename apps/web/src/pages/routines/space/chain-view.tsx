@@ -106,7 +106,10 @@ function Branches({
 
 function StepNode({ step, ...props }: ChainProps & { step: RoutineStep }) {
   const words = useStepWords();
-  const bot = step.kind === "bot" ? props.bots.find(({ id }) => id === step.botId) : undefined;
+  const bot =
+    step.kind === "bot" || step.kind === "tool"
+      ? props.bots.find(({ id }) => id === step.botId)
+      : undefined;
   const { text, empty } = words.text(step);
   const state = props.states?.[step.id];
   return (
@@ -213,6 +216,7 @@ function AddSlot({ slot, onAdd, armed }: Pick<ChainProps, "onAdd" | "armed"> & {
     );
   const kinds: [StepKind, string][] = [
     ["bot", t`Bot step`],
+    ["tool", t`Tool`],
     ["condition", t`Condition`],
     ["ask", t`Ask me`],
     ["send", t`Send`],

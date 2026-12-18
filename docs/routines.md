@@ -132,6 +132,10 @@ A routine can be a chain of steps instead of one prompt:
 
 - **Bot step**: one of your bots does an instruction. It sees what started the run and the
   results of the earlier steps.
+- **Tool**: one call of one of a bot's tools, its own or a connected app's, without the model.
+  Inputs can use `{{previous}}` (the result before the step), a field of a JSON result such as
+  `{{previous.items.0.title}}`, and `{{start}}` (what started the run). The tool's result is the
+  step's result. The call goes through the same approvals as when the bot calls it.
 - **Condition**: a yes-or-no question about the run so far. Each answer has its own steps, which
   rejoin the chain afterwards unless that branch ends the run.
 - **Ask me**: the run waits for you. You can approve, edit the result, or stop the run.
@@ -142,8 +146,9 @@ Edited steps are saved as a draft. The routine keeps running its live steps unti
 **Update**, or you can discard the draft. Its name and start settings change at once. A new
 routine stays off until you turn it on.
 
-A test runs the draft or the live steps on a sample. Send steps only say what they would do, but
-bot steps use their tools and approvals as in a real run. Each step runs in its bot's chat with
+A test runs the draft or the live steps on a sample. Send steps, and tool steps whose tool may
+change something, only say what they would do, but bot steps use their tools and approvals as in
+a real run. Each step runs in its bot's chat with
 you, quietly, so approvals and questions show there.
 
 ## On mobile

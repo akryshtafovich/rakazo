@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { RoutineSchedule } from "../RoutineSchedule";
 import type { SpaceBot } from "./step-look";
 import { useStepWords } from "./step-look";
+import { ToolSettings } from "./tool-settings";
 
 function Field({ label, children }: { label: string; children: (id: string) => React.ReactNode }) {
   const id = useId();
@@ -78,6 +79,8 @@ export function StepSettings({
             )}
           </Field>
         </>
+      ) : step.kind === "tool" ? (
+        <ToolSettings step={step} bots={bots} readOnly={readOnly} onChange={onChange} />
       ) : step.kind === "send" ? (
         <Field label={t`Where the result goes`}>
           {(id) => (

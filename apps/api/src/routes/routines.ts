@@ -23,6 +23,7 @@ import {
   runBeforeEnd,
   stableStringify,
   startChainRun,
+  startGraphRun,
   validateMcpRoutineEvent,
   validateRoutineWatch,
   wakeRun,
@@ -32,13 +33,13 @@ import type {
   CreateRoutineInput,
   PageRoutineAction,
   Routine,
-  RoutineStep,
   RoutineWatch,
 } from "@rakazo/contracts";
 import {
   canonicalPiProviderId,
   ROUTINE_TRIGGER_REQUIRED,
   RoutineEventFiltersSchema,
+  RoutineGraphSchema,
   RoutineStepsSchema,
   routineEventFiltersIssue,
 } from "@rakazo/contracts";
@@ -86,7 +87,9 @@ import {
 } from "../routines/routines.js";
 import { stopThreadRuns } from "../threads/thread-stop.js";
 import type { RouterContext } from "./context.js";
+import type { RoutineChainColumns } from "./routine-chains.js";
 import { routineChainDeps, routineChainRoutes } from "./routine-chains.js";
+import { assertGraphReady, usableBotIdsOf } from "./routine-graphs.js";
 
 /** A watch the caller wrote that cannot be checked is theirs to fix; anything else is a fault. */
 async function assertRoutineWatch(
@@ -116,11 +119,11 @@ async function readMcpEvents<T>(read: () => Promise<T>): Promise<T> {
 export function routinesRoutes(ctx: RouterContext) {
   const { deps, repos, announceRoutine, codexCatalog, agentSkills, authed } = ctx;
 
-  /** A new routine; with steps, it is stored as steps from the start. */
+  /** A new routine; with steps or a graph, it is stored as such from the start. */
   async function createRoutine(
     actor: Actor,
     input: CreateRoutineInput,
-    steps?: RoutineStep[],
+    chain?: RoutineChainColumns,
   ): Promise<Routine> {
     assertRoutineSchedule(input);
     const bot = await repos.getBot(actor, input.botId);
@@ -152,12 +155,7 @@ export function routinesRoutes(ctx: RouterContext) {
     );
     if (endError) throw new ClientError("BAD_REQUEST", endError);
     const row = await deps.prisma.routine.create({
-      data: {
-        ...data,
-        ...(steps
-          ? { steps: steps as Prisma.InputJsonValue, draftSteps: steps as Prisma.InputJsonValue }
-          : {}),
-      },
+      data: { ...data, ...chain },
     });
     await announceRoutine(actor, bot, row);
     await postRoutineNotice(deps, {
@@ -244,26 +242,39 @@ export function routinesRoutes(ctx: RouterContext) {
       userId: string;
       botId: string;
       steps: unknown;
+      graph: unknown;
       liveVersion: number;
-    },
+    } & Parameters<typeof assertGraphReady>[0],
     nonce: string | undefined,
   ) {
-    const steps = RoutineStepsSchema.parse(routine.steps);
-    const chainRunId = await startChainRun(routineChainDeps(deps), {
+    const start = {
       routine,
-      steps,
       version: routine.liveVersion,
-      event: { kind: "manual", text: "Started by hand." },
+      event: { kind: "manual" as const, text: "Started by hand." },
       ...(nonce ? { startKey: nonce } : {}),
-    });
+    };
+    const graph = routine.graph != null ? RoutineGraphSchema.parse(routine.graph) : null;
+    // It runs as the routine's owner, whoever pressed Run now, so it is checked for them.
+    if (graph)
+      assertGraphReady(
+        routine,
+        graph,
+        await usableBotIdsOf(deps.prisma, { spaceId: routine.spaceId, userId: routine.userId }),
+      );
+    const chainRunId = graph
+      ? await startGraphRun(routineChainDeps(deps), { ...start, graph })
+      : await startChainRun(routineChainDeps(deps), {
+          ...start,
+          steps: RoutineStepsSchema.parse(routine.steps),
+        });
     await deps.events.publishSpaceChange?.(actor.spaceId, "routines");
+    // The first step's run, when the run started one: a run may begin with Ask me or a send.
     const step = await deps.prisma.run.findFirst({
       where: { routineChainRunId: chainRunId },
       orderBy: { createdAt: "asc" },
       select: { id: true, thread: { select: { groupId: true } } },
     });
-    if (!step) throw new ClientError("BAD_REQUEST", "Its first step does not run a bot.");
-    return { runId: step.id, groupId: step.thread.groupId };
+    return { runId: step?.id ?? null, groupId: step?.thread.groupId ?? null, chainRunId };
   }
 
   async function runNow(
@@ -463,7 +474,11 @@ export function routinesRoutes(ctx: RouterContext) {
           },
         });
         if (!existing) throw new ORPCError("NOT_FOUND");
-        if (existing.steps != null && input.prompt !== undefined && input.prompt !== existing.prompt) {
+        if (
+          existing.steps != null &&
+          input.prompt !== undefined &&
+          input.prompt !== existing.prompt
+        ) {
           throw new ClientError("BAD_REQUEST", "This routine is made of steps. Edit its steps.");
         }
         if (existing.steps != null && input.active && existing.liveVersion === 0) {

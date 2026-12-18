@@ -5,7 +5,12 @@ import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { asSystem, createDb, provisionMessagingIdentity, runAsSystem } from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RoutineChainDeps } from "./chain-runs.js";
-import { answerChainRun, settleChainStep, startChainRun } from "./chain-runs.js";
+import {
+  answerChainRun,
+  routineToolStepCall,
+  settleChainStep,
+  startChainRun,
+} from "./chain-runs.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
@@ -220,5 +225,51 @@ describePostgres("routine chains (PostgreSQL)", () => {
     await expect(
       answerChainRun(deps, { chainRunId: id, userId: randomUUID(), yes: true }),
     ).rejects.toThrow("No such run");
+  });
+
+  it("gives a tool step's run its call, filled from the result before it", async () => {
+    const steps: RoutineStep[] = [
+      {
+        id: "find",
+        kind: "bot",
+        botId: identity.botId,
+        instruction: "Find the ticket",
+        modelProvider: null,
+        modelId: null,
+        thinkingLevel: null,
+      },
+      {
+        id: "file",
+        kind: "tool",
+        botId: identity.botId,
+        tool: "ticket_create",
+        args: {
+          title: "{{previous.title}}",
+          body: "From {{start}}",
+          priority: "{{previous.rank}}",
+        },
+      },
+    ];
+    const row = await routine(steps);
+    const id = await startChainRun(deps, {
+      routine: row,
+      steps,
+      version: 1,
+      event: { kind: "test", text: "a sample" },
+      test: true,
+    });
+    await finishStep(id, "find", '{"title":"Login fails","rank":2}');
+    const run = await system.run.findFirstOrThrow({
+      where: { routineChainRunId: id, routineStepId: "file" },
+    });
+    await expect(routineToolStepCall(system, run)).resolves.toEqual({
+      tool: "ticket_create",
+      args: { title: "Login fails", body: "From a sample", priority: 2 },
+      test: true,
+    });
+    const botRun = await system.run.findFirstOrThrow({
+      where: { routineChainRunId: id, routineStepId: "find" },
+    });
+    await expect(routineToolStepCall(system, botRun)).resolves.toBeNull();
   });
 });

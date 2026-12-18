@@ -221,6 +221,33 @@ export function githubRoutineEvent(
   };
 }
 
+/**
+ * What a routine graph's Start offers for a Git event beyond its text: the event's name, a title
+ * (the pull request's, issue's, release's or run's, else the event's name) and a link to it on
+ * GitHub, or to the repository.
+ */
+function githubStartFields(
+  event: string,
+  payload: Record<string, unknown>,
+): Record<string, string> {
+  const pick = (keys: readonly string[], read: (item: Record<string, unknown>) => unknown) =>
+    keys
+      .map((key) => record(payload[key]))
+      .map((item) => item && text(read(item)))
+      .find(Boolean);
+  const named = ["pull_request", "issue", "discussion", "release", "workflow_run", "workflow_job"];
+  const title =
+    pick([...named, "check_run", "check_suite"], (item) => item.title ?? item.name) ??
+    text(record(payload.head_commit)?.message)?.split("\n")[0] ??
+    event;
+  const url = [
+    pick(["comment", "review", ...named, "check_run"], (item) => item.html_url),
+    text(payload.compare),
+    text(record(payload.repository)?.html_url),
+  ].find((link) => link?.startsWith("https://"));
+  return { event, title: title.slice(0, 500), ...(url ? { url } : {}) };
+}
+
 export function formatGithubEventPrompt(event: string, payload: Record<string, unknown>): string {
   return githubEventMetadataPrompt(event, githubDeliveryMetadata(event, payload));
 }
@@ -294,6 +321,7 @@ export function mountGithubWebhookRoute(
       c,
       deliverWebhookEvent(deps, target, {
         prompt: eventPrompt,
+        startFields: githubStartFields(githubEvent, payload),
         routines: githubRoutines,
         source: "github",
         // The signature covers only the body, so key on it: a replay with a fresh delivery id still dedupes.

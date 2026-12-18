@@ -20,6 +20,7 @@ export function blankStep(kind: StepKind, botId: string, id = newStepId()): Rout
       modelId: null,
       thinkingLevel: null,
     };
+  if (kind === "tool") return { id, kind, botId, tool: "", args: {} };
   if (kind === "condition")
     return { id, kind, question: "", yes: [], no: [], yesEnds: false, noEnds: false };
   if (kind === "ask") return { id, kind, question: "Does this look right?" };
@@ -76,7 +77,7 @@ export function updateStep(
 export function lastBotId(steps: readonly RoutineStep[], fallback: string): string {
   for (let index = steps.length - 1; index >= 0; index -= 1) {
     const step = steps[index];
-    if (step?.kind === "bot") return step.botId;
+    if (step?.kind === "bot" || step?.kind === "tool") return step.botId;
   }
   return fallback;
 }

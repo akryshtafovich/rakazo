@@ -2,6 +2,7 @@ import type { RoutineStep, RoutineStepStates } from "@rakazo/contracts";
 import { describe, expect, it } from "vitest";
 import {
   earlierRoutineResults,
+  fillRoutineTemplates,
   legacyRoutineChain,
   nextRoutineStep,
   parseConditionAnswer,
@@ -144,5 +145,36 @@ describe("parseConditionAnswer", () => {
     });
     expect(parseConditionAnswer("**No** – an advert")?.yes).toBe(false);
     expect(parseConditionAnswer("Probably")).toBeNull();
+  });
+});
+
+describe("fillRoutineTemplates", () => {
+  const sources = { previous: '{"ticket":{"id":7,"title":"Fix login"}}', start: "New mail" };
+
+  it("fills text, fields of a JSON result, and keeps a lone field's type", () => {
+    expect(
+      fillRoutineTemplates(
+        {
+          title: "Re: {{previous.ticket.title}} after {{start}}",
+          id: "{{ previous.ticket.id }}",
+          ticket: "{{previous.ticket}}",
+          missing: "{{previous.nope}}",
+          tags: ["{{start}}", 3],
+        },
+        sources,
+      ),
+    ).toEqual({
+      title: "Re: Fix login after New mail",
+      id: 7,
+      ticket: { id: 7, title: "Fix login" },
+      missing: "",
+      tags: ["New mail", 3],
+    });
+  });
+
+  it("reads no field from a result that is not JSON", () => {
+    expect(
+      fillRoutineTemplates("{{previous}} / {{previous.a}}", { previous: "plain", start: "" }),
+    ).toBe("plain / ");
   });
 });

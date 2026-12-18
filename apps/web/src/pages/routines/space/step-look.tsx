@@ -2,12 +2,13 @@ import { useLingui } from "@lingui/react/macro";
 import type { RoutineSendStep, RoutineStep, RoutineStepState } from "@rakazo/contracts";
 import { BotAvatar, cn } from "@rakazo/ui-web";
 import type { LucideIcon } from "lucide-react";
-import { CircleHelp, Send, Split } from "lucide-react";
+import { CircleHelp, Send, Split, Wrench } from "lucide-react";
 import type { useSpaceBots } from "./routines-data";
 
 export type SpaceBot = ReturnType<typeof useSpaceBots>["bots"][number];
 
 const KIND_ICON: Record<Exclude<RoutineStep["kind"], "bot">, LucideIcon> = {
+  tool: Wrench,
   condition: Split,
   ask: CircleHelp,
   send: Send,
@@ -53,6 +54,14 @@ export function StepMark({
   );
 }
 
+/** A tool's name as people read it: `mcp__github__list_issues` reads "List issues (github)". */
+export function toolLabel(name: string): string {
+  const [, app, tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+  const words = (tool ?? name).replaceAll(/[_-]+/g, " ").trim();
+  const label = words.charAt(0).toUpperCase() + words.slice(1);
+  return app ? `${label} (${app})` : label;
+}
+
 export function useStepWords() {
   const { t } = useLingui();
   const sendTarget = (to: RoutineSendStep["to"]) =>
@@ -67,11 +76,15 @@ export function useStepWords() {
     kindName: (step: RoutineStep, bot: SpaceBot | undefined) =>
       step.kind === "bot"
         ? (bot?.name ?? t`A bot you cannot use`)
-        : step.kind === "condition"
-          ? t`If`
-          : step.kind === "ask"
-            ? t`Ask me`
-            : t`Send`,
+        : step.kind === "tool"
+          ? step.tool
+            ? toolLabel(step.tool)
+            : t`Tool`
+          : step.kind === "condition"
+            ? t`If`
+            : step.kind === "ask"
+              ? t`Ask me`
+              : t`Send`,
     /** What the step does, or what to fill in when it says nothing yet. */
     text: (step: RoutineStep): { text: string; empty: boolean } => {
       if (step.kind === "bot")
@@ -79,6 +92,16 @@ export function useStepWords() {
           ? { text: step.instruction, empty: false }
           : { text: t`Say what this step should do`, empty: true };
       if (step.kind === "send") return { text: sendTarget(step.to), empty: false };
+      if (step.kind === "tool") {
+        if (!step.tool) return { text: t`Pick the tool this step uses`, empty: true };
+        const filled = Object.entries(step.args)
+          .filter(([, value]) => value !== "" && value != null)
+          .map(
+            ([key, value]) =>
+              `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`,
+          );
+        return { text: filled.join(", ") || t`No inputs`, empty: false };
+      }
       return step.question.trim()
         ? { text: step.question, empty: false }
         : { text: t`Say what this condition checks`, empty: true };

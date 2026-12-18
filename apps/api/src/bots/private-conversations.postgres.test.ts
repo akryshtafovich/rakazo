@@ -409,7 +409,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     await setMode(alice, "private");
     try {
       const { runId } = await as(alice).routines.testRun({ routineId: routine.id });
-      const run = await system.run.findUniqueOrThrow({ where: { id: runId } });
+      const run = await system.run.findUniqueOrThrow({ where: { id: runId ?? "" } });
       expect(run.threadId).toBe(await chatOf(alice));
       expect(run.threadId).not.toBe(sharedThreadId);
     } finally {

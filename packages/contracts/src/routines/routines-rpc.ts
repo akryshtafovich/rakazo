@@ -18,13 +18,26 @@ import {
   RoutineEventFiltersSchema,
   RoutineSchema,
 } from "./routine.js";
+import { RoutineChainRunSchema } from "./routine-chain-runs.js";
+import { RoutineGraphSchema } from "./routine-graph.js";
+import { routineGraphRpc } from "./routine-graph-rpc.js";
 import {
   ROUTINE_CHAIN_RUNS_PAGE_SIZE,
   ROUTINE_STEP_TEXT_MAX_LENGTH,
-  RoutineChainRunSchema,
   RoutineStepsSchema,
 } from "./routine-steps.js";
 import { McpRoutineEventTypeSchema, RoutineWatchSchema } from "./routine-watch.js";
+
+/**
+ * A run started now. groupId is the group chat it went to, null when it ran in the bot's own chat.
+ * A routine of steps or a graph also gives its run, and runId is null when its first steps ran
+ * no bot (an Ask me, a send).
+ */
+const RoutineRunNowSchema = z.object({
+  runId: Id.nullable(),
+  groupId: Id.nullable(),
+  chainRunId: Id.optional(),
+});
 
 export const routinesRpc = {
   routines: {
@@ -121,42 +134,56 @@ export const routinesRpc = {
           clientNonce: z.string().min(1).max(200).optional(),
         }),
       )
-      // groupId is the group chat the run went to, null when it ran in the bot's own chat.
-      .output(z.object({ runId: Id, groupId: Id.nullable() })),
-    /** A new routine made of steps. It starts off, as a draft, until `publish` turns it on. */
+      .output(RoutineRunNowSchema),
+    /**
+     * A new routine made of steps, or of a graph. It starts off, as a draft, until `publish`
+     * turns it on.
+     */
     createDraft: oc
       .input(
-        z.object({
-          botId: Id,
-          name: z.string().min(1).max(ROUTINE_NAME_MAX_LENGTH),
-          steps: RoutineStepsSchema,
-          crons: z.array(z.string().min(1)).default([]),
-          timezone: TimeZoneSchema.default("UTC"),
-          webhookEnabled: z.boolean().default(false),
-          githubEnabled: z.boolean().default(false),
-          messageProvider: z
-            .string()
-            .min(1)
-            .max(50)
-            .regex(/^[a-z0-9._-]+$/i)
-            .nullable()
-            .default(null),
-          emailSenders: RoutineEmailSendersSchema.nullable().default(null),
-          eventFilters: RoutineEventFiltersSchema.default({}),
-          watch: RoutineWatchSchema.nullable().default(null),
-        }),
+        z
+          .object({
+            botId: Id,
+            name: z.string().min(1).max(ROUTINE_NAME_MAX_LENGTH),
+            steps: RoutineStepsSchema.optional(),
+            graph: RoutineGraphSchema.optional(),
+            crons: z.array(z.string().min(1)).default([]),
+            timezone: TimeZoneSchema.default("UTC"),
+            webhookEnabled: z.boolean().default(false),
+            githubEnabled: z.boolean().default(false),
+            messageProvider: z
+              .string()
+              .min(1)
+              .max(50)
+              .regex(/^[a-z0-9._-]+$/i)
+              .nullable()
+              .default(null),
+            emailSenders: RoutineEmailSendersSchema.nullable().default(null),
+            eventFilters: RoutineEventFiltersSchema.default({}),
+            watch: RoutineWatchSchema.nullable().default(null),
+          })
+          .refine((value) => (value.steps == null) !== (value.graph == null), {
+            message: "Give either steps or a graph",
+          }),
       )
       .output(RoutineSchema),
     /** Changed steps wait as a draft; the live steps keep running until `publish`. */
     saveDraft: oc
       .input(z.object({ routineId: Id, steps: RoutineStepsSchema }))
       .output(RoutineSchema),
-    /** Makes the draft live. `turnOn` also switches the routine on, as for a new routine. */
+    /**
+     * Makes the draft live. `turnOn` also switches the routine on, as for a new routine. Refused
+     * while a draft graph has issues.
+     */
     publish: oc
       .input(z.object({ routineId: Id, turnOn: z.boolean().default(false) }))
       .output(RoutineSchema),
     discardDraft: oc.input(z.object({ routineId: Id })).output(RoutineSchema),
-    /** Runs the draft, or the live steps, on a sample; send steps only say what they would do. */
+    /**
+     * Runs the draft, or the live steps, on a sample; send steps only say what they would do. A
+     * graph without a sample runs on the event of its last run, else a sample of its trigger; an
+     * action that changes something is not called, and its output is a stand-in of its fields.
+     */
     test: oc
       .input(
         z.object({
@@ -166,12 +193,18 @@ export const routinesRpc = {
         }),
       )
       .output(RoutineChainRunSchema),
-    /** Yes resumes a waiting run, with the owner's edit of the result if given; no ends it. */
+    /**
+     * Yes resumes a waiting run, with the owner's edit of the result if given; no ends it. A graph
+     * run answers its Ask me node `nodeId`, which may be left out while only one waits.
+     */
     answer: oc
       .input(
         z.object({
           chainRunId: Id,
+          nodeId: z.string().min(1).max(40).optional(),
           yes: z.boolean(),
+          /** The shown text as the owner edited it; `result` is its name on older clients. */
+          text: z.string().max(ROUTINE_STEP_TEXT_MAX_LENGTH).optional(),
           result: z.string().max(ROUTINE_STEP_TEXT_MAX_LENGTH).optional(),
         }),
       )
@@ -186,7 +219,29 @@ export const routinesRpc = {
         }),
       )
       .output(z.object({ runs: z.array(RoutineChainRunSchema), next: IsoDate.nullable() })),
-    /** Every run of the caller's routines that waits for their answer, newest first. */
+    /** The tools a bot can call as a routine step: its own, then its connected apps'. */
+    stepTools: oc.input(z.object({ botId: Id })).output(
+      z.array(
+        z.object({
+          name: z.string(),
+          description: z.string(),
+          /** True when it only reads; false when it changes something; absent when unknown. */
+          readOnly: z.boolean().optional(),
+          /** A connected app's tool rather than one of the bot's own. */
+          app: z.boolean(),
+          inputSchema: z.record(z.string(), z.unknown()),
+          /** From the actions catalog, for builtin tools it lists; connected apps have none. */
+          label: z.string().optional(),
+          group: z.string().optional(),
+          fields: z.array(z.object({ name: z.string(), label: z.string() })).optional(),
+          outputs: z.array(z.object({ path: z.string(), label: z.string() })).optional(),
+        }),
+      ),
+    ),
+    /**
+     * Every run of the caller's routines that waits for their answer, newest first: a graph run
+     * once per waiting Ask me node, with that node as `run.waiting.stepId`.
+     */
     waiting: oc.input(z.object({})).output(
       z.array(
         z.object({
@@ -197,6 +252,7 @@ export const routinesRpc = {
         }),
       ),
     ),
+    ...routineGraphRpc,
     runFromPage: oc
       .input(
         PageRoutineActionInput.extend({
@@ -204,6 +260,6 @@ export const routinesRpc = {
           clientNonce: z.uuid(),
         }),
       )
-      .output(z.object({ runId: Id, groupId: Id.nullable() })),
+      .output(RoutineRunNowSchema),
   },
 };

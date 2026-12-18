@@ -451,6 +451,7 @@ function Tray({
   const { t } = useLingui();
   const pieces: [StepKind, string][] = [
     ["bot", t`Bot step`],
+    ["tool", t`Tool`],
     ["condition", t`Condition`],
     ["ask", t`Ask me`],
     ["send", t`Send`],
@@ -506,6 +507,7 @@ function Overview({
       failed: t`Failed`,
       stopped: t`Stopped`,
       declined: t`You said no`,
+      skipped: t`Skipped`,
     })[run.status];
   return (
     <>

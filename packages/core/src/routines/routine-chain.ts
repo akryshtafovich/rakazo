@@ -4,6 +4,7 @@ import type {
   RoutineStep,
   RoutineStepState,
   RoutineStepStates,
+  RoutineToolStep,
 } from "@rakazo/contracts";
 
 /** The step id a routine from before steps reads with, so its runs and history stay stable. */
@@ -50,7 +51,7 @@ export function findRoutineStep(steps: readonly RoutineStep[], id: string) {
 type RoutineChainIssue = {
   stepId: string;
   /** `bot` is the one a draft may not hold; the rest only stop it from going live or a test. */
-  code: "instruction" | "bot" | "question" | "ask_first" | "email_sender";
+  code: "instruction" | "tool" | "bot" | "question" | "ask_first" | "email_sender";
   message: string;
 };
 
@@ -73,6 +74,12 @@ export function routineChainIssues(
             code: "instruction",
             message: "Say what this step should do",
           });
+        if (!context.usableBotIds.has(step.botId))
+          issues.push({ stepId: step.id, code: "bot", message: "This bot is not one you can use" });
+        seenBot = true;
+      } else if (step.kind === "tool") {
+        if (!step.tool)
+          issues.push({ stepId: step.id, code: "tool", message: "Pick the tool this step uses" });
         if (!context.usableBotIds.has(step.botId))
           issues.push({ stepId: step.id, code: "bot", message: "This bot is not one you can use" });
         seenBot = true;
@@ -171,21 +178,22 @@ export function parseConditionAnswer(text: string): { yes: boolean; reason: stri
 }
 
 /**
- * The results a step builds on, in the order they were made: every finished bot step before it
- * on the path this run took, with the owner's edit where an ask-me step approved one.
+ * The results a step builds on, in the order they were made: every finished bot or tool step
+ * before it on the path this run took, with the owner's edit where an ask-me step approved one.
  */
 export function earlierRoutineResults(
   steps: readonly RoutineStep[],
   states: RoutineStepStates,
   beforeStepId: string,
-): { step: RoutineBotStep; result: string }[] {
-  const results: { step: RoutineBotStep; result: string }[] = [];
+): { step: RoutineBotStep | RoutineToolStep; result: string }[] {
+  const results: { step: RoutineBotStep | RoutineToolStep; result: string }[] = [];
   const walk = (list: readonly RoutineStep[]): boolean => {
     for (const step of list) {
       if (step.id === beforeStepId) return true;
       const state = states[step.id];
       if (state?.status !== "done") continue;
-      if (step.kind === "bot") results.push({ step, result: state.result ?? "" });
+      if (step.kind === "bot" || step.kind === "tool")
+        results.push({ step, result: state.result ?? "" });
       else if (step.kind === "ask" && state.result !== undefined) {
         const last = results.at(-1);
         if (last) results[results.length - 1] = { step: last.step, result: state.result };
@@ -207,4 +215,58 @@ export function routineResultBefore(
   stepId: string,
 ): string {
   return earlierRoutineResults(steps, states, stepId).at(-1)?.result ?? "";
+}
+
+const TEMPLATE = /\{\{\s*(previous|start)((?:\.[\w-]+)*)\s*\}\}/g;
+
+/** A field of a result that holds JSON, by a dotted path; the text itself when there is no path. */
+function templateField(text: string, path: string): unknown {
+  if (!path) return text;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  for (const key of path.slice(1).split(".")) {
+    if (value === null || typeof value !== "object") return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+const asText = (value: unknown) =>
+  value === undefined || value === null
+    ? ""
+    : typeof value === "string"
+      ? value
+      : JSON.stringify(value);
+
+type TemplateSource = "previous" | "start";
+
+/**
+ * A tool step's arguments with `{{previous}}`, `{{previous.path}}` and `{{start}}` filled in
+ * every string, however deep. A string that is only one placeholder keeps the field's own type,
+ * so a number or a list reaches the tool as one.
+ */
+export function fillRoutineTemplates(
+  value: unknown,
+  sources: Record<TemplateSource, string>,
+): unknown {
+  if (typeof value === "string") {
+    const only = new RegExp(`^${TEMPLATE.source}$`).exec(value.trim());
+    if (only) {
+      const field = templateField(sources[only[1] as TemplateSource], only[2] ?? "");
+      return field === undefined || field === null ? "" : field;
+    }
+    return value.replace(TEMPLATE, (_match, source: TemplateSource, path: string) =>
+      asText(templateField(sources[source], path)),
+    );
+  }
+  if (Array.isArray(value)) return value.map((item) => fillRoutineTemplates(item, sources));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, fillRoutineTemplates(item, sources)]),
+    );
+  return value;
 }

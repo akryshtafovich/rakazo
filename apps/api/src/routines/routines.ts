@@ -17,6 +17,7 @@ import {
   canonicalPiProviderId,
   RoutineEmailSendersSchema,
   RoutineEventFiltersSchema,
+  RoutineGraphSchema,
   RoutineStepsSchema,
 } from "@rakazo/contracts";
 import {
@@ -26,6 +27,7 @@ import {
   isOneShotRoutineCrons,
   legacyRoutineChain,
   nextCronDateAcrossStrict,
+  routineGraphSteps,
   routineScheduleDelayed,
 } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
@@ -137,11 +139,23 @@ export function mapRoutine(row: {
   createdAt: Date;
   steps?: unknown;
   draftSteps?: unknown;
+  graph?: unknown;
+  draftGraph?: unknown;
   liveVersion?: number;
 }): Routine {
-  const steps = row.steps == null ? null : RoutineStepsSchema.safeParse(row.steps).data;
-  const draftSteps =
-    row.draftSteps == null ? null : (RoutineStepsSchema.safeParse(row.draftSteps).data ?? null);
+  // A graph routine lists its nodes in run order as steps, read-only, for clients before graphs.
+  const graph = RoutineGraphSchema.safeParse(row.graph).data;
+  const draftGraph = RoutineGraphSchema.safeParse(row.draftGraph).data;
+  const steps = graph
+    ? routineGraphSteps(graph)
+    : row.steps == null
+      ? null
+      : RoutineStepsSchema.safeParse(row.steps).data;
+  const draftSteps = draftGraph
+    ? routineGraphSteps(draftGraph)
+    : row.draftSteps == null
+      ? null
+      : (RoutineStepsSchema.safeParse(row.draftSteps).data ?? null);
   return {
     // A routine without steps reads as one bot step; editing it in steps makes it a stepped one.
     steps:

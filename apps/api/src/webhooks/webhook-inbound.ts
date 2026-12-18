@@ -11,10 +11,11 @@ import {
   OwnerChatMovedError,
   ownerChatThreadId,
   startChainRun,
+  startGraphRun,
   wakeRun,
 } from "@rakazo/adapters";
 import type { MessageBlock, RoutineChainEvent, RoutineEmailSenders } from "@rakazo/contracts";
-import { RoutineStepsSchema } from "@rakazo/contracts";
+import { RoutineGraphSchema, RoutineStepsSchema } from "@rakazo/contracts";
 import type { RoutineEvent } from "@rakazo/core";
 import { inboundRoutineBlock, jsonEventField } from "@rakazo/core";
 import type { Prisma, PrismaClient, SendUserMessageInput } from "@rakazo/db";
@@ -339,6 +340,7 @@ export function findInboundRoutines(
       memberUserId: true,
       userId: true,
       steps: true,
+      graph: true,
       liveVersion: true,
     },
     orderBy: { updatedAt: "desc" },
@@ -370,12 +372,15 @@ export async function deliverWebhookEvent(
   target: InboundTarget,
   input: {
     prompt: string;
+    /** Start's fields this event carries beyond its text, for routine graphs. */
+    startFields?: Record<string, string>;
     attachmentBlocks?: Extract<MessageBlock, { kind: "file" | "image" }>[];
     /** The mail a routine starts from, so a step can answer its sender. */
     email?: { from: string; subject: string; botEmailMessageId: string };
     routines: Array<{
       id?: string;
       steps?: unknown;
+      graph?: unknown;
       liveVersion?: number;
       memberUserId: string | null;
       name: string;
@@ -512,11 +517,13 @@ async function startInboundChains(
   routines: ReadonlyArray<{
     id?: string;
     steps?: unknown;
+    graph?: unknown;
     liveVersion?: number;
     memberUserId: string | null;
   }>,
   input: {
     prompt: string;
+    startFields?: Record<string, string>;
     source: InboundSource;
     idempotencyKey?: string;
     email?: { from: string; subject: string; botEmailMessageId: string };
@@ -527,18 +534,26 @@ async function startInboundChains(
     return;
   }
   for (const routine of routines) {
-    const steps = RoutineStepsSchema.safeParse(routine.steps);
-    if (!routine.id || !steps.success) continue;
-    await startChainRun(deps, {
+    if (!routine.id) continue;
+    const start = {
       routine: { id: routine.id, ...owner },
-      steps: steps.data,
       version: routine.liveVersion ?? 0,
       event: {
         kind: CHAIN_EVENT_KIND[input.source],
         text: input.prompt,
         ...(input.email ? { email: input.email } : {}),
+        ...(input.startFields ? { fields: input.startFields } : {}),
       },
       ...(input.idempotencyKey ? { startKey: `${input.source}:${input.idempotencyKey}` } : {}),
-    });
+    };
+    if (routine.graph != null) {
+      // One routine's broken graph never keeps the event from the others.
+      const graph = RoutineGraphSchema.safeParse(routine.graph);
+      if (graph.success) await startGraphRun(deps, { ...start, graph: graph.data });
+      else getLogger().warn("routine graph does not parse; not started", { routineId: routine.id });
+      continue;
+    }
+    const steps = RoutineStepsSchema.safeParse(routine.steps);
+    if (steps.success) await startChainRun(deps, { ...start, steps: steps.data });
   }
 }
