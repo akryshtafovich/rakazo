@@ -10,6 +10,7 @@ export { isSecretAskBlock } from "../asks/ask-kind.js";
 import { urlSite } from "../primitives/egress.js";
 import { isRecord } from "../primitives/records.js";
 import { argumentGiven, writesRoutinePrompt } from "./given-arguments.js";
+import { ROUTINE_STEP_TRIGGER } from "./run-state.js";
 import { HTTP_LINK, productLinks } from "./show-products-links.js";
 
 const APPROVAL_EXEMPT_TOOLS = new Set([
@@ -212,6 +213,20 @@ export function toolRequiresApproval(
  */
 export function outsideRunToolRequiresApproval(trigger: string, toolName: string): boolean {
   return trigger === "webhook" && !OUTSIDE_RUN_SAFE_BUILTIN_TOOLS.has(toolName);
+}
+
+/** Chain starts the owner makes: a schedule they set, Run now, or a test on a sample they typed. */
+const OWNER_CHAIN_STARTS = new Set(["schedule", "manual", "test"]);
+
+/**
+ * The trigger approval and review judge a run under. A routine step carries what started its
+ * chain, so a step of a chain any other start began (a webhook, mail, a chat message, a change, or
+ * a start added later) is judged as the webhook run it stands in for.
+ */
+export function approvalTrigger(trigger: string, chainStart: string | undefined): string {
+  return trigger === ROUTINE_STEP_TRIGGER && !OWNER_CHAIN_STARTS.has(chainStart ?? "")
+    ? "webhook"
+    : trigger;
 }
 
 /**

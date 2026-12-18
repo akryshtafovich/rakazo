@@ -365,7 +365,7 @@ export async function gateToolCall(
       approvalToolNames.some(
         (toolName) =>
           toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)) ||
-          (!viaConnector && outsideRunToolRequiresApproval(run.trigger, toolName)),
+          (!viaConnector && outsideRunToolRequiresApproval(ctx.source.approvalTrigger, toolName)),
       ));
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
   const gated = requiresApprovalByDefault || reviewOnly;
@@ -937,7 +937,7 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
     onPaused: async (tx) => {
       await scheduleRunSecretsExpiry(deps.jobs, runId)(tx);
       await scheduleApprovalExpiry(deps.jobs, tx, {
-        trigger: run.trigger,
+        trigger: ctx.source.approvalTrigger,
         runId,
         effectId: applied!.effect.id,
       });
