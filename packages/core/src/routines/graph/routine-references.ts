@@ -22,6 +22,24 @@ export function routineReferences(value: unknown): RoutineReference[] {
   return [];
 }
 
+/**
+ * A text cut into its plain parts and its references, in order, so an editor can draw each
+ * reference as a chip. `token` is the reference as written.
+ */
+export function splitRoutineReferences(
+  text: string,
+): ({ text: string } | (RoutineReference & { token: string }))[] {
+  const parts: ({ text: string } | (RoutineReference & { token: string }))[] = [];
+  let at = 0;
+  for (const match of text.matchAll(REFERENCE)) {
+    if (match.index > at) parts.push({ text: text.slice(at, match.index) });
+    parts.push({ ...toReference(match[1] ?? "", match[2] ?? ""), token: match[0] });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at) });
+  return parts;
+}
+
 /** What references resolve against: the run's graph, for names, and its node states. */
 type RoutineReferenceScope = {
   nodes: readonly { id: string; name: string }[];

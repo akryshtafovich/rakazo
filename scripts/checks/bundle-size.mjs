@@ -1,7 +1,7 @@
 // Fails when the code a user must load to start the app outgrows its budget. It measures what the
 // web and desktop builds already wrote to dist, so it runs right after `pnpm build` (CI's
 // "Production builds" job) and not in `pnpm checks`, which has no build.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -25,6 +25,15 @@ function webStartupFiles(dist) {
   return [...files];
 }
 
+// The routine canvas's lazily loaded chunk and its stylesheet, which carry the canvas library. A
+// build without them names the pattern as missing.
+function routineCanvasFiles(dist) {
+  const files = readdirSync(path.join(dist, "assets"))
+    .filter((file) => /^routine-canvas-[\w-]+\.(js|css)$/.test(file))
+    .map((file) => `assets/${file}`);
+  return files.length ? files : ["assets/routine-canvas-*.js"];
+}
+
 const BUNDLES = {
   "web-startup": {
     label: "web startup (the JavaScript and CSS the app page loads before first paint, gzipped)",
@@ -33,6 +42,14 @@ const BUNDLES = {
     files: webStartupFiles,
     size: (bytes) => gzipSync(bytes).length,
     fix: "Load the new code lazily with a dynamic import(), so it leaves the startup set",
+  },
+  "web-routine-canvas": {
+    label: "routine canvas (the lazily loaded chunk that draws a routine's steps, gzipped)",
+    dist: "apps/web/dist",
+    build: "pnpm --filter @rakazo/web build",
+    files: routineCanvasFiles,
+    size: (bytes) => gzipSync(bytes).length,
+    fix: "Keep code the canvas does not need out of apps/web/src/pages/routines/space/canvas, or load a rarely used part with a dynamic import()",
   },
   "desktop-main": {
     label: "desktop main process (the bundle and preload scripts Electron loads at launch)",

@@ -1,11 +1,23 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@rakazo/chat-ui/hooks";
-import type { Routine, RoutineChainRun, RoutineStep } from "@rakazo/contracts";
-import { findRoutineStep, routineChainIssues } from "@rakazo/core";
+import type {
+  Routine,
+  RoutineChainRun,
+  RoutineGraph,
+  RoutineGraphIssue,
+  RoutineGraphLayout,
+  RoutineNodeStates,
+} from "@rakazo/contracts";
+import {
+  routineGraphFromChain,
+  routineGraphIssues,
+  routineGraphLayout,
+  routineNodeOutputs,
+  routineStartTriggers,
+} from "@rakazo/core";
 import { cronLabels } from "@rakazo/i18n/cron";
 import {
   Button,
-  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -16,37 +28,61 @@ import {
   EmptyTitle,
   Input,
   Label,
-  SectionHeading,
   Spinner,
   Textarea,
   toast,
 } from "@rakazo/ui-web";
 import { Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web/components/ui/popover";
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, FlaskConical } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { Ellipsis, FlaskConical, History } from "lucide-react";
+import { Suspense, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { formatRelativeTime } from "../../../lib/locale/relative-time";
+import { lazyComponent } from "../../../lib/platform/preload-recovery";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
+import { useEventListener } from "../../../lib/use-event-listener";
 import { routineTriggerSummary } from "../RoutineList";
-import { AskSlip } from "./ask-slip";
-import type { Slot, StepKind } from "./chain-edit";
-import { blankStep, insertStep, lastBotId, removeStep, updateStep } from "./chain-edit";
-import { ChainView, START } from "./chain-view";
+import { useStepTools } from "./canvas/action-fields";
+import type { AddChoice } from "./canvas/add-step-menu";
+import type { AddIntent } from "./canvas/canvas-context";
+import type { CanvasDraft, CanvasHistory } from "./canvas/canvas-edit";
+import {
+  addNode,
+  blankNode,
+  deleteEdges,
+  deleteNodes,
+  duplicateNode,
+  insertOnEdge,
+  join,
+  moveNodes,
+  record,
+  redo,
+  startHistory,
+  undo,
+  updateNode,
+} from "./canvas/canvas-edit";
+import { RunsPanel } from "./canvas/runs-panel";
 import { PageBar } from "./page-bar";
-import { editedSteps, hasUnpublishedDraft, useSpaceBots, useSpaceRoutines } from "./routines-data";
+import { useSpaceBots, useSpaceRoutines } from "./routines-data";
 import type { SpaceBot } from "./step-look";
-import { StepMark } from "./step-look";
-import { StartSettings, StepSettings } from "./step-settings";
+
+const RoutineCanvas = lazyComponent(() =>
+  import("./canvas/routine-canvas").then((module) => module.RoutineCanvas),
+);
 
 export function RoutineBuilder({ routineId }: { routineId: string }) {
+  const queries = useSpaceQueries();
   const routines = useSpaceRoutines();
   const { bots } = useSpaceBots();
   const routine = routines.data?.find(({ id }) => id === routineId);
-  if (routine) return <Builder key={routine.id} routine={routine} bots={bots} />;
-  if (routines.isPending)
+  const view = useQuery({
+    ...queries.routines.graph.queryOptions({ input: { routineId } }),
+    enabled: routine !== undefined,
+  });
+  if (routine && view.data)
+    return <Builder key={routine.id} routine={routine} view={view.data} bots={bots} />;
+  if (routines.isPending || (routine && view.isPending))
     return (
       <div className="flex h-full items-center justify-center">
         <Spinner />
@@ -68,71 +104,134 @@ export function RoutineBuilder({ routineId }: { routineId: string }) {
   );
 }
 
-const SAVE_AFTER_MS = 700;
+type GraphView = {
+  graph: RoutineGraph;
+  draftGraph: RoutineGraph | null;
+  layout: RoutineGraphLayout;
+};
 
-function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[] }) {
+const SAVE_AFTER_MS = 700;
+const editedDraft = (view: GraphView): CanvasDraft => ({
+  graph: view.draftGraph ?? view.graph,
+  layout: view.layout,
+});
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+function Builder({
+  routine,
+  view,
+  bots,
+}: {
+  routine: Routine;
+  view: GraphView;
+  bots: readonly SpaceBot[];
+}) {
   const { t, i18n } = useLingui();
   const navigate = useNavigate();
   const queries = useSpaceQueries();
   const editable = routine.editable !== false;
+  const stale = [queries.routines.key()];
 
   // Edits stay here until saved; the server's copy replaces them only when none are pending.
-  const [steps, setSteps] = useState(() => editedSteps(routine));
+  const [history, setHistory] = useState<CanvasHistory>(() => startHistory(editedDraft(view)));
   const [unsaved, setUnsaved] = useState(false);
-  const serverSteps = JSON.stringify(editedSteps(routine));
-  const [seen, setSeen] = useState(serverSteps);
-  if (seen !== serverSteps) {
-    setSeen(serverSteps);
-    if (!unsaved) setSteps(editedSteps(routine));
+  const [layoutUnsaved, setLayoutUnsaved] = useState(false);
+  const serverGraph = JSON.stringify(view.draftGraph ?? view.graph);
+  const [seen, setSeen] = useState(serverGraph);
+  if (seen !== serverGraph) {
+    setSeen(serverGraph);
+    if (!unsaved)
+      setHistory((now) => ({
+        ...now,
+        present: {
+          graph: view.draftGraph ?? view.graph,
+          layout: { ...view.layout, ...now.present.layout },
+        },
+      }));
   }
-  const [selected, setSelected] = useState<string | null>(null);
-  const [armed, setArmed] = useState<StepKind | null>(null);
+  const draft = history.present;
   const [shownRunId, setShownRunId] = useState<string | null>(null);
+  const [runsOpen, setRunsOpen] = useState(false);
+  const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const issues = useMemo(
-    () =>
-      new Map(
-        routineChainIssues(steps, {
-          usableBotIds: new Set(bots.map(({ id }) => id)),
-          startsFromEmail: routine.emailSenders != null,
-        }).map((issue) => [issue.stepId, issue.message]),
-      ),
-    [steps, bots, routine.emailSenders],
-  );
+  const triggers = useMemo(() => routineStartTriggers(routine), [routine]);
+  const issues = useMemo(() => {
+    const list = routineGraphIssues(draft.graph, {
+      usableBotIds: new Set(bots.map(({ id }) => id)),
+      triggers,
+    });
+    const byNode = new Map<string, RoutineGraphIssue[]>();
+    for (const issue of list)
+      byNode.set(issue.nodeId, [...(byNode.get(issue.nodeId) ?? []), issue]);
+    return { list, byNode };
+  }, [draft.graph, bots, triggers]);
 
-  const stale = [queries.routines.key()];
+  const edit = (change: (now: CanvasDraft) => CanvasDraft | null) => {
+    if (!editable || shownRunId) return;
+    setHistory((now) => {
+      const next = change(now.present);
+      return next ? record(now, next) : now;
+    });
+    // A new step's place is saved with its graph, so it opens where it was put.
+    setUnsaved(true);
+    setLayoutUnsaved(true);
+  };
+  const step = (move: (now: CanvasHistory) => CanvasHistory) => {
+    if (!editable || shownRunId) return;
+    setHistory(move);
+    setUnsaved(true);
+    setLayoutUnsaved(true);
+  };
+  useEventListener(window, "keydown", (event) => {
+    if (
+      !(event.metaKey || event.ctrlKey) ||
+      event.key.toLowerCase() !== "z" ||
+      isTyping(event.target)
+    )
+      return;
+    event.preventDefault();
+    step(event.shiftKey ? redo : undo);
+  });
+
   const sent = useRef<string | null>(null);
-  const saveDraft = useSave({
-    save: (next: RoutineStep[], rpc) => {
-      sent.current = JSON.stringify(next);
-      return rpc.routines.saveDraft({ routineId: routine.id, steps: next });
+  const graphRef = useRef(draft.graph);
+  graphRef.current = draft.graph;
+  const saveGraph = useSave({
+    save: (graph: RoutineGraph, rpc) => {
+      sent.current = JSON.stringify(graph);
+      return rpc.routines.saveGraph({ routineId: routine.id, graph });
     },
-    stale,
-    onSaved: (_, next) => {
-      if (JSON.stringify(next) === JSON.stringify(stepsRef.current)) setUnsaved(false);
+    stale: [queries.routines.graph.key({ input: { routineId: routine.id } }), ...stale],
+    onSaved: (_, graph) => {
+      if (JSON.stringify(graph) === JSON.stringify(graphRef.current)) setUnsaved(false);
     },
     failed: t`Could not save the steps`,
   });
-  const stepsRef = useRef(steps);
-  stepsRef.current = steps;
   useTimeout(
-    () => saveDraft.run(steps),
-    unsaved && !saveDraft.pending && sent.current !== JSON.stringify(steps) ? SAVE_AFTER_MS : null,
-    steps,
+    () => saveGraph.run(draft.graph),
+    unsaved && !saveGraph.pending && sent.current !== JSON.stringify(draft.graph)
+      ? SAVE_AFTER_MS
+      : null,
+    draft.graph,
   );
-
-  const edit = (next: RoutineStep[]) => {
-    setSteps(next);
-    setUnsaved(true);
+  const saveLayout = useSave({
+    save: (layout: RoutineGraphLayout, rpc) =>
+      rpc.routines.saveLayout({ routineId: routine.id, layout }),
+    onSaved: () => setLayoutUnsaved(false),
+    failed: t`Could not save where the steps are`,
+  });
+  const ownLayout = () => {
+    const ids = new Set(draft.graph.nodes.map((node) => node.id));
+    return Object.fromEntries(Object.entries(draft.layout).filter(([id]) => ids.has(id)));
   };
-  const add = (slot: Slot, kind: StepKind) => {
-    const step = blankStep(kind, lastBotId(steps, bots[0]?.id ?? routine.botId));
-    edit(insertStep(steps, slot, step));
-    setArmed(null);
-    setSelected(step.id);
-    setShownRunId(null);
-  };
+  useTimeout(
+    () => saveLayout.run(ownLayout()),
+    layoutUnsaved && !saveLayout.pending && !shownRunId ? SAVE_AFTER_MS : null,
+    draft.layout,
+  );
 
   const update = useSave({
     save: (input: { name?: string; crons?: string[] }, rpc) =>
@@ -140,12 +239,15 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
     stale,
     failed: t`Could not change the routine`,
   });
+  const saveFirst = async (rpc: Parameters<Parameters<typeof useSave>[0]["save"]>[1]) => {
+    if (unsaved) await rpc.routines.saveGraph({ routineId: routine.id, graph: draft.graph });
+  };
   const publish = useSave({
     save: async (_input, rpc) => {
-      if (unsaved) await rpc.routines.saveDraft({ routineId: routine.id, steps });
+      await saveFirst(rpc);
       return rpc.routines.publish({ routineId: routine.id, turnOn: !routine.live });
     },
-    stale,
+    stale: [queries.routines.graph.key({ input: { routineId: routine.id } }), ...stale],
     onSaved: () => {
       setUnsaved(false);
       toast.success(routine.live ? t`Updated` : t`Turned on`);
@@ -154,11 +256,10 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
   });
   const discard = useSave({
     save: (_input, rpc) => rpc.routines.discardDraft({ routineId: routine.id }),
-    stale,
-    onSaved: (saved) => {
+    stale: [queries.routines.graph.key({ input: { routineId: routine.id } }), ...stale],
+    onSaved: () => {
       setUnsaved(false);
-      setSteps(editedSteps(saved));
-      setSelected(null);
+      setHistory(startHistory({ graph: view.graph, layout: draft.layout }));
     },
     failed: t`Could not drop the changes`,
   });
@@ -172,7 +273,10 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
   const runNow = useSave({
     save: (_input, rpc) => rpc.routines.testRun({ routineId: routine.id }),
     stale,
-    onSaved: () => toast.success(t`Started`),
+    onSaved: (started) => {
+      toast.success(t`Started`);
+      if (started.chainRunId) setShownRunId(started.chainRunId);
+    },
     failed: t`Could not start the routine`,
   });
   const sampleId = useId();
@@ -180,7 +284,7 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
   const [testOpen, setTestOpen] = useState(false);
   const test = useSave({
     save: async (_input, rpc) => {
-      if (unsaved) await rpc.routines.saveDraft({ routineId: routine.id, steps });
+      await saveFirst(rpc);
       return rpc.routines.test({
         routineId: routine.id,
         version: "draft",
@@ -191,22 +295,44 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
     onSaved: (run: RoutineChainRun) => {
       setUnsaved(false);
       setTestOpen(false);
-      setSelected(null);
       setShownRunId(run.id);
     },
     failed: t`Could not start the test`,
+  });
+  const stop = useSave({
+    save: (chainRunId: string, rpc) => rpc.routines.stopChainRun({ chainRunId }),
+    stale,
+    failed: t`Could not stop the run`,
   });
 
   const shownRun = useQuery({
     ...queries.routines.chainRun.queryOptions({ input: { chainRunId: shownRunId ?? "" } }),
     enabled: shownRunId !== null,
   }).data;
-  const runs = useQuery(
-    queries.routines.chainRuns.queryOptions({ input: { routineId: routine.id } }),
-  ).data?.runs;
+  const runs = useQuery({
+    ...queries.routines.chainRuns.queryOptions({ input: { routineId: routine.id } }),
+    enabled: runsOpen,
+  }).data?.runs;
+  const tools = useStepTools(routine.botId).data;
 
-  const hasDraft = hasUnpublishedDraft(routine) || unsaved;
-  const firstIssue = [...issues.keys()][0];
+  const runView = useMemo(
+    () => (shownRun ? runOnCanvas(shownRun, routine, bots) : null),
+    [shownRun, routine, bots],
+  );
+  const shownGraph = runView?.graph ?? draft.graph;
+  const shownLayout = useMemo(
+    () => (runView ? { ...routineGraphLayout(runView.graph), ...draft.layout } : draft.layout),
+    [runView, draft.layout],
+  );
+  const outputs = useMemo(() => {
+    const byId = new Map(
+      shownGraph.nodes.map((node) => [node.id, routineNodeOutputs(node, triggers)]),
+    );
+    return (id: string) => byId.get(id);
+  }, [shownGraph, triggers]);
+
+  const hasDraft = view.draftGraph !== null || unsaved;
+  const blocked = issues.list.length > 0;
   const startText = routineTriggerSummary(
     { ...routine, active: true },
     cronLabels(i18n.locale),
@@ -219,10 +345,25 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
       : routine.active
         ? t`On`
         : t`Off`;
-  const shownSteps = shownRun?.steps ?? steps;
-  const selectedStep =
-    selected && selected !== START ? findRoutineStep(shownSteps, selected) : undefined;
-  const readOnly = !editable || shownRun !== undefined;
+
+  const addStep = (choice: AddChoice, intent: AddIntent, at: { x: number; y: number }) => {
+    const node = blankNode(choice.kind, {
+      botId: routine.botId,
+      ...(choice.kind === "action"
+        ? {
+            tool: choice.tool.name,
+            name: choice.tool.label ?? undefined,
+            askFirst: choice.tool.readOnly !== true,
+          }
+        : {}),
+    });
+    edit((now) =>
+      intent.kind === "edge"
+        ? insertOnEdge(now, intent.edgeId, node, at)
+        : addNode(now, node, at, intent.kind === "after" ? intent : undefined),
+    );
+  };
+  const firstIssue = issues.list[0];
 
   return (
     <div className="flex h-full min-w-0 flex-col bg-background">
@@ -241,12 +382,29 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
           </>
         }
       >
+        {editable && blocked && !shownRun ? (
+          <Button
+            variant="ghost"
+            className="text-warning hover:text-warning"
+            onClick={() => firstIssue && setFocus({ id: firstIssue.nodeId, at: Date.now() })}
+          >
+            {t`${issues.list.length} to fix`}
+          </Button>
+        ) : null}
+        <Button
+          variant={runsOpen ? "secondary" : "ghost"}
+          aria-pressed={runsOpen}
+          onClick={() => setRunsOpen((open) => !open)}
+        >
+          <History />
+          <Trans>Runs</Trans>
+        </Button>
         {editable ? (
           <>
             <Popover open={testOpen} onOpenChange={setTestOpen}>
               <PopoverTrigger
                 render={
-                  <Button variant="secondary">
+                  <Button variant="secondary" disabled={blocked}>
                     <FlaskConical />
                     <Trans>Test</Trans>
                   </Button>
@@ -265,18 +423,7 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
                     onChange={(event) => setSample(event.target.value)}
                   />
                 </div>
-                <Button
-                  disabled={test.pending}
-                  onClick={() => {
-                    if (firstIssue) {
-                      setSelected(firstIssue);
-                      setTestOpen(false);
-                      toast.error(issues.get(firstIssue));
-                      return;
-                    }
-                    test.run();
-                  }}
-                >
+                <Button disabled={test.pending || blocked} onClick={() => test.run()}>
                   <Trans>Run the test</Trans>
                 </Button>
               </PopoverContent>
@@ -287,16 +434,8 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
               </Button>
             ) : null}
             <Button
-              disabled={publish.pending || (routine.live && !hasDraft)}
-              onClick={() => {
-                if (firstIssue) {
-                  setSelected(firstIssue);
-                  setShownRunId(null);
-                  toast.error(issues.get(firstIssue));
-                  return;
-                }
-                publish.run();
-              }}
+              disabled={publish.pending || blocked || (routine.live && !hasDraft)}
+              onClick={() => publish.run()}
             >
               {routine.live ? <Trans>Update</Trans> : <Trans>Turn on</Trans>}
             </Button>
@@ -320,73 +459,78 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
           </DropdownMenuContent>
         </DropdownMenu>
       </PageBar>
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {shownRun ? (
-            <div className="flex items-center gap-3 border-border border-b bg-muted/50 px-4 py-2 text-body-sm">
-              <span className="text-muted-foreground">
-                {shownRun.test ? <Trans>Test run</Trans> : <Trans>Run</Trans>}{" "}
-                {formatRelativeTime(shownRun.createdAt)}
-              </span>
+      {shownRun ? (
+        <div className="flex items-center gap-3 border-border border-b bg-muted/50 px-4 py-2 text-body-sm">
+          <span className="text-muted-foreground">
+            {shownRun.test
+              ? t`Test run, ${formatRelativeTime(shownRun.createdAt)}`
+              : t`Run, ${formatRelativeTime(shownRun.createdAt)}`}
+          </span>
+          <span className="ms-auto flex gap-2">
+            {shownRun.status === "running" || shownRun.status === "waiting" ? (
               <Button
                 variant="secondary"
                 size="sm"
-                className="ms-auto"
-                onClick={() => setShownRunId(null)}
+                disabled={stop.pending}
+                onClick={() => stop.run(shownRun.id)}
               >
-                <Trans>Back to editing</Trans>
+                <Trans>Stop</Trans>
               </Button>
-            </div>
-          ) : null}
-          <div className="min-h-0 flex-1 overflow-auto">
-            <ChainView
-              steps={shownSteps}
-              bots={bots}
-              startText={startText}
-              selected={selected}
-              onSelect={(id) => setSelected((now) => (now === id ? null : id))}
-              states={shownRun?.state ?? null}
-              issues={issues}
-              onAdd={readOnly ? null : add}
-              armed={armed}
-            />
-          </div>
-          {readOnly ? null : <Tray armed={armed} onArm={setArmed} bots={bots} />}
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={() => setShownRunId(null)}>
+              <Trans>Back to editing</Trans>
+            </Button>
+          </span>
         </div>
-        <aside className="flex max-h-[45vh] shrink-0 flex-col gap-6 overflow-y-auto border-border border-t bg-card p-5 lg:max-h-none lg:w-80 lg:border-s lg:border-t-0">
-          {selected === START ? (
-            <StartSettings
-              routine={routine}
-              startText={startText}
-              readOnly={readOnly}
-              onCrons={(crons) => update.run({ crons })}
-            />
-          ) : selectedStep ? (
-            <StepSettings
-              key={selectedStep.id}
-              step={selectedStep}
-              bots={bots}
-              startsFromEmail={routine.emailSenders != null}
-              issue={issues.get(selectedStep.id)}
-              readOnly={readOnly}
-              state={shownRun?.state[selectedStep.id]}
-              onChange={(next) => edit(updateStep(steps, next.id, () => next))}
-              onRemove={() => {
-                edit(removeStep(steps, selectedStep.id));
-                setSelected(null);
+      ) : null}
+      <div className="flex min-h-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center">
+                <Spinner />
+              </div>
+            }
+          >
+            <RoutineCanvas
+              key={shownRun?.id ?? "draft"}
+              state={{
+                routine,
+                graph: shownGraph,
+                bots,
+                outputs,
+                issues: issues.byNode,
+                run: runView && shownRun ? { run: shownRun, states: runView.states } : null,
+                readOnly: !editable,
+                startText,
+                onChange: (node) => edit((now) => updateNode(now, node)),
+                onDelete: (id) => edit((now) => deleteNodes(now, [id])),
+                onDuplicate: (id) => edit((now) => duplicateNode(now, id)),
+                onCrons: (crons) => update.run({ crons }),
               }}
-            />
-          ) : (
-            <Overview
-              runs={runs}
-              shownRunId={shownRunId}
-              onShow={(id) => {
-                setSelected(null);
-                setShownRunId(id);
+              layout={shownLayout}
+              tools={tools}
+              focus={focus}
+              onMove={(moved, done) => {
+                setHistory((now) => moveNodes(now, moved));
+                if (done && editable) setLayoutUnsaved(true);
               }}
+              onJoin={(from, port, to) => edit((now) => join(now, from, port, to))}
+              onRemove={(nodeIds, edgeIds) =>
+                edit((now) => deleteEdges(deleteNodes(now, nodeIds), edgeIds))
+              }
+              onAdd={addStep}
             />
-          )}
-        </aside>
+          </Suspense>
+        </div>
+        {runsOpen ? (
+          <RunsPanel
+            runs={runs}
+            shownRunId={shownRunId}
+            onShow={(id) => setShownRunId((now) => (now === id ? null : id))}
+            onClose={() => setRunsOpen(false)}
+          />
+        ) : null}
       </div>
       <ConfirmDialog
         open={confirmDelete}
@@ -399,6 +543,31 @@ function Builder({ routine, bots }: { routine: Routine; bots: readonly SpaceBot[
       />
     </div>
   );
+}
+
+/**
+ * A run as the canvas draws it: a graph run on its own graph; a run from before graphs on its
+ * steps converted, each step's state as its node's.
+ */
+function runOnCanvas(
+  run: RoutineChainRun,
+  routine: Routine,
+  bots: readonly SpaceBot[],
+): { graph: RoutineGraph; states: RoutineNodeStates } {
+  if (run.graph) return { graph: run.graph, states: run.nodes ?? {} };
+  const graph = routineGraphFromChain(run.steps, {
+    botId: routine.botId,
+    botNames: new Map(bots.map((bot) => [bot.id, bot.name])),
+  });
+  const states: RoutineNodeStates = {};
+  for (const [id, state] of Object.entries(run.state)) {
+    states[id] = {
+      status: state.status,
+      ...(state.result ? { output: { result: state.result } } : {}),
+      ...(state.reason ? { reason: state.reason } : {}),
+    };
+  }
+  return { graph, states };
 }
 
 function NameField({
@@ -435,118 +604,5 @@ function NameField({
         if (event.key === "Enter") event.currentTarget.blur();
       }}
     />
-  );
-}
-
-/** The pieces a routine is made of. One pressed marks the places it can go. */
-function Tray({
-  armed,
-  onArm,
-  bots,
-}: {
-  armed: StepKind | null;
-  onArm: (kind: StepKind | null) => void;
-  bots: readonly SpaceBot[];
-}) {
-  const { t } = useLingui();
-  const pieces: [StepKind, string][] = [
-    ["bot", t`Bot step`],
-    ["tool", t`Tool`],
-    ["condition", t`Condition`],
-    ["ask", t`Ask me`],
-    ["send", t`Send`],
-  ];
-  return (
-    <div
-      role="toolbar"
-      aria-label={t`Steps to add`}
-      className="flex shrink-0 items-center justify-center gap-1 border-border border-t bg-card p-2"
-    >
-      {pieces.map(([kind, label]) => (
-        <button
-          key={kind}
-          type="button"
-          aria-pressed={armed === kind}
-          onClick={() => onArm(armed === kind ? null : kind)}
-          className={cn(
-            "flex w-20 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            armed === kind
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground",
-          )}
-        >
-          <StepMark
-            step={{ kind, botId: bots[0]?.id }}
-            bot={bots[0]}
-            size={28}
-            inverted={armed === kind}
-          />
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Overview({
-  runs,
-  shownRunId,
-  onShow,
-}: {
-  runs: RoutineChainRun[] | undefined;
-  shownRunId: string | null;
-  onShow: (id: string) => void;
-}) {
-  const { t } = useLingui();
-  const waiting = runs?.find((run) => run.status === "waiting" && run.waiting);
-  const label = (run: RoutineChainRun) =>
-    ({
-      running: t`Running`,
-      waiting: t`Waiting for you`,
-      completed: t`Done`,
-      failed: t`Failed`,
-      stopped: t`Stopped`,
-      declined: t`You said no`,
-      skipped: t`Skipped`,
-    })[run.status];
-  return (
-    <>
-      {waiting?.waiting ? <AskSlip run={{ ...waiting, waiting: waiting.waiting }} /> : null}
-      <section className="flex flex-col gap-2">
-        <SectionHeading as="h2">
-          <Trans>Runs</Trans>
-        </SectionHeading>
-        {runs === undefined ? (
-          <Spinner />
-        ) : runs.length === 0 ? (
-          <p className="text-body text-muted-foreground">
-            <Trans>No runs yet. Test it to see what each step does.</Trans>
-          </p>
-        ) : (
-          <ul className="-mx-2 flex flex-col">
-            {runs.map((run) => (
-              <li key={run.id}>
-                <button
-                  type="button"
-                  aria-pressed={shownRunId === run.id}
-                  onClick={() => onShow(run.id)}
-                  className={cn(
-                    "flex w-full flex-col rounded-lg px-2 py-1.5 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-                    shownRunId === run.id && "bg-muted",
-                  )}
-                >
-                  <span className="text-body">{label(run)}</span>
-                  <span className="text-body-sm text-muted-foreground">
-                    {run.test
-                      ? t`Test, ${formatRelativeTime(run.createdAt)}`
-                      : formatRelativeTime(run.createdAt)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
   );
 }

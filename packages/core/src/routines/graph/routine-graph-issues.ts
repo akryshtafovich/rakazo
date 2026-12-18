@@ -8,7 +8,9 @@ import { routineNodeOutputFields } from "./routine-node-outputs.js";
 import { routineReferences } from "./routine-references.js";
 
 /** Every node each node descends from, through the lines into it. */
-function ancestorsOf(graph: RoutineGraph): Map<string, Set<string>> {
+export function routineGraphAncestors(
+  graph: Pick<RoutineGraph, "nodes" | "edges">,
+): Map<string, Set<string>> {
   const parents = new Map<string, string[]>(graph.nodes.map((node) => [node.id, []]));
   for (const edge of graph.edges) parents.get(edge.to)?.push(edge.from);
   const ancestors = new Map<string, Set<string>>();
@@ -58,7 +60,7 @@ export function routineGraphIssues(
   context: { usableBotIds: ReadonlySet<string>; triggers: readonly RoutineStartTrigger[] },
 ): RoutineGraphIssue[] {
   const issues: RoutineGraphIssue[] = [];
-  const ancestors = ancestorsOf(graph);
+  const ancestors = routineGraphAncestors(graph);
   const start = graph.nodes.find((node) => node.kind === "start");
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   for (const node of graph.nodes) {
