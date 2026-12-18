@@ -23,7 +23,7 @@ import {
   startGraphRun,
 } from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
-import { emailFromRoutine } from "./routine-sends.js";
+import { emailedText, emailFromRoutine } from "./routine-sends.js";
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
@@ -484,6 +484,9 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     for (const nodeId of ["a", "b", "m"])
       expect(row.states[nodeId]).toMatchObject({ status: "cancelled", reason: "Stopped" });
     expect(jobs.has(`routine.chain:${id}`)).toBe(false);
+    // Stop again hands back the same runs, so a Stop that died before cancelling them finishes.
+    const again = await stopGraphRun(deps, { chainRunId: id, userId: identity.userId });
+    expect(again.runIds.sort()).toEqual(stopped.runIds.sort());
     // A node's run that ends after Stop finds its node settled and changes nothing.
     await finishNode(id, "a", { text: "Late" });
     expect((await chain(id)).states.a?.status).toBe("cancelled");
@@ -516,10 +519,16 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       [start, { id: "ask", name: "Ask me", kind: "ask", show: "Draft", question: "Go?" }],
       [line("start", "ask")],
     );
-    // A job that fires early leaves it waiting.
+    // A job that fires early (taken off the queue as it runs) leaves it waiting, and is set again
+    // for the real expiry.
+    const key = `routine.node:${id}:ask`;
+    jobs.delete(key);
     await resumeGraphNode(deps, id, "ask");
-    expect((await chain(id)).states.ask?.status).toBe("waiting");
     const row = await chain(id);
+    expect(row.states.ask?.status).toBe("waiting");
+    expect(jobs.get(key)?.availableAt).toEqual(
+      new Date(Date.parse(row.states.ask!.startedAt!) + 7 * 24 * 60 * 60_000),
+    );
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
     await system.routineChainRun.update({
       where: { id },
@@ -626,19 +635,32 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       text: "Done",
     };
     const { row, graph } = await graphRoutine([start, send], [line("start", "tell")]);
+    const pushes: string[] = [];
+    const notifying = {
+      ...deps,
+      notifications: {
+        send: async (message: { body: string }) => void pushes.push(message.body),
+      } as unknown as RoutineChainDeps["notifications"],
+    };
     // Created and advanced; the notification's record never commits.
     await expect(
-      startGraphRun(crashingAfter(2), {
-        routine: row,
-        graph,
-        version: 1,
-        event: { kind: "manual", text: "Started by hand." },
-      }),
+      startGraphRun(
+        { ...crashingAfter(2), notifications: notifying.notifications },
+        {
+          routine: row,
+          graph,
+          version: 1,
+          event: { kind: "manual", text: "Started by hand." },
+        },
+      ),
     ).rejects.toThrow("crashed");
     const [created] = await system.routineChainRun.findMany({ where: { routineId: row.id } });
     expect((await chain(created!.id)).states.tell?.status).toBe("running");
     expect(jobs.has(`routine.node:${created!.id}:tell`)).toBe(true);
-    await resumeGraphNode(deps, created!.id, "tell");
+    // It went out before the crash; the backup sends it again (at least once, never lost).
+    expect(pushes).toEqual(["Done"]);
+    await resumeGraphNode(notifying, created!.id, "tell");
+    expect(pushes).toEqual(["Done", "Done"]);
     const ended = await chain(created!.id);
     expect(ended.states.tell).toMatchObject({ status: "done", output: { sent: "Notified you" } });
     expect(ended.status).toBe("completed");
@@ -720,7 +742,7 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     expect(closed.finishedAt).not.toBeNull();
   });
 
-  it("counts an email as sent when an earlier attempt under its key got as far as saving it", async () => {
+  it("does not send again an email an earlier attempt saved, and says it may not have gone", async () => {
     const id = await run([start, bot("a", "A")], [line("start", "a")]);
     const key = `routine-send:${id}:mail`;
     await system.botEmailAddress.upsert({
@@ -728,7 +750,8 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       create: { name: `graph-${identity.botId}`, botId: identity.botId },
       update: {},
     });
-    // The first attempt saved the email, sent it, and died before recording the node.
+    // The first attempt saved the email, then died before or after handing it to the provider:
+    // the row is the same either way, as the mailbox saves it before sending.
     await system.botEmailMessage.create({
       data: {
         spaceId: identity.spaceId,
@@ -742,14 +765,50 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
         text: "Hello",
       },
     });
+    const sent: unknown[] = [];
     const mailDeps = {
       ...deps,
-      email: { send: async () => undefined } as unknown as RoutineChainDeps["email"],
+      email: { send: async (mail: unknown) => void sent.push(mail) } as RoutineChainDeps["email"],
       inboundEmailDomain: "rakazo.test",
     };
-    await expect(
-      emailFromRoutine(mailDeps, id, { to: "email_owner", text: "Hello", key }),
-    ).resolves.toMatchObject({ ok: true });
+    const outcome = await emailFromRoutine(mailDeps, id, { to: "email_owner", text: "Hello", key });
+    expect(outcome).toMatchObject({ ok: true, unconfirmed: true });
+    expect(sent).toEqual([]);
+    expect(emailedText(outcome as { to: string; unconfirmed: true })).toMatch(/^Maybe emailed /);
+  });
+
+  it("never calls a stopped action's tool, and hands a requeued action the output it kept", async () => {
+    const action: RoutineNode = {
+      id: "find",
+      name: "Find tickets",
+      kind: "action",
+      botId: identity.botId,
+      tool: "board_tickets",
+      args: { status: "open" },
+      askFirst: false,
+    };
+    const first = await run([start, action], [line("start", "find")]);
+    const [firstRun] = await nodeRuns(first, "find");
+    // The call returned and was kept; the worker shut down before the run completed.
+    await keepRoutineActionOutput(system, firstRun!, { tickets: [] });
+    await expect(routineToolStepCall(system, firstRun!)).resolves.toMatchObject({
+      kept: { output: { tickets: [] } },
+    });
+
+    const second = await run([start, action], [line("start", "find")]);
+    const [secondRun] = await nodeRuns(second, "find");
+    await stopGraphRun(deps, { chainRunId: second, userId: identity.userId });
+    await expect(routineToolStepCall(system, secondRun!)).rejects.toThrow(
+      "This step is no longer running",
+    );
+
+    // A worker of the previous release ran it as a model turn: no output was kept.
+    const third = await run([start, action], [line("start", "find")]);
+    await finishNode(third, "find", { text: "skipped" });
+    expect((await chain(third)).states.find).toMatchObject({
+      status: "failed",
+      reason: "This step ran on a server that could not take it",
+    });
   });
 
   it("judges a graph node's run of a chain started from outside as a webhook run", async () => {

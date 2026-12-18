@@ -118,7 +118,7 @@ export async function emailFromRoutine(
   deps: RoutineChainDeps,
   chainRunId: string,
   send: { to: "email_owner" | "email_sender"; title?: string; text: string; key: string },
-): Promise<{ ok: true; to: string } | { ok: false; message: string }> {
+): Promise<{ ok: true; to: string; unconfirmed?: true } | { ok: false; message: string }> {
   const chain = await deps.prisma.routineChainRun.findUnique({
     where: { id: chainRunId },
     select: {
@@ -153,8 +153,16 @@ export async function emailFromRoutine(
       idempotencyKey: send.key,
     },
   );
-  // An earlier attempt under the same key got as far as saving the email: it went out, or was
-  // as good as sent, so sending it again would be the only way to mail it twice.
-  if (!outcome.ok && outcome.code === "interrupted") return { ok: true, to };
+  // An earlier attempt under the same key saved the email and then stopped, before or after
+  // handing it to the mail provider. Sending again could mail it twice, so it is not sent again,
+  // and the step says it is unconfirmed.
+  if (!outcome.ok && outcome.code === "interrupted") return { ok: true, to, unconfirmed: true };
   return outcome.ok ? { ok: true, to } : { ok: false, message: outcome.message };
+}
+
+/** What a send records once its email was handed over, or may have been. */
+export function emailedText(sent: { to: string; unconfirmed?: true }): string {
+  return sent.unconfirmed
+    ? `Maybe emailed ${sent.to}: an earlier try stopped midway, so it was not sent again`
+    : `Emailed ${sent.to}`;
 }

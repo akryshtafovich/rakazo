@@ -1,5 +1,6 @@
 import { ROUTINE_STEP_TRIGGER } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
+import { safeIsSpaceOwner, visibleBotWhere } from "@rakazo/db";
 import type { routineRunModelPin } from "../../models/model-selection.js";
 import { routineHomeThreadId } from "../routine-thread.js";
 
@@ -8,7 +9,7 @@ type Tx = Prisma.TransactionClient;
 /**
  * Queues the run of one step or node of a routine run, in the caller's transaction, and returns
  * its id; the caller wakes it after commit. The nonce makes a second call find the same run. Null
- * when the bot or its chat is gone.
+ * when the bot or its chat is gone, or the routine's owner may not use the bot.
  */
 export async function createRoutineStepRun(
   tx: Tx,
@@ -30,8 +31,16 @@ export async function createRoutineStepRun(
     where: { id: chain.routineId },
     select: { name: true, threadId: true, memberUserId: true },
   });
+  // The run acts as the routine's owner, so only a bot they may use runs a step: a graph or a
+  // step saved with a bot they lost, or never had, starts nothing.
+  const isOwner = await safeIsSpaceOwner(tx, { spaceId: chain.spaceId, userId: chain.userId });
   const bot = await tx.bot.findFirst({
-    where: { id: step.botId, spaceId: chain.spaceId, archivedAt: null },
+    where: {
+      id: step.botId,
+      spaceId: chain.spaceId,
+      archivedAt: null,
+      ...visibleBotWhere(chain.userId, isOwner),
+    },
     select: { id: true },
   });
   if (!routine || !bot) return null;
@@ -84,6 +93,8 @@ export type RoutineToolCall = {
   test: boolean;
   label?: string;
   askFirst?: boolean;
+  /** What the call already returned, kept on its node before the run was requeued. */
+  kept?: { output: unknown; summary?: string };
 };
 
 /** Marks a step's ended run as handed back; false when it already was, or has not ended. */

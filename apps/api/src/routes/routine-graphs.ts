@@ -20,7 +20,12 @@ import {
   routineStartTriggers,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { Prisma, THREAD_LOCK_TRANSACTION_OPTIONS } from "@rakazo/db";
+import {
+  Prisma,
+  safeIsSpaceOwner,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  visibleBotWhere,
+} from "@rakazo/db";
 import { cancelThreadRuns, finishThreadStop } from "../threads/thread-stop.js";
 import type { RouterContext } from "./context.js";
 
@@ -43,9 +48,26 @@ export function routineGraphOf(
   return (version === "draft" ? (draft ?? live) : live) ?? null;
 }
 
-/** Refuses a graph that may not go live or be tested, naming its first issue. */
+/** The bots a member may put in a routine, and a routine of theirs may run. */
+export async function usableBotIdsOf(
+  prisma: PrismaClient,
+  member: { spaceId: string; userId: string },
+): Promise<ReadonlySet<string>> {
+  const isOwner = await safeIsSpaceOwner(prisma, member);
+  const bots = await prisma.bot.findMany({
+    where: {
+      spaceId: member.spaceId,
+      archivedAt: null,
+      ...visibleBotWhere(member.userId, isOwner),
+    },
+    select: { id: true },
+  });
+  return new Set(bots.map((bot) => bot.id));
+}
+
+/** Refuses a graph that may not go live, run or be tested, naming its first issue. */
 export function assertGraphReady(
-  routine: RoutineRow,
+  routine: Parameters<typeof routineStartTriggers>[0],
   graph: RoutineGraph,
   usableBotIds: ReadonlySet<string>,
 ): void {
@@ -86,7 +108,7 @@ export function routineGraphRoutes(
   helpers: {
     ownedRoutine: (actor: Actor, routineId: string) => Promise<RoutineRow>;
     usableBotIds: (actor: Actor) => Promise<ReadonlySet<string>>;
-    chainDeps: RoutineChainDeps;
+    chainDeps: () => RoutineChainDeps;
   },
 ) {
   const { deps, authed } = ctx;
@@ -166,7 +188,7 @@ export function routineGraphRoutes(
       const where = { id: input.chainRunId, spaceId: actor.spaceId, userId: actor.userId };
       if (!(await deps.prisma.routineChainRun.findFirst({ where, select: { id: true } })))
         throw new ORPCError("NOT_FOUND");
-      const { runIds } = await stopChainRun(chainDeps, {
+      const { runIds } = await stopChainRun(chainDeps(), {
         chainRunId: input.chainRunId,
         userId: actor.userId,
       });

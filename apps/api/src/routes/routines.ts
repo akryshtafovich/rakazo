@@ -89,6 +89,7 @@ import { stopThreadRuns } from "../threads/thread-stop.js";
 import type { RouterContext } from "./context.js";
 import type { RoutineChainColumns } from "./routine-chains.js";
 import { routineChainDeps, routineChainRoutes } from "./routine-chains.js";
+import { assertGraphReady, usableBotIdsOf } from "./routine-graphs.js";
 
 /** A watch the caller wrote that cannot be checked is theirs to fix; anything else is a fault. */
 async function assertRoutineWatch(
@@ -243,7 +244,7 @@ export function routinesRoutes(ctx: RouterContext) {
       steps: unknown;
       graph: unknown;
       liveVersion: number;
-    },
+    } & Parameters<typeof assertGraphReady>[0],
     nonce: string | undefined,
   ) {
     const start = {
@@ -252,24 +253,28 @@ export function routinesRoutes(ctx: RouterContext) {
       event: { kind: "manual" as const, text: "Started by hand." },
       ...(nonce ? { startKey: nonce } : {}),
     };
-    const chainRunId =
-      routine.graph != null
-        ? await startGraphRun(routineChainDeps(deps), {
-            ...start,
-            graph: RoutineGraphSchema.parse(routine.graph),
-          })
-        : await startChainRun(routineChainDeps(deps), {
-            ...start,
-            steps: RoutineStepsSchema.parse(routine.steps),
-          });
+    const graph = routine.graph != null ? RoutineGraphSchema.parse(routine.graph) : null;
+    // It runs as the routine's owner, whoever pressed Run now, so it is checked for them.
+    if (graph)
+      assertGraphReady(
+        routine,
+        graph,
+        await usableBotIdsOf(deps.prisma, { spaceId: routine.spaceId, userId: routine.userId }),
+      );
+    const chainRunId = graph
+      ? await startGraphRun(routineChainDeps(deps), { ...start, graph })
+      : await startChainRun(routineChainDeps(deps), {
+          ...start,
+          steps: RoutineStepsSchema.parse(routine.steps),
+        });
     await deps.events.publishSpaceChange?.(actor.spaceId, "routines");
+    // The first step's run, when the run started one: a run may begin with Ask me or a send.
     const step = await deps.prisma.run.findFirst({
       where: { routineChainRunId: chainRunId },
       orderBy: { createdAt: "asc" },
       select: { id: true, thread: { select: { groupId: true } } },
     });
-    if (!step) throw new ClientError("BAD_REQUEST", "Its first step does not run a bot.");
-    return { runId: step.id, groupId: step.thread.groupId };
+    return { runId: step?.id ?? null, groupId: step?.thread.groupId ?? null, chainRunId };
   }
 
   async function runNow(

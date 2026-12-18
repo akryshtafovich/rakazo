@@ -37,6 +37,7 @@ import {
   isGraphRoutine,
   routineGraphOf,
   routineGraphRoutes,
+  usableBotIdsOf,
 } from "./routine-graphs.js";
 
 type BotThinking = Extract<RoutineStep, { kind: "bot" }>["thinkingLevel"];
@@ -88,18 +89,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
   }
 
   /** The bots the caller may put in a routine's steps. */
-  async function usableBotIds(actor: Actor): Promise<ReadonlySet<string>> {
-    const isOwner = await safeIsSpaceOwner(deps.prisma, actor);
-    const bots = await deps.prisma.bot.findMany({
-      where: {
-        spaceId: actor.spaceId,
-        archivedAt: null,
-        ...visibleBotWhere(actor.userId, isOwner),
-      },
-      select: { id: true },
-    });
-    return new Set(bots.map((bot) => bot.id));
-  }
+  const usableBotIds = (actor: Actor) => usableBotIdsOf(deps.prisma, actor);
 
   /** A draft may be unfinished; only a bot the owner may not use stops it. */
   async function assertSteps(
@@ -125,7 +115,8 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
     return routineView(deps, actor, row);
   }
 
-  const chainDeps = routineChainDeps(deps);
+  // Built per call: a router made for a test that never calls these has no env.
+  const chainDeps = () => routineChainDeps(deps);
 
   return {
     ...routineGraphRoutes(ctx, { ownedRoutine, usableBotIds, chainDeps }),
@@ -177,6 +168,13 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       const { steps, graph, ...settings } = input;
       if (steps) await assertSteps(context.actor, steps, settings.emailSenders != null, false);
       const named = graph && dedupeRoutineNodeNames(graph);
+      // A new graph is live at version 0, so Run now can start it: only bots its owner may use.
+      if (named) {
+        const usable = await usableBotIds(context.actor);
+        const foreign = named.nodes.find((node) => "botId" in node && !usable.has(node.botId));
+        if (foreign)
+          throw new ClientError("BAD_REQUEST", `${foreign.name}: This bot is not one you can use`);
+      }
       const routine = CreateRoutineInput.parse({
         ...settings,
         prompt: stepsSummary(steps ?? (named ? routineGraphSteps(named) : []), settings.name),
@@ -287,7 +285,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       const graph = routineGraphOf(routine, input.version);
       if (graph) {
         assertGraphReady(routine, graph, await usableBotIds(context.actor));
-        const id = await startGraphRun(chainDeps, {
+        const id = await startGraphRun(chainDeps(), {
           routine,
           graph,
           version: routine.liveVersion,
@@ -306,7 +304,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
           thinkingLevel: routine.thinkingLevel as BotThinking,
         });
       await assertSteps(context.actor, steps, routine.emailSenders != null, true);
-      const id = await startChainRun(chainDeps, {
+      const id = await startChainRun(chainDeps(), {
         routine,
         steps,
         version: routine.liveVersion,
@@ -318,7 +316,7 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
       return chainRunView(row);
     }),
     answer: authed.routines.answer.handler(async ({ context, input }) => {
-      const outcome = await answerChainRun(chainDeps, {
+      const outcome = await answerChainRun(chainDeps(), {
         ...input,
         userId: context.actor.userId,
       });

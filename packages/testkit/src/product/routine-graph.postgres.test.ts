@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { createApp } from "@rakazo/api/app";
 import type { Routine, RoutineChainRun, RoutineGraph, RoutineGraphIssue } from "@rakazo/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../index.js";
+import { asSystem } from "../system-db.js";
 
 type App = { request: (input: string, init?: RequestInit) => Response | Promise<Response> };
 type Editor = {
@@ -24,6 +26,8 @@ const describeGraphs = hasDb ? describe : describe.skip;
 describeGraphs("routine graphs through the API", () => {
   let app: App;
   let stop: () => Promise<void>;
+  let prisma: Awaited<ReturnType<typeof createApp>>["prisma"];
+  const db = () => asSystem(prisma);
   let cookie = "";
   let botId = "";
   let dataDir = "";
@@ -39,6 +43,7 @@ describeGraphs("routine graphs through the API", () => {
     });
     app = handles.app;
     stop = handles.stop;
+    prisma = handles.prisma;
     cookie = await signup(app, `routine-graph-${Date.now()}@rakazo.test`, "Graph User");
     const bot = await rpc<{ id: string }>(app, cookie, "bots/create", {
       name: "Atlas",
@@ -113,7 +118,13 @@ describeGraphs("routine graphs through the API", () => {
       botId,
       crons: ["0 8 * * *"],
       name: "Two asks",
-      graph: graphOf([ask("x"), ask("y")], [["start", "x"], ["start", "y"]]),
+      graph: graphOf(
+        [ask("x"), ask("y")],
+        [
+          ["start", "x"],
+          ["start", "y"],
+        ],
+      ),
     });
     expect(graph.steps).toEqual([
       { id: "x", kind: "ask", question: "Go?" },
@@ -126,7 +137,13 @@ describeGraphs("routine graphs through the API", () => {
       botId,
       crons: ["0 8 * * *"],
       name: "Waits",
-      graph: graphOf([ask("x"), ask("y")], [["start", "x"], ["start", "y"]]),
+      graph: graphOf(
+        [ask("x"), ask("y")],
+        [
+          ["start", "x"],
+          ["start", "y"],
+        ],
+      ),
     });
     const run = await rpc<RoutineChainRun>(app, cookie, "routines/test", {
       routineId: routine.id,
@@ -156,22 +173,123 @@ describeGraphs("routine graphs through the API", () => {
     expect(ended.state.y).toMatchObject({ status: "done", result: "Draft" });
   });
 
-  it("stops a running graph run", async () => {
+  const botNode = (id: string, nodeBotId: string, instruction: string) => ({
+    id,
+    name: "",
+    kind: "bot",
+    botId: nodeBotId,
+    instruction,
+    modelProvider: null,
+    modelId: null,
+    thinkingLevel: null,
+  });
+
+  it("stops a running graph run and its node's run, and Stop again changes nothing", async () => {
     const routine = await rpc<Routine>(app, cookie, "routines/createDraft", {
       botId,
       crons: ["0 8 * * *"],
       name: "Stop me",
-      graph: graphOf([ask("x")], [["start", "x"]]),
+      graph: graphOf([botNode("a", botId, "Keep working")], [["start", "a"]]),
     });
     const run = await rpc<RoutineChainRun>(app, cookie, "routines/test", {
       routineId: routine.id,
       version: "draft",
     });
+    const nodeRun = () =>
+      db().run.findFirstOrThrow({ where: { routineChainRunId: run.id, routineStepId: "a" } });
+    await vi.waitUntil(async () => (await nodeRun()).status === "running", { timeout: 15_000 });
     const stopped = await rpc<RoutineChainRun>(app, cookie, "routines/stopChainRun", {
       chainRunId: run.id,
     });
     expect(stopped.status).toBe("stopped");
-    expect(stopped.nodes?.x).toMatchObject({ status: "cancelled", reason: "Stopped" });
+    expect(stopped.nodes?.a).toMatchObject({ status: "cancelled", reason: "Stopped" });
+    expect((await nodeRun()).status).toBe("cancelled");
+    await expect(
+      rpc<RoutineChainRun>(app, cookie, "routines/stopChainRun", { chainRunId: run.id }),
+    ).resolves.toMatchObject({ status: "stopped" });
+  });
+
+  it("runs now a graph that starts with Ask me, giving its run and no bot run", async () => {
+    const routine = await rpc<Routine>(app, cookie, "routines/createDraft", {
+      botId,
+      crons: ["0 8 * * *"],
+      name: "Ask first",
+      graph: graphOf([ask("x")], [["start", "x"]]),
+    });
+    const started = await rpc<{ runId: string | null; chainRunId?: string }>(
+      app,
+      cookie,
+      "routines/testRun",
+      { routineId: routine.id },
+    );
+    expect(started.runId).toBeNull();
+    const run = await rpc<RoutineChainRun>(app, cookie, "routines/chainRun", {
+      chainRunId: started.chainRunId,
+    });
+    expect(run.nodes?.x?.status).toBe("waiting");
+  });
+
+  it("runs a member's graph only with bots they may use", async () => {
+    const { spaceId } = await db().bot.findUniqueOrThrow({
+      where: { id: botId },
+      select: { spaceId: true },
+    });
+    const { organizationId } = await db().space.findUniqueOrThrow({
+      where: { id: spaceId },
+      select: { organizationId: true },
+    });
+    const email = `routine-graph-member-${Date.now()}@rakazo.test`;
+    const memberCookie = await signup(app, email, "Member");
+    const { id: memberId } = await db().user.findUniqueOrThrow({ where: { email } });
+    await db().member.create({
+      data: {
+        id: `member-${memberId}`,
+        organizationId,
+        userId: memberId,
+        role: "member",
+        createdAt: new Date(),
+      },
+    });
+    // Joining the organization makes them a member of its Space.
+    await expect(
+      db().spaceMember.findUniqueOrThrow({
+        where: { spaceId_userId: { spaceId, userId: memberId } },
+      }),
+    ).resolves.toMatchObject({ role: "member" });
+    const asMember = <T>(proc: string, body: unknown) =>
+      rpc<T>(app, memberCookie, proc, body, spaceId);
+    const shared = await rpc<{ id: string }>(app, cookie, "bots/create", {
+      name: "Shared",
+      title: "Shared",
+      description: "",
+      instructions: "",
+      notifyOnFinish: false,
+    });
+    const graph = graphOf([botNode("a", botId, "Say hi")], [["start", "a"]]);
+    const routine = await asMember<Routine>("routines/createDraft", {
+      botId: shared.id,
+      crons: ["0 8 * * *"],
+      name: "Borrowed",
+      graph,
+    });
+    // The owner then keeps the bot to the people they pick; the member is not one of them.
+    await db().bot.update({ where: { id: botId }, data: { access: "selected" } });
+    try {
+      await expect(asMember("routines/testRun", { routineId: routine.id })).rejects.toThrow(
+        "This bot is not one you can use",
+      );
+      await expect(
+        asMember("routines/createDraft", {
+          botId: shared.id,
+          crons: ["0 8 * * *"],
+          name: "Borrowed again",
+          graph,
+        }),
+      ).rejects.toThrow("This bot is not one you can use");
+      expect(await db().run.count({ where: { botId, routineId: routine.id } })).toBe(0);
+    } finally {
+      await db().bot.update({ where: { id: botId }, data: { access: "space" } });
+    }
   });
 });
 
@@ -185,13 +303,20 @@ async function signup(app: App, email: string, name: string) {
   return sessionCookieHeader(response);
 }
 
-async function rpc<T>(app: App, cookie: string, proc: string, body: unknown = {}): Promise<T> {
+async function rpc<T>(
+  app: App,
+  cookie: string,
+  proc: string,
+  body: unknown = {},
+  spaceId?: string,
+): Promise<T> {
   const res = await app.request(`/rpc/${proc}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       cookie,
       origin: "http://127.0.0.1:5173",
+      ...(spaceId ? { "x-rakazo-space-id": spaceId } : {}),
     },
     body: JSON.stringify({ json: body }),
   });

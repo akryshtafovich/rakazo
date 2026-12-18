@@ -28,6 +28,17 @@ import {
 } from "./routine-steps.js";
 import { McpRoutineEventTypeSchema, RoutineWatchSchema } from "./routine-watch.js";
 
+/**
+ * A run started now. groupId is the group chat it went to, null when it ran in the bot's own chat.
+ * A routine of steps or a graph also gives its run, and runId is null when its first steps ran
+ * no bot (an Ask me, a send).
+ */
+const RoutineRunNowSchema = z.object({
+  runId: Id.nullable(),
+  groupId: Id.nullable(),
+  chainRunId: Id.optional(),
+});
+
 export const routinesRpc = {
   routines: {
     mcpEventServers: oc.input(botId).output(z.array(z.object({ id: Id, name: z.string() }))),
@@ -123,36 +134,37 @@ export const routinesRpc = {
           clientNonce: z.string().min(1).max(200).optional(),
         }),
       )
-      // groupId is the group chat the run went to, null when it ran in the bot's own chat.
-      .output(z.object({ runId: Id, groupId: Id.nullable() })),
+      .output(RoutineRunNowSchema),
     /**
      * A new routine made of steps, or of a graph. It starts off, as a draft, until `publish`
      * turns it on.
      */
     createDraft: oc
       .input(
-        z.object({
-          botId: Id,
-          name: z.string().min(1).max(ROUTINE_NAME_MAX_LENGTH),
-          steps: RoutineStepsSchema.optional(),
-          graph: RoutineGraphSchema.optional(),
-          crons: z.array(z.string().min(1)).default([]),
-          timezone: TimeZoneSchema.default("UTC"),
-          webhookEnabled: z.boolean().default(false),
-          githubEnabled: z.boolean().default(false),
-          messageProvider: z
-            .string()
-            .min(1)
-            .max(50)
-            .regex(/^[a-z0-9._-]+$/i)
-            .nullable()
-            .default(null),
-          emailSenders: RoutineEmailSendersSchema.nullable().default(null),
-          eventFilters: RoutineEventFiltersSchema.default({}),
-          watch: RoutineWatchSchema.nullable().default(null),
-        }).refine((value) => (value.steps == null) !== (value.graph == null), {
-          message: "Give either steps or a graph",
-        }),
+        z
+          .object({
+            botId: Id,
+            name: z.string().min(1).max(ROUTINE_NAME_MAX_LENGTH),
+            steps: RoutineStepsSchema.optional(),
+            graph: RoutineGraphSchema.optional(),
+            crons: z.array(z.string().min(1)).default([]),
+            timezone: TimeZoneSchema.default("UTC"),
+            webhookEnabled: z.boolean().default(false),
+            githubEnabled: z.boolean().default(false),
+            messageProvider: z
+              .string()
+              .min(1)
+              .max(50)
+              .regex(/^[a-z0-9._-]+$/i)
+              .nullable()
+              .default(null),
+            emailSenders: RoutineEmailSendersSchema.nullable().default(null),
+            eventFilters: RoutineEventFiltersSchema.default({}),
+            watch: RoutineWatchSchema.nullable().default(null),
+          })
+          .refine((value) => (value.steps == null) !== (value.graph == null), {
+            message: "Give either steps or a graph",
+          }),
       )
       .output(RoutineSchema),
     /** Changed steps wait as a draft; the live steps keep running until `publish`. */
@@ -248,6 +260,6 @@ export const routinesRpc = {
           clientNonce: z.uuid(),
         }),
       )
-      .output(z.object({ runId: Id, groupId: Id.nullable() })),
+      .output(RoutineRunNowSchema),
   },
 };

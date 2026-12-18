@@ -80,7 +80,7 @@ export async function runModelTurn(
         }),
       )
       .catch((error: unknown) => getLogger().warn("run.prompt_version_failed", { error }));
-    const fixedCall = await routineToolStepCall(deps.prisma, ctx.run);
+    const fixedCall = await routineToolStepCall(deps.prisma, { ...ctx.run, id: runId });
     if (fixedCall) {
       const called = await runFixedToolCall(ctx, fixedCall);
       if (called.paused) return;

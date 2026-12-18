@@ -39,6 +39,7 @@ import {
 } from "./graph-runs.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
 import {
+  emailedText,
   emailFromRoutine,
   notifyChainOwner,
   postInRoutineChat,
@@ -220,7 +221,7 @@ async function advanceOnce(
   if (!runId) {
     chain.state[step.id] = {
       status: "failed",
-      reason: "The bot for this step is gone",
+      reason: "The bot for this step is gone or is not one you can use",
       endedAt: now(),
     };
     await saveState(tx, chain);
@@ -339,7 +340,7 @@ async function sendChainEmail(
     locked.state[step.id] = outcome.ok
       ? {
           status: "done",
-          result: `Emailed ${outcome.to}`,
+          result: emailedText(outcome),
           startedAt: locked.state[step.id]?.startedAt,
           endedAt: now(),
         }
@@ -423,7 +424,12 @@ export async function settleChainStep(
  */
 export async function routineToolStepCall(
   prisma: RoutineChainDeps["prisma"],
-  run: { trigger: string; routineChainRunId: string | null; routineStepId: string | null },
+  run: {
+    id: string;
+    trigger: string;
+    routineChainRunId: string | null;
+    routineStepId: string | null;
+  },
 ): Promise<RoutineToolCall | null> {
   if (run.trigger !== ROUTINE_STEP_TRIGGER || !run.routineChainRunId || !run.routineStepId)
     return null;
@@ -432,7 +438,7 @@ export async function routineToolStepCall(
     select: { steps: true, graph: true, state: true, startEvent: true, test: true },
   });
   if (!row) return null;
-  if (row.graph != null) return graphActionCall(row, run.routineStepId);
+  if (row.graph != null) return graphActionCall(row, { id: run.id, nodeId: run.routineStepId });
   const steps = StepsSchema.parse(row.steps);
   const step = findRoutineStep(steps, run.routineStepId);
   if (step?.kind !== "tool") return null;
@@ -515,6 +521,14 @@ export async function stopChainRun(
   const stopped = await deps.prisma.$transaction(async (tx) => {
     const chain = await lockChain(tx, input.chainRunId);
     if (!chain || chain.userId !== input.userId) throw new ClientError("NOT_FOUND", "No such run");
+    // Stopped already: its step runs again, so a Stop that died before cancelling them finishes.
+    if (chain.status === "stopped")
+      return {
+        spaceId: null,
+        runIds: Object.values(chain.state).flatMap((state) =>
+          state.reason === "Stopped" && state.runId ? [state.runId] : [],
+        ),
+      };
     if (chain.status !== "running" && chain.status !== "waiting") return null;
     const runIds: string[] = [];
     for (const [id, state] of Object.entries(chain.state)) {
@@ -527,6 +541,6 @@ export async function stopChainRun(
     return { spaceId: chain.spaceId, runIds };
   });
   if (!stopped) return { runIds: [] };
-  await publish(deps, stopped.spaceId);
+  if (stopped.spaceId) await publish(deps, stopped.spaceId);
   return { runIds: stopped.runIds };
 }

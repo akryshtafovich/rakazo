@@ -38,6 +38,14 @@ export async function runFixedToolCall(
 ): Promise<{ paused: true } | { paused: false; output: unknown; summary?: string }> {
   const { deps, run, runId, bot, thread } = ctx;
   const { reply } = ctx.state;
+  if (call.kept) {
+    // The call was made before this run was requeued: it is not made again.
+    const text = call.kept.summary ?? redactSecrets(toolResultText(call.kept.output), ctx.secrets);
+    reply.assembled = text;
+    reply.currentTextSegment = text;
+    const { output, summary } = call.kept;
+    return { paused: false, output, ...(summary !== undefined ? { summary } : {}) };
+  }
   const connectorTool = ctx.tools.connector.get(call.tool);
   const reads = connectorTool
     ? declaredRead(connectorTool) === true

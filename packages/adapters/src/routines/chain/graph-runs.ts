@@ -31,12 +31,17 @@ import { routineRunModelPin } from "../../models/model-selection.js";
 import { wakeRun } from "../../runs/wakeups/wake-run.js";
 import type { RoutineChainDeps } from "./routine-sends.js";
 import {
+  emailedText,
   emailFromRoutine,
   notifyChainOwner,
   postInRoutineChat,
   wouldSendText,
 } from "./routine-sends.js";
-import { routineConditionPrompt, routineStepPrompt } from "./routine-step.prompt.js";
+import {
+  routineActionPrompt,
+  routineConditionPrompt,
+  routineStepPrompt,
+} from "./routine-step.prompt.js";
 import type { RoutineToolCall } from "./step-runs.js";
 import { claimStepResult, createRoutineStepRun } from "./step-runs.js";
 
@@ -426,7 +431,7 @@ async function startNode(
     prompt: prompt.prompt,
     ...(node.kind === "bot" ? { modelPin: routineRunModelPin(node) } : {}),
   });
-  if (!runId) return failed("The bot for this step is gone");
+  if (!runId) return failed("The bot for this step is gone or is not one you can use");
   after.push({ kind: "wake", runId });
   return { status: "running", runId, startedAt };
 }
@@ -442,7 +447,7 @@ function nodePrompt(
     const args = fillRoutineReferences(node.args, scopeOf(run));
     if ("error" in args) return args;
     const label = routineAction(node.tool)?.label ?? node.tool;
-    return { prompt: (routineName) => `Run ${label} for the routine "${routineName}".` };
+    return { prompt: (routineName) => routineActionPrompt({ routineName, label }) };
   }
   const marked = routineInstructionData(
     node.kind === "bot" ? node.instruction : node.question,
@@ -486,7 +491,7 @@ async function finishGraphSend(deps: RoutineChainDeps, chainRunId: string, nodeI
             title: content.title,
             text: content.text,
             key: `routine-send:${chainRunId}:${nodeId}`,
-          }).then((sent) => (sent.ok ? ({ ok: true, sent: `Emailed ${sent.to}` } as const) : sent));
+          }).then((sent) => (sent.ok ? ({ ok: true, sent: emailedText(sent) } as const) : sent));
   const spaceId = await deps.prisma.$transaction(async (tx) => {
     const locked = await lockGraphRun(tx, chainRunId);
     const state = locked?.states[nodeId];
@@ -507,14 +512,21 @@ async function finishGraphSend(deps: RoutineChainDeps, chainRunId: string, nodeI
   await advanceGraphRun(deps, chainRunId);
 }
 
-/** Declines an Ask me the owner left unanswered for 7 days. A job that fires early does nothing. */
+/** Declines an Ask me the owner left unanswered for 7 days; a job that fires early is set again. */
 async function expireGraphAsk(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
   const spaceId = await deps.prisma.$transaction(async (tx) => {
     const run = await lockGraphRun(tx, chainRunId);
     const state = run?.states[nodeId];
     if (run?.status !== "running" || state?.status !== "waiting") return null;
     const since = Date.parse(state.startedAt ?? "");
-    if (Date.now() - since < ASK_EXPIRY_MS - TRANSITION_BACKUP_MS) return null;
+    if (Date.now() - since < ASK_EXPIRY_MS - TRANSITION_BACKUP_MS) {
+      // Fired early (its job was replaced or run by hand): it waits again for the real expiry.
+      await deps.jobs.enqueueIn(
+        tx,
+        routineChainJob(run.id, new Date(since + ASK_EXPIRY_MS), nodeId),
+      );
+      return null;
+    }
     run.states[nodeId] = {
       status: "declined",
       reason: "No answer in 7 days",
@@ -566,7 +578,13 @@ function settledState(
       ...(state.stub ? { stub: true } : {}),
       ...(state.summary ? { summary: state.summary } : {}),
     };
-  if (node.kind === "action") return { ...base, status: "done", output: outcome.text };
+  // Ended without the call's output: a worker of the previous release ran it as a model turn.
+  if (node.kind === "action")
+    return {
+      ...base,
+      status: "failed",
+      reason: "This step ran on a server that could not take it",
+    };
   return { ...base, status: "done", ...cappedOutput({ result: outcome.text.trim() }) };
 }
 
@@ -599,12 +617,24 @@ export async function settleGraphNode(
 /** An action node's call with its references filled; throws the reason one does not resolve. */
 export function graphActionCall(
   row: { graph: unknown; state: unknown; test: boolean },
-  nodeId: string,
+  run: { id: string; nodeId: string },
 ): RoutineToolCall | null {
-  const run = { graph: RoutineGraphSchema.parse(row.graph), states: StatesSchema.parse(row.state) };
-  const node = run.graph.nodes.find((item) => item.id === nodeId);
+  const graphRun = {
+    graph: RoutineGraphSchema.parse(row.graph),
+    states: StatesSchema.parse(row.state),
+  };
+  const node = graphRun.graph.nodes.find((item) => item.id === run.nodeId);
   if (node?.kind !== "action") return null;
-  const args = fillRoutineReferences(node.args, scopeOf(run));
+  // Stopped, or settled another way: the call must not happen. Thrown, so the run ends.
+  const state = graphRun.states[run.nodeId];
+  if (state?.status !== "running" || state.runId !== run.id)
+    throw new Error("This step is no longer running");
+  // A run requeued after its call (a worker shutting down) hands back what the call returned.
+  const kept =
+    state.output !== undefined
+      ? { output: state.output as unknown, ...(state.summary ? { summary: state.summary } : {}) }
+      : undefined;
+  const args = fillRoutineReferences(node.args, scopeOf(graphRun));
   if ("error" in args) throw new Error(args.error);
   return {
     tool: node.tool,
@@ -612,6 +642,7 @@ export function graphActionCall(
     test: row.test,
     label: routineAction(node.tool)?.label ?? node.tool,
     askFirst: node.askFirst,
+    ...(kept ? { kept } : {}),
   };
 }
 

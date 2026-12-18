@@ -26,7 +26,7 @@ describe("routine actions catalog", () => {
     expect(action, `${name} is in the catalog`).toBeDefined();
     expect(tool, `${name} is a builtin tool`).toBeDefined();
     const properties = Object.keys(
-      (tool?.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
+      (tool?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {},
     );
     for (const field of action?.fields ?? []) expect(properties).toContain(field.name);
   });

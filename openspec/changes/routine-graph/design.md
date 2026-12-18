@@ -210,8 +210,14 @@ Following AGENTS.md:
 - A run the previous release started on a graph routine (sentinel in `steps`, no `graph`) reads as
   failed, and is closed as failed by the next start of that routine or any advance of it, so it
   never counts against the cap.
-- An email send whose key the mail store already holds ("interrupted") counts as sent: the first
-  attempt saved it before sending, so a second send could only mail it twice.
+- An email send whose key the mail store already holds ("interrupted") is not sent again: the mail
+  store saves an email before handing it to the provider, so the row cannot tell a crash before
+  the hand-over from one after it. The node is done with "Maybe emailed <to>: an earlier try
+  stopped midway, so it was not sent again" rather than a claim that it went.
+- A notify send is at least once: the push goes out before the node is recorded, so a crash
+  between them repeats it from the node job. An Ask me's push goes after commit with no backup of
+  its own; a lost one leaves the question in the waiting list, where the apps show it. Both kept:
+  a duplicate or missed push is cheaper than a delivery journal for notices.
 - Sends (and later Ask me expiry) back up each node on its own key
   `routine.node:<chainRunId>:<nodeId>`, so finishing one node never clears another's backup.
   Decided when meeting the code: this is the existing `routine.chain` task with a `nodeId` in its
@@ -223,7 +229,16 @@ Following AGENTS.md:
   `routine-step:<chainRunId>:<nodeId>`.
 - An Action's output is kept on its node state by its run (`keepRoutineActionOutput`) right after
   the tool returns and before the run completes, so the settle, live or after a crash, records the
-  tool's object, not its text.
+  tool's object, not its text. Before calling, the run reads its node (`graphActionCall`): a node
+  no longer `running` under this run (stopped, settled) ends the run without the call, and a kept
+  output is handed back instead of calling again, so a run requeued after its call (a worker
+  shutting down, a database outage) never repeats it. A tool gated by approval also has the effect
+  journal; this covers the rest.
+- A previous-release worker that claims an Action node's run has no fixed call and runs it as a
+  model turn. Its prompt (`routineActionPrompt`) asks for no tool and one word, and the settle
+  fails an Action that ended with no kept output ("This step ran on a server that could not take
+  it"). Accepted for the deploy window: the run has the bot's tools and a model could still call
+  one, as any routine turn could; graph routines exist only once the new release is live.
 - A node result is accepted while the run is `running`, whatever other nodes do. A result for a
   node that is already settled re-runs the evaluation instead of returning early, which repairs a
   crash between the settle and the advance.
@@ -241,7 +256,14 @@ Following AGENTS.md:
 - Stop: `routines.stopChainRun({ chainRunId })` (`stopRun` already names stopping one run by its
   run id) marks `routineNodesToCancel` cancelled, deletes their node jobs, cancels their runs after
   commit through the thread stop, and the run's status becomes `stopped`. A tree run stops the same
-  way: its running or waiting step is marked failed "Stopped".
+  way: its running or waiting step is marked failed "Stopped". Stop on a stopped run hands back
+  the runs of its stopped nodes again, so pressing Stop after a crash between the two finishes the
+  cancel; an Action whose node was stopped makes no call.
+- Bot access: a node run is created only for a bot the routine's owner may use (`visibleBotWhere`
+  for them, in `createRoutineStepRun`), whatever started the run, else the node fails "The bot for
+  this step is gone or is not one you can use". `createDraft` refuses a graph naming a bot its
+  caller may not use (the graph is live at version 0), and Run now refuses a graph with issues,
+  judged for the routine's owner, like publish and test.
 - Cap: starting a graph run (`graphRunStart`, in the transaction that creates the row, the
   timer's claim included) locks the routine row and counts its `running` chain runs; at 5, it
   records a finished run with status `skipped` whose Start state is `skipped` with the reason "5
@@ -287,6 +309,8 @@ steps read.
   `saveDraft` (tree steps) refuses a graph routine. `createDraft` takes `steps` or `graph`; a graph
   routine is created with `graph`, `draftGraph` and the sentinel in `steps`, off, at version 0.
 - `routines.saveLayout({ routineId, layout })` → `{ ok }`: never touches a draft.
+- `routines.testRun` (Run now) → `{ runId, groupId, chainRunId? }`: `runId` is null when a graph's
+  first nodes run no bot (Ask me, a send); `chainRunId` is set for a routine of steps or a graph.
 - Chain run views add `graph` and `nodes` (node states) for a graph run, and keep `steps` and
   `state` as the nodes in run order as flat steps (`routineGraphSteps`) with their states mapped
   (blocked reads skipped, cancelled reads failed), so older clients show graph runs read-only.

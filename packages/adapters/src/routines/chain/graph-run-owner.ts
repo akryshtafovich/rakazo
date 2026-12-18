@@ -46,7 +46,9 @@ export async function answerGraphNode(
 /**
  * Stop: every node that is pending, running or waiting is cancelled and the run ends stopped,
  * with each node's backup job gone. Returns the node runs still going, which the caller cancels
- * after this commits; a result they hand back later finds its node settled.
+ * after this commits; a result they hand back later finds its node settled. Stop again on a
+ * stopped run returns its cancelled nodes' runs again, so a crash before they were cancelled is
+ * finished by pressing Stop once more.
  */
 export async function stopGraphRun(
   deps: RoutineChainDeps,
@@ -55,7 +57,14 @@ export async function stopGraphRun(
   const stopped = await deps.prisma.$transaction(async (tx) => {
     const run = await lockGraphRun(tx, input.chainRunId);
     if (!run || run.userId !== input.userId) throw new ClientError("NOT_FOUND", "No such run");
-    if (run.status !== "running") return null;
+    // Stopped already: its node runs again, so a Stop that died before cancelling them finishes.
+    if (run.status !== "running")
+      return {
+        spaceId: null,
+        runIds: Object.values(run.states).flatMap((state) =>
+          state.status === "cancelled" && state.runId ? [state.runId] : [],
+        ),
+      };
     const runIds: string[] = [];
     for (const nodeId of routineNodesToCancel(run.graph, run.states)) {
       const state: RoutineNodeState | undefined = run.states[nodeId];
@@ -71,7 +80,6 @@ export async function stopGraphRun(
     await saveGraphRun(tx, deps, run);
     return { spaceId: run.spaceId, runIds };
   });
-  if (!stopped) return { runIds: [] };
-  await publishRoutineSignal(deps, stopped.spaceId);
+  if (stopped.spaceId) await publishRoutineSignal(deps, stopped.spaceId);
   return { runIds: stopped.runIds };
 }

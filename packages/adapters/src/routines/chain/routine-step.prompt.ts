@@ -51,3 +51,13 @@ export function routineConditionPrompt(input: {
     .filter(Boolean)
     .join("\n\n");
 }
+
+/**
+ * The task of an action node's run. This release makes the call itself and never shows this to a
+ * model; a worker of the previous release, which cannot, would run it as a model turn during a
+ * deploy, so it asks for nothing, and the settle refuses a run that kept no call's output.
+ */
+export function routineActionPrompt(input: { routineName: string; label: string }): string {
+  const name = escapePromptData(input.routineName).replaceAll('"', "");
+  return `This step of the owner's routine "${name}" is the action "${escapePromptData(input.label)}", which the server takes itself. Do not call any tool and do not take the action. Reply with one word: skipped.`;
+}
