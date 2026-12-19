@@ -29,6 +29,10 @@ export const RoutineChainRunSchema = z.object({
   steps: z.array(RoutineStepSchema),
   state: z.record(z.string(), RoutineStepStateSchema),
   event: RoutineChainEventSchema,
+  /** What started the run: `test` for a test, else the kind of its event. */
+  trigger: RoutineChainEventSchema.shape.kind.optional(),
+  /** The first node (or step) that failed, in run order. */
+  failedNodeId: z.string().optional(),
   /** The ask-me step the run waits on, with the result the owner approves. */
   waiting: z.object({ stepId: z.string(), question: z.string(), result: z.string() }).nullable(),
   /** A graph run's graph as it was when the run started, and each node's state in it. */

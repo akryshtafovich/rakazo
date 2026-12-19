@@ -8,6 +8,7 @@ import type {
 } from "@rakazo/contracts";
 import {
   ROUTINE_GRAPH_STEPS_SENTINEL,
+  ROUTINE_STEP_TEXT_MAX_LENGTH,
   RoutineChainEventSchema,
   RoutineGraphSchema,
   RoutineNodeStateSchema,
@@ -35,6 +36,7 @@ import {
   emailFromRoutine,
   notifyChainOwner,
   postInRoutineChat,
+  sendDestination,
   wouldSendText,
 } from "./routine-sends.js";
 import {
@@ -78,10 +80,14 @@ type GraphRun = {
 type AfterCommit =
   | { kind: "wake"; runId: string }
   | { kind: "posted"; threadId: string; seq: number }
-  | { kind: "ask"; question: string }
+  | { kind: "ask"; nodeId: string; question: string }
   | { kind: "send"; nodeId: string };
 
 const now = () => new Date().toISOString();
+
+/** A node whose run is going: running, or an Action whose call waits for its approval. */
+const onItsRun = (state: RoutineNodeState | undefined) =>
+  state?.status === "running" || (state?.status === "waiting" && state.approval !== undefined);
 
 /** An output as a node state keeps it: cut to size, and marked when it was cut. */
 function cappedOutput(output: unknown): Pick<RoutineNodeState, "output" | "truncated"> {
@@ -283,7 +289,7 @@ export async function startGraphRun(
 }
 
 /** Publishes the content-free signal that routines changed; a failure never stops the work. */
-export const publishRoutineSignal = (deps: RoutineChainDeps, spaceId: string) =>
+export const publishRoutineSignal = (deps: Pick<RoutineChainDeps, "events">, spaceId: string) =>
   bestEffort("routine signal", deps.events.publishSpaceChange?.(spaceId, "routines"));
 
 /**
@@ -316,7 +322,7 @@ export async function advanceGraphRun(deps: RoutineChainDeps, chainRunId: string
     after.map(async (item) => {
       if (item.kind === "wake") return wakeRun(deps.jobs, item.runId);
       if (item.kind === "posted") return deps.events.notify(item.threadId, item.seq);
-      if (item.kind === "ask") return notifyChainOwner(deps, chainRunId, item.question, "", "help");
+      if (item.kind === "ask") return notifyGraphAsk(deps, chainRunId, item);
       return finishGraphSend(deps, chainRunId, item.nodeId);
     }),
   );
@@ -329,16 +335,17 @@ export async function advanceGraphRun(deps: RoutineChainDeps, chainRunId: string
  */
 async function failLostNodeRuns(tx: Tx, run: GraphRun): Promise<boolean> {
   const runIds = Object.values(run.states).flatMap((state) =>
-    state.status === "running" && state.runId ? [state.runId] : [],
+    onItsRun(state) && state.runId ? [state.runId] : [],
   );
   if (!runIds.length) return false;
   const found = await tx.run.findMany({ where: { id: { in: runIds } }, select: { id: true } });
   const present = new Set(found.map((item) => item.id));
   let lost = false;
   for (const [nodeId, state] of Object.entries(run.states)) {
-    if (state.status !== "running" || !state.runId || present.has(state.runId)) continue;
+    if (!onItsRun(state) || !state.runId || present.has(state.runId)) continue;
+    const { approval: _approval, ...kept } = state;
     run.states[nodeId] = {
-      ...state,
+      ...kept,
       status: "failed",
       reason: "This step's run was deleted",
       endedAt: now(),
@@ -395,14 +402,28 @@ async function startNode(
       tx,
       routineChainJob(run.id, new Date(Date.now() + ASK_EXPIRY_MS), node.id),
     );
-    after.push({ kind: "ask", question: node.question.trim() || node.name });
+    after.push({ kind: "ask", nodeId: node.id, question: node.question.trim() || node.name });
     // Until the owner answers, the output holds the text they are shown.
-    return { status: "waiting", output: { text: asText(show.value) }, startedAt };
+    return {
+      status: "waiting",
+      output: { text: asText(show.value) },
+      startedAt,
+      expiresAt: new Date(Date.parse(startedAt) + ASK_EXPIRY_MS).toISOString(),
+    };
   }
   if (node.kind === "send") {
     const content = sendContent(run, node);
     if ("error" in content) return failed(content.error);
-    if (run.test) return done({ sent: wouldSendText(node.to, run.event) });
+    if (run.test)
+      return {
+        ...done({ sent: wouldSendText(node.to, run.event) }),
+        stub: true,
+        preview: {
+          ...(content.title.trim() ? { title: content.title.slice(0, 200) } : {}),
+          text: content.text.slice(0, ROUTINE_STEP_TEXT_MAX_LENGTH),
+          to: sendDestination(node.to, run.event),
+        },
+      };
     if (node.to === "chat") {
       const posted = await postInRoutineChat(tx, run, content.text);
       if (!posted) return failed("The chat is gone");
@@ -512,6 +533,26 @@ async function finishGraphSend(deps: RoutineChainDeps, chainRunId: string, nodeI
   await advanceGraphRun(deps, chainRunId);
 }
 
+/** Tells the owner an Ask me waits, and records when while it still does. */
+async function notifyGraphAsk(
+  deps: RoutineChainDeps,
+  chainRunId: string,
+  ask: { nodeId: string; question: string },
+) {
+  if (!(await notifyChainOwner(deps, chainRunId, ask.question, "", "help"))) return;
+  const notifiedAt = now();
+  await deps.prisma.$transaction(async (tx) => {
+    const run = await lockGraphRun(tx, chainRunId);
+    const state = run?.states[ask.nodeId];
+    if (!run || state?.status !== "waiting") return;
+    run.states[ask.nodeId] = { ...state, notifiedAt };
+    await tx.routineChainRun.update({
+      where: { id: chainRunId },
+      data: { state: run.states as Prisma.InputJsonValue },
+    });
+  });
+}
+
 /** Declines an Ask me the owner left unanswered for 7 days; a job that fires early is set again. */
 async function expireGraphAsk(deps: RoutineChainDeps, chainRunId: string, nodeId: string) {
   const spaceId = await deps.prisma.$transaction(async (tx) => {
@@ -577,6 +618,7 @@ function settledState(
       ...(state.truncated ? { truncated: true } : {}),
       ...(state.stub ? { stub: true } : {}),
       ...(state.summary ? { summary: state.summary } : {}),
+      ...(state.preview ? { preview: state.preview } : {}),
     };
   // Ended without the call's output: a worker of the previous release ran it as a model turn.
   if (node.kind === "action")
@@ -605,7 +647,7 @@ export async function settleGraphNode(
     const state = graphRun?.states[run.nodeId];
     const node = graphRun && nodeOf(graphRun, run.nodeId);
     if (graphRun?.status !== "running" || !node) return null;
-    if (state?.status !== "running" || state.runId !== run.id) return null;
+    if (!onItsRun(state) || state?.runId !== run.id) return null;
     graphRun.states[run.nodeId] = settledState(node, state, outcome);
     await saveGraphRun(tx, deps, graphRun);
     return graphRun.spaceId;
@@ -625,9 +667,10 @@ export function graphActionCall(
   };
   const node = graphRun.graph.nodes.find((item) => item.id === run.nodeId);
   if (node?.kind !== "action") return null;
-  // Stopped, or settled another way: the call must not happen. Thrown, so the run ends.
+  // Stopped, or settled another way: the call must not happen. Thrown, so the run ends. A node
+  // held for its approval resumes once that is answered.
   const state = graphRun.states[run.nodeId];
-  if (state?.status !== "running" || state.runId !== run.id)
+  if (!onItsRun(state) || state?.runId !== run.id)
     throw new Error("This step is no longer running");
   // A run requeued after its call (a worker shutting down) hands back what the call returned.
   const kept =
@@ -643,6 +686,7 @@ export function graphActionCall(
     label: routineAction(node.tool)?.label ?? node.tool,
     askFirst: node.askFirst,
     ...(kept ? { kept } : {}),
+    ...(state.status === "waiting" ? { held: true } : {}),
   };
 }
 
@@ -659,8 +703,8 @@ export async function keepRoutineActionOutput(
     routineStepId: string | null;
   },
   output: unknown,
-  /** A test's stand-in for a call it did not make, with the line that says what it would do. */
-  test?: { summary: string },
+  /** A test's stand-in for a call it did not make, with what it would do and send. */
+  test?: { summary: string; preview?: RoutineNodeState["preview"] },
 ): Promise<void> {
   const { routineChainRunId: chainRunId, routineStepId: nodeId } = run;
   if (run.trigger !== ROUTINE_STEP_TRIGGER || !chainRunId || !nodeId) return;
@@ -671,7 +715,9 @@ export async function keepRoutineActionOutput(
     graphRun.states[nodeId] = {
       ...state,
       ...cappedOutput(output),
-      ...(test ? { stub: true, summary: test.summary } : {}),
+      ...(test
+        ? { stub: true, summary: test.summary, ...(test.preview ? { preview: test.preview } : {}) }
+        : {}),
     };
     await tx.routineChainRun.update({
       where: { id: chainRunId },

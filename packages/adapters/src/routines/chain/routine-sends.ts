@@ -17,6 +17,14 @@ type Tx = Prisma.TransactionClient;
 type SendTo = "chat" | "email_owner" | "email_sender" | "notify";
 type ChainRef = { id: string; spaceId: string; routineId: string; userId: string; botId: string };
 
+/** Where a send goes, in a few words, as a test's preview names it. */
+export function sendDestination(to: SendTo, event: RoutineChainEvent): string {
+  if (to === "chat") return "your chat";
+  if (to === "notify") return "a push to you";
+  if (to === "email_owner") return "your email";
+  return event.email?.from ?? "the sender's email";
+}
+
 /** What a send in a test run would have done. */
 export function wouldSendText(to: SendTo, event: RoutineChainEvent): string {
   if (to === "chat") return "Would post in your chat";
@@ -70,7 +78,8 @@ export async function postInRoutineChat(
 
 /**
  * Notifies the routine's owner: a send's text, or with `help` that a step waits for their
- * answer, as an approval does. A failure is logged, never thrown.
+ * answer, as an approval does. True when a notice was handed over; a failure is logged, never
+ * thrown.
  */
 export async function notifyChainOwner(
   deps: RoutineChainDeps,
@@ -78,7 +87,7 @@ export async function notifyChainOwner(
   text: string,
   title?: string,
   kind: "completion" | "help" = "completion",
-) {
+): Promise<boolean> {
   const chain = await deps.prisma.routineChainRun.findUnique({
     where: { id: chainRunId },
     select: {
@@ -89,14 +98,14 @@ export async function notifyChainOwner(
       routine: { select: { name: true, threadId: true, memberUserId: true } },
     },
   });
-  if (!chain) return;
+  if (!chain) return false;
   const threadId = await routineHomeThreadId(
     deps.prisma,
     { ...chain.routine, spaceId: chain.spaceId, userId: chain.userId },
     chain.botId,
   );
-  if (!threadId) return;
-  await notifyRun(
+  if (!threadId) return false;
+  return notifyRun(
     deps,
     { ...chain, threadId, trigger: "routine" },
     {
@@ -107,7 +116,10 @@ export async function notifyChainOwner(
       botId: chain.botId,
       threadId,
     },
-  ).catch((error) => getLogger().error("routine notify step", error));
+  ).catch((error) => {
+    getLogger().error("routine notify step", error);
+    return false;
+  });
 }
 
 /**

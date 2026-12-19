@@ -291,6 +291,7 @@ export {
   saveGraphRun,
   startGraphRun,
 } from "./routines/chain/graph-runs.js";
+export { routineStepTools, routineToolWarnings } from "./routines/chain/step-tools.js";
 export * from "./routines/release-watch.js";
 export { releaseRoutineBackoffs } from "./routines/routine-backoff.js";
 export {

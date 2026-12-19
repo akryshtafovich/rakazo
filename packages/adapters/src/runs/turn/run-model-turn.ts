@@ -10,6 +10,10 @@ import { isDatabaseUnavailable, recordUsage } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { routineToolStepCall } from "../../routines/chain/chain-runs.js";
+import {
+  holdRoutineActionForApproval,
+  resumeHeldRoutineAction,
+} from "../../routines/chain/graph-run-approvals.js";
 import { keepRoutineActionOutput } from "../../routines/chain/graph-runs.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
@@ -82,13 +86,25 @@ export async function runModelTurn(
       .catch((error: unknown) => getLogger().warn("run.prompt_version_failed", { error }));
     const fixedCall = await routineToolStepCall(deps.prisma, { ...ctx.run, id: runId });
     if (fixedCall) {
+      const stepRun = { ...ctx.run, id: runId };
+      if (fixedCall.held) await resumeHeldRoutineAction(deps, stepRun);
       const called = await runFixedToolCall(ctx, fixedCall);
-      if (called.paused) return;
+      if (called.paused) {
+        // The run is paused already: failing to show it on the routine must not fail it.
+        if (called.approval)
+          await bestEffort("routine action held", holdRoutineActionForApproval(deps, stepRun));
+        return;
+      }
       await keepRoutineActionOutput(
         deps.prisma,
-        { ...ctx.run, id: runId },
+        stepRun,
         called.output,
-        called.summary !== undefined ? { summary: called.summary } : undefined,
+        called.summary !== undefined
+          ? {
+              summary: called.summary,
+              ...(called.preview ? { preview: called.preview } : {}),
+            }
+          : undefined,
       );
     } else {
       const runtimeEvents = deps.runtime.run(modelTurnRequest(services, hold, turn), {

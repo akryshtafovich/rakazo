@@ -95,6 +95,8 @@ export type RoutineToolCall = {
   askFirst?: boolean;
   /** What the call already returned, kept on its node before the run was requeued. */
   kept?: { output: unknown; summary?: string };
+  /** The node waits for its approval; the run marks it running again before the call. */
+  held?: true;
 };
 
 /** Marks a step's ended run as handed back; false when it already was, or has not ended. */

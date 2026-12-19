@@ -3,6 +3,7 @@ import type { PrismaClient } from "@rakazo/db";
 import { findDefaultVoiceCredential } from "@rakazo/db";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { createVoiceProvider, isVoiceProviderId } from "../voice/voice-factory.js";
+import type { PhoneCallService } from "./phone-call-service.js";
 
 /**
  * Which phone call tools a run is offered. Calls belong to the owner's own app chat, never a
@@ -52,8 +53,16 @@ export async function phoneCallToolAccess(
       readPhoneCallsEnabled &&
       parts.capabilities.ownerStartedRun &&
       !parts.capabilities.voiceCall &&
-      (await realtimeVoiceReady(deps.prisma, run)),
+      (await placeCallsConnected(deps, run)),
   };
+}
+
+/** Whether a call can be placed for the owner: calls on in the Space and a realtime voice connection. */
+export async function placeCallsConnected(
+  deps: { phoneCalls?: Pick<PhoneCallService, "enabled">; prisma: PrismaClient },
+  owner: { userId: string; spaceId: string },
+): Promise<boolean> {
+  return Boolean(deps.phoneCalls?.enabled(owner.spaceId)) && realtimeVoiceReady(deps.prisma, owner);
 }
 
 async function realtimeVoiceReady(

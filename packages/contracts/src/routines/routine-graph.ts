@@ -227,6 +227,13 @@ export const RoutineNodeStateSchema = z.object({
   stub: z.literal(true).optional(),
   /** One readable line of what the node did, or in a test would have done. */
   summary: z.string().optional(),
+  /** What a test's Send or stubbed Action would have sent, and to where, in a few words. */
+  preview: z.object({ title: z.string().optional(), text: z.string(), to: z.string() }).optional(),
+  /** An Action waiting for the owner's approval: the approval card's message id. */
+  approval: z.object({ id: z.string() }).optional(),
+  /** A waiting Ask me: when it is declined unanswered, and when the owner was told it waits. */
+  expiresAt: z.string().optional(),
+  notifiedAt: z.string().optional(),
   /** Why the node failed, was declined, cancelled or skipped. */
   reason: z.string().optional(),
   runId: z.string().optional(),
@@ -236,11 +243,15 @@ export const RoutineNodeStateSchema = z.object({
 export type RoutineNodeState = z.infer<typeof RoutineNodeStateSchema>;
 export type RoutineNodeStates = Record<string, RoutineNodeState>;
 
-/** Something that stops a graph from going live or being tested, on the node it belongs to. */
+/**
+ * Something that stops a graph from going live or being tested, on the node it belongs to; a
+ * warning (a tool nothing here can run yet) never stops it.
+ */
 export const RoutineGraphIssueSchema = z.object({
   nodeId: z.string(),
-  code: z.enum(["unreachable", "blank", "bot", "email_sender", "reference"]),
+  code: z.enum(["unreachable", "blank", "bot", "email_sender", "reference", "tool"]),
   message: z.string(),
+  warning: z.literal(true).optional(),
 });
 export type RoutineGraphIssue = z.infer<typeof RoutineGraphIssueSchema>;
 

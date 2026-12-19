@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import type { RoutineChainDeps } from "@rakazo/adapters";
-import { chainRunView, stopChainRun } from "@rakazo/adapters";
+import { chainRunView, routineToolWarnings, stopChainRun } from "@rakazo/adapters";
 import type { Actor, RoutineChainEvent, RoutineGraph, RoutineStep } from "@rakazo/contracts";
 import {
   RoutineChainEventSchema,
@@ -103,6 +103,17 @@ export async function graphTestEvent(
   return routineSampleEvent(trigger ?? "manual");
 }
 
+/** What the routine editor reads to tell which built-ins a bot's steps can run here. */
+export function toolConnectionDeps(deps: RouterContext["deps"]) {
+  return {
+    prisma: deps.prisma,
+    inboundEmailDomain: deps.env.inboundEmailDomain,
+    emailSend: Boolean(deps.botEmail),
+    phoneCalls: deps.phoneCalls,
+    deploymentLabs: deps.env.deploymentLabs,
+  };
+}
+
 export function routineGraphRoutes(
   ctx: RouterContext,
   helpers: {
@@ -145,7 +156,10 @@ export function routineGraphRoutes(
       graph,
       draftGraph,
       layout: { ...routineGraphLayout(current), ...stored },
-      issues: routineGraphIssues(current, { usableBotIds: await usableBotIds(actor), triggers }),
+      issues: [
+        ...routineGraphIssues(current, { usableBotIds: await usableBotIds(actor), triggers }),
+        ...(await routineToolWarnings(toolConnectionDeps(deps), routine.spaceId, current)),
+      ],
       outputs: Object.fromEntries(
         current.nodes.map((node) => {
           const outputs = routineNodeOutputs(node, triggers);
