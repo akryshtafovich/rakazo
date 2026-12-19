@@ -229,6 +229,50 @@ describeGraphs("routine graphs through the API", () => {
     expect(run.nodes?.x?.status).toBe("waiting");
   });
 
+  it("says which step tools can run here, and warns of one that cannot without blocking", async () => {
+    type StepTool = { name: string; available?: boolean; missing?: string; effect?: string };
+    const tools = await rpc<StepTool[]>(app, cookie, "routines/stepTools", { botId });
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
+    // The bot is in no group and has no email address.
+    expect(byName.get("post_to_group")).toMatchObject({
+      available: false,
+      missing: "connection",
+      effect: "changes",
+    });
+    expect(byName.get("read_email")).toMatchObject({ available: false, missing: "connection" });
+    expect(byName.get("web_search")).toMatchObject({ available: true, effect: "reads" });
+    expect(byName.get("web_search")?.missing).toBeUndefined();
+
+    const routine = await rpc<Routine>(app, cookie, "routines/createDraft", {
+      botId,
+      crons: ["0 8 * * *"],
+      name: "Post it",
+      graph: graphOf(
+        [
+          {
+            id: "p",
+            name: "",
+            kind: "action",
+            botId,
+            tool: "post_to_group",
+            args: { group_name: "Team", message: "Hi" },
+            askFirst: false,
+          },
+        ],
+        [["start", "p"]],
+      ),
+    });
+    const editor = await rpc<Editor>(app, cookie, "routines/graph", { routineId: routine.id });
+    expect(editor.issues).toEqual([
+      { nodeId: "p", code: "tool", message: "This bot is in no group", warning: true },
+    ]);
+    const run = await rpc<RoutineChainRun>(app, cookie, "routines/test", {
+      routineId: routine.id,
+      version: "draft",
+    });
+    expect(run.trigger).toBe("test");
+  });
+
   it("runs a member's graph only with bots they may use", async () => {
     const { spaceId } = await db().bot.findUniqueOrThrow({
       where: { id: botId },

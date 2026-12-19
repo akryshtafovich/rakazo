@@ -3,11 +3,11 @@ import { routineWakeupJob } from "@rakazo/adapter-kit";
 import type { RoutineChainDeps } from "@rakazo/adapters";
 import {
   answerChainRun,
-  builtinAgentTools,
   chainRunView,
   connectedContextFor,
   graphRunWaiting,
   parseRoutineWatch,
+  routineStepTools,
   startChainRun,
   startGraphRun,
 } from "@rakazo/adapters";
@@ -23,7 +23,6 @@ import {
   ClientError,
   dedupeRoutineNodeNames,
   legacyRoutineChain,
-  routineAction,
   routineChainIssues,
   routineGraphSteps,
 } from "@rakazo/core";
@@ -37,6 +36,7 @@ import {
   isGraphRoutine,
   routineGraphOf,
   routineGraphRoutes,
+  toolConnectionDeps,
   usableBotIdsOf,
 } from "./routine-graphs.js";
 
@@ -130,39 +130,15 @@ export function routineChainRoutes(ctx: RouterContext, createRoutine: CreateRout
           archivedAt: null,
           ...visibleBotWhere(actor.userId, isOwner),
         },
-        select: { id: true, disabledBuiltinTools: true },
+        select: { id: true, spaceId: true, userId: true, disabledBuiltinTools: true },
       });
       if (!bot) throw new ORPCError("NOT_FOUND");
-      const off = new Set(bot.disabledBuiltinTools);
-      const own = builtinAgentTools
-        .filter((tool) => !off.has(tool.name))
-        .map((tool) => ({ ...tool, app: false }));
       const apps = await deps.connectors.discoverTools({
         ...connectionContext(actor, "routines.stepTools", context.signal),
         botId: bot.id,
         ...(await connectedContextFor(deps.prisma, actor)),
       });
-      return [
-        ...own,
-        ...apps.filter((tool) => !tool.batch).map((tool) => ({ ...tool, app: true })),
-      ].map((tool) => {
-        const action = tool.app ? undefined : routineAction(tool.name);
-        return {
-          name: tool.name,
-          description: tool.description,
-          readOnly: tool.explicitApproval ? false : tool.readOnly,
-          app: tool.app,
-          inputSchema: tool.inputSchema,
-          ...(action
-            ? {
-                label: action.label,
-                group: action.group,
-                fields: [...action.fields],
-                outputs: [...action.outputs],
-              }
-            : {}),
-        };
-      });
+      return routineStepTools(toolConnectionDeps(deps), bot, apps);
     }),
     createDraft: authed.routines.createDraft.handler(async ({ context, input }) => {
       const { steps, graph, ...settings } = input;

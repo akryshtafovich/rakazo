@@ -13,8 +13,14 @@ import {
   RoutineNodeStateSchema,
   RoutineStepSchema,
   RoutineStepStateSchema,
+  routineGraphOrder,
 } from "@rakazo/contracts";
-import { findRoutineStep, routineGraphSteps, routineResultBefore } from "@rakazo/core";
+import {
+  allRoutineSteps,
+  findRoutineStep,
+  routineGraphSteps,
+  routineResultBefore,
+} from "@rakazo/core";
 import * as z from "zod";
 
 const StepsSchema = z.array(RoutineStepSchema);
@@ -90,13 +96,15 @@ export function chainRunView(row: {
   finishedAt: Date | null;
   graph?: unknown;
 }): RoutineChainRun {
+  const event = RoutineChainEventSchema.parse(row.startEvent);
   const base = {
     id: row.id,
     routineId: row.routineId,
     version: row.version,
     status: row.status as RoutineChainRunStatus,
     test: row.test,
-    event: RoutineChainEventSchema.parse(row.startEvent),
+    event,
+    trigger: row.test ? ("test" as const) : event.kind,
     createdAt: row.createdAt.toISOString(),
     finishedAt: row.finishedAt?.toISOString() ?? null,
   };
@@ -109,8 +117,11 @@ export function chainRunView(row: {
       const found = byId.get(id);
       if (found && found.kind !== "start") state[id] = stepState(found, node);
     }
+    const order = routineGraphOrder(graph) ?? graph.nodes.map((node) => node.id);
+    const failedNodeId = order.find((id) => nodes[id]?.status === "failed");
     return {
       ...base,
+      ...(failedNodeId ? { failedNodeId } : {}),
       steps: routineGraphSteps(graph),
       state,
       waiting: graphRunWaiting(graph, nodes)[0] ?? null,
@@ -131,8 +142,12 @@ export function chainRunView(row: {
     };
   const state = StatesSchema.parse(row.state);
   const waitingStep = row.waitingStepId ? findRoutineStep(steps, row.waitingStepId) : undefined;
+  const failedNodeId = allRoutineSteps(steps).find(
+    (step) => state[step.id]?.status === "failed",
+  )?.id;
   return {
     ...base,
+    ...(failedNodeId ? { failedNodeId } : {}),
     steps,
     state,
     waiting:

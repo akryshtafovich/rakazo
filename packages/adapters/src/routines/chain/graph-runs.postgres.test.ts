@@ -5,7 +5,13 @@ import { ROUTINE_GRAPH_STEPS_SENTINEL, RoutineGraphSchema } from "@rakazo/contra
 import { routineActionTestOutput } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { asSystem, createDb, provisionMessagingIdentity, runAsSystem } from "@rakazo/db";
+import {
+  asSystem,
+  createDb,
+  createThreadMessageInTransaction,
+  provisionMessagingIdentity,
+  runAsSystem,
+} from "@rakazo/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { chainRunView } from "./chain-run-view.js";
 import {
@@ -15,6 +21,7 @@ import {
   settleChainStep,
 } from "./chain-runs.js";
 import { runApprovalTrigger } from "./chain-step-trust.js";
+import { holdRoutineActionForApproval, resumeHeldRoutineAction } from "./graph-run-approvals.js";
 import { answerGraphNode, stopGraphRun } from "./graph-run-owner.js";
 import {
   createGraphRun,
@@ -259,6 +266,8 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       status: "waiting",
       output: { text: "Two open tickets; the status page is green." },
     });
+    const check = row.states.check!;
+    expect(Date.parse(check.expiresAt!) - Date.parse(check.startedAt!)).toBe(7 * 24 * 3_600_000);
     expect(row.status).toBe("running");
 
     await expect(
@@ -325,6 +334,7 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     expect(row.states.m?.status).toBe("blocked");
     expect(await nodeRuns(id, "m")).toHaveLength(0);
     expect(row.status).toBe("failed");
+    expect(chainRunView(row)).toMatchObject({ trigger: "manual", failedNodeId: "a" });
   });
 
   it("starts the next node from the backup job after a crash between a settle and its advance", async () => {
@@ -584,6 +594,7 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       const [nodeRun] = await nodeRuns(id, nodeId);
       await keepRoutineActionOutput(system, nodeRun!, routineActionTestOutput(tool), {
         summary: `Would run ${tool}`,
+        preview: { text: "Title: From a test", to: tool },
       });
       await finishNode(id, nodeId, { text: `Would run ${tool}` });
     }
@@ -592,6 +603,7 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       status: "done",
       stub: true,
       summary: "Would run ticket_create",
+      preview: { text: "Title: From a test", to: "ticket_create" },
       output: { ticket: { ref: "[Ticket number]", title: "[Title]", status: "[Status]" } },
     });
     expect(row.states.app).toMatchObject({ status: "done", stub: true, output: {} });
@@ -809,6 +821,106 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
       status: "failed",
       reason: "This step ran on a server that could not take it",
     });
+  });
+
+  it("keeps what a test's send would have sent, and tells the owner an Ask me waits", async () => {
+    const notified = {
+      ...deps,
+      events: { ...deps.events, publishChatAlert: vi.fn(async () => undefined) },
+    } as RoutineChainDeps;
+    const { row: routine, graph } = await graphRoutine(
+      [
+        start,
+        {
+          id: "post",
+          name: "Send",
+          kind: "send",
+          to: "chat",
+          title: "Note",
+          text: "{{start.text}}",
+        },
+        { id: "ask", name: "Ask me", kind: "ask", show: "Go?", question: "Go?" },
+      ],
+      [line("start", "post"), line("start", "ask")],
+    );
+    const id = await startGraphRun(notified, {
+      routine,
+      graph,
+      version: 1,
+      test: true,
+      event: { kind: "manual", text: "Hello there" },
+    });
+    const row = await chain(id);
+    expect(row.states.post).toMatchObject({
+      status: "done",
+      stub: true,
+      preview: { title: "Note", text: "Hello there", to: "your chat" },
+    });
+    expect(row.states.ask?.notifiedAt).toBeDefined();
+    expect(chainRunView(row).trigger).toBe("test");
+    // Nothing was posted in the chat.
+    const posted = await system.message.findMany({
+      where: { threadId: identity.threadId, role: "bot", runId: null },
+    });
+    expect(JSON.stringify(posted.map((message) => message.blocks))).not.toContain("Hello there");
+  });
+
+  it("shows an action held for approval as waiting, answers it, and runs it on", async () => {
+    const answerRunInput = vi.fn(async () => true);
+    const owner = { ...deps, events: { ...deps.events, answerRunInput } } as RoutineChainDeps;
+    const id = await run(
+      [
+        start,
+        {
+          id: "create",
+          name: "Create a ticket",
+          kind: "action",
+          botId: identity.botId,
+          tool: "ticket_create",
+          args: { title: "Held" },
+          askFirst: true,
+        },
+      ],
+      [line("start", "create")],
+    );
+    const [nodeRun] = await nodeRuns(id, "create");
+    // The pause wrote the approval card as the step run's newest message.
+    const card = await system.$transaction((tx) =>
+      createThreadMessageInTransaction(tx, {
+        threadId: nodeRun!.threadId,
+        role: "bot",
+        botId: identity.botId,
+        runId: nodeRun!.id,
+        blocks: [{ kind: "text", text: "Create a ticket?" }],
+      }),
+    );
+    await holdRoutineActionForApproval(deps, nodeRun!);
+    let row = await chain(id);
+    expect(row.states.create).toMatchObject({ status: "waiting", approval: { id: card.id } });
+    expect(row.status).toBe("running");
+
+    await expect(
+      answerGraphNode(owner, {
+        chainRunId: id,
+        nodeId: "create",
+        userId: identity.userId,
+        yes: true,
+      }),
+    ).resolves.toEqual({ alreadyAnswered: false });
+    expect(answerRunInput).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: nodeRun!.id, messageId: card.id, answer: "allow" }),
+    );
+
+    // The run resumes: the node runs again, then ends with the call's output.
+    await expect(routineToolStepCall(system, nodeRun!)).resolves.toMatchObject({ held: true });
+    await resumeHeldRoutineAction(deps, nodeRun!);
+    row = await chain(id);
+    expect(row.states.create?.status).toBe("running");
+    expect(row.states.create?.approval).toBeUndefined();
+    await finishNode(id, "create", { text: "Created", output: { ticket: { ref: 7 } } });
+    row = await chain(id);
+    expect(row.states.create).toMatchObject({ status: "done", output: { ticket: { ref: 7 } } });
+    expect(row.status).toBe("completed");
   });
 
   it("judges a graph node's run of a chain started from outside as a webhook run", async () => {

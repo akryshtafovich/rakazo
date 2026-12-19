@@ -235,6 +235,11 @@ export const routinesRpc = {
           group: z.string().optional(),
           fields: z.array(z.object({ name: z.string(), label: z.string() })).optional(),
           outputs: z.array(z.object({ path: z.string(), label: z.string() })).optional(),
+          /** False when it needs something this install or bot has not connected. */
+          available: z.boolean().optional(),
+          missing: z.literal("connection").optional(),
+          /** Whether a call reads or changes something; absent when unknown. */
+          effect: z.enum(["reads", "changes"]).optional(),
         }),
       ),
     ),

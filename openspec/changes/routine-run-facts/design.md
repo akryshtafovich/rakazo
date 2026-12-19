@@ -57,8 +57,8 @@ step text limit.
 `selectBuiltinToolsForRun` today drops `read_email`/`delete_email` without a mailbox,
 `send_email` without a mailbox and a sender, `workspace_calendar` without the calendar,
 `place_call` without phone calling and `post_to_group` without another group. Those five gates
-move into one exported table, `TOOL_CONNECTIONS` in `run-tool-selection.ts`: each entry names the
-fact it needs and the message an editor shows. Tool selection reads the table with the run's
+move into one table, `TOOL_CONNECTIONS` in `runs/tools/tool-connections.ts`: each entry names
+the fact it needs and the message an editor shows. Tool selection reads the table with the run's
 facts; `stepTools` reads it with the install's and bot's facts: the bot has an email address,
 this server sends mail, the bot owner's calendar lab, phone calling enabled for the space with a
 realtime voice connection, and the bot in a group. Run-only conditions (owner's own chat, a

@@ -52,6 +52,7 @@ import {
   routineRunToolUnavailableReason,
 } from "./run-tool-selection.prompt.js";
 import { USER_COMPUTER_SCREEN_TOOLS, USER_COMPUTER_TOOLS } from "./run-tools-user-computer.js";
+import { toolConnectionMissing } from "./tool-connections.js";
 
 export const READ_ONLY_AGENT_TOOLS = new Set([
   "computer_observe",
@@ -102,9 +103,6 @@ const OWN_PROMPT_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "web_fetch",
   "ask_user",
 ]);
-
-/** The bot's own inbox, offered only in its owner's runs outside groups and channels. */
-const EMAIL_INBOX_TOOL_NAMES = new Set(["read_email", "delete_email"]);
 
 /** Offered only when the collections lab is enabled. */
 const COLLECTION_TOOL_NAMES = new Set(["collections", "save_collection"]);
@@ -344,7 +342,14 @@ export function selectBuiltinToolsForRun(options: {
       // Alone in its Space a bot has nobody to message. A bot it creates gets its first task
       // from spawn_bot, and its reply starts a run that offers message_bot.
       (options.hasTeammates !== false || tool.name !== "message_bot") &&
-      (options.hasGroups === true || tool.name !== "post_to_group") &&
+      // The bot's own inbox is offered only in its owner's runs outside groups and channels.
+      !toolConnectionMissing(tool.name, {
+        mailbox: emailMailbox,
+        emailSend: options.emailSend,
+        calendar: options.calendarEnabled,
+        placeCalls: options.placeCallsEnabled,
+        groups: options.hasGroups,
+      }) &&
       // Outside a group a handoff names one of the bot's groups, so it needs a group the bot is in
       // or can create.
       (Boolean(options.groupId) ||
@@ -355,12 +360,9 @@ export function selectBuiltinToolsForRun(options: {
       (options.privateChat || tool.name !== "suggest_team_learning") &&
       (options.ticketBoardEnabled ||
         (tool.name !== "board_tickets" && !tool.name.startsWith("ticket_"))) &&
-      (options.calendarEnabled || tool.name !== "workspace_calendar") &&
       (options.collectionsEnabled || !COLLECTION_TOOL_NAMES.has(tool.name)) &&
       (!isBackgroundRunTrigger(options.trigger) || !BACKGROUND_DROPPED_TOOL_NAMES.has(tool.name)) &&
       (options.voiceCall || tool.name !== "end_call") &&
-      (emailMailbox || !EMAIL_INBOX_TOOL_NAMES.has(tool.name)) &&
-      ((emailMailbox && options.emailSend) || tool.name !== "send_email") &&
       (emailClaimOffered || tool.name !== "claim_email_address") &&
       (options.userComputer || tool.name !== "user_computer_shell") &&
       (options.userComputer || options.userComputerScreen || tool.name !== "user_computer_list") &&
@@ -369,7 +371,6 @@ export function selectBuiltinToolsForRun(options: {
       (options.routineItemsEnabled || tool.name !== ROUTINE_ITEMS_TOOL) &&
       ((options.phoneCallsEnabled && ownChatRun && !options.voiceCall) ||
         tool.name !== "call_user") &&
-      (options.placeCallsEnabled || tool.name !== "place_call") &&
       (options.readPhoneCallsEnabled || tool.name !== "read_phone_call") &&
       (options.historyRetrievalEnabled ||
         !["search_history", "read_history"].includes(tool.name)) &&

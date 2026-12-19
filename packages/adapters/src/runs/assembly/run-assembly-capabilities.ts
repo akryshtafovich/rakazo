@@ -96,6 +96,7 @@ import {
   USER_COMPUTER_SHELL_TOOL,
   userComputerOwner,
 } from "../tools/run-tools-user-computer.js";
+import { botHasGroup } from "../tools/tool-connections.js";
 import {
   modelCreditBillingEnabled,
   resolvedModelRunFields,
@@ -802,17 +803,10 @@ export async function selectRunTools(
           orderBy: { createdAt: "asc" },
           take: BOT_DIRECTORY_LIMIT,
         });
-  // Another group the bot belongs to, which post_to_group can post into.
-  const otherGroups = await deps.prisma.chatGroup.findMany({
-    where: {
-      spaceId: run.spaceId,
-      archivedAt: null,
-      thread: { isNot: null },
-      members: { some: { botId: bot.id } },
-      ...(conversationThread.groupId ? { id: { not: conversationThread.groupId } } : {}),
-    },
-    select: { id: true },
-    take: 1,
+  const hasGroups = await botHasGroup(deps.prisma, {
+    spaceId: run.spaceId,
+    botId: bot.id,
+    exceptGroupId: conversationThread.groupId,
   });
   const builtins = [
     ...selectBuiltinToolsForRun({
@@ -867,7 +861,7 @@ export async function selectRunTools(
       fleetManagement: bot.fleetManagement,
       createBotsAllowed: await mayCreateBots(deps.prisma, run),
       hasTeammates: teammates.length > 0,
-      hasGroups: otherGroups.length > 0,
+      hasGroups,
       privateChat: Boolean(privateMemberUserId),
       followUpFromUser: sourceMessage?.role === "user",
       userComputer: userComputerShell,

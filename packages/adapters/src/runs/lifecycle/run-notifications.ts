@@ -134,18 +134,18 @@ export async function notifyRun(
   },
   message: NotificationMessage,
   options: { retryOnFailure?: boolean } = {},
-) {
+): Promise<boolean> {
   if (
     (!deps.notifications && !deps.events.publishChatAlert) ||
     (isBackgroundRunTrigger(run.trigger) && message.kind !== "help" && message.kind !== "takeover")
   )
-    return;
+    return false;
   if (run.trigger === BACKGROUND_HELPER_TRIGGER && run.sourceMessageId) {
     const card = await deps.prisma.message.findFirst({
       where: { id: run.sourceMessageId, botId: run.botId, thread: { spaceId: run.spaceId } },
       select: { threadId: true },
     });
-    if (!card) return;
+    if (!card) return false;
     run = { ...run, threadId: card.threadId };
     message = { ...message, threadId: card.threadId };
   }
@@ -155,7 +155,7 @@ export async function notifyRun(
     getLogger().error("notification preference lookup", error);
     return null;
   });
-  if (!notice?.enabled) return;
+  if (!notice?.enabled) return false;
   // A reply is news to everyone in the Space. Only the person whose run it is can answer its
   // questions, take its screen, or fix what made it fail, and a reply to another bot is theirs.
   const rawRecipients = notice.privateTo
@@ -173,7 +173,7 @@ export async function notifyRun(
     notice.bot,
     rawRecipients,
   );
-  if (!recipients.length) return;
+  if (!recipients.length) return false;
   await deliverChatNotice(deps, {
     spaceId: run.spaceId,
     recipients,
@@ -183,6 +183,7 @@ export async function notifyRun(
     bot: notice.bot,
     retryOnFailure: options.retryOnFailure,
   });
+  return true;
 }
 
 /**
