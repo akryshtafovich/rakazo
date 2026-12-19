@@ -24,7 +24,7 @@ has a page for that connection. Start SHALL NOT be in the menu, and no raw tool 
 - **THEN** "Read email" is under "Not connected yet" with Connect, and picking it adds nothing
 
 ### Requirement: References show as named chips
-A reference in a field SHALL show as a chip reading "<step> · <field>", the step's name muted.
+A reference in a field SHALL show as a chip with the step's name, muted, followed by the field.
 "Insert a result" SHALL offer the declared output fields of the step's ancestors only. The panel
 SHALL list what the step passes on: its own declared outputs.
 
@@ -116,7 +116,7 @@ SHALL open tidied.
 The header SHALL show the routine's name, an on/off switch with "On, next run <day and time>" in
 the owner's locale and time zone (or "Off"), Steps and Runs tabs, and, only while the draft
 differs from what is live, "Edited, not published" with Publish as the one primary button. Test
-and a menu (Discard changes, Run now, Rename, Delete) SHALL follow.
+and a menu (Discard changes, Run now, Delete) SHALL follow.
 
 #### Scenario: Edited live routine
 - **GIVEN** a live routine with a draft

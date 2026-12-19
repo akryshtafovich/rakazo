@@ -1,11 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
-import type { RoutineNode, RoutineNodeKind, RoutineNodeStatus } from "@rakazo/contracts";
+import type { RoutineNode, RoutineNodeKind } from "@rakazo/contracts";
 import type { LucideIcon } from "lucide-react";
-import { CircleHelp, Play, Send, Sparkles, Split, Zap } from "lucide-react";
+import { CircleHelp, Clock, Send, Sparkles, Split, Zap } from "lucide-react";
 import type { JoinRefusal } from "./canvas-edit";
 
 export const KIND_ICON: Record<RoutineNodeKind, LucideIcon> = {
-  start: Play,
+  start: Clock,
   bot: Sparkles,
   action: Zap,
   condition: Split,
@@ -18,34 +18,21 @@ type SendTo = Extract<RoutineNode, { kind: "send" }>["to"];
 export function useCanvasWords() {
   const { t } = useLingui();
   return {
-    kind: (kind: RoutineNodeKind) =>
+    /** What adding a step of each kind does, as the add-step menu offers it. */
+    verb: (kind: Exclude<RoutineNodeKind, "start" | "action">) =>
       ({
-        start: t`Start`,
-        bot: t`Bot`,
-        action: t`Action`,
-        condition: t`Condition`,
-        ask: t`Ask me`,
-        send: t`Send`,
+        bot: t`Ask a bot to do something`,
+        ask: t`Ask me to approve`,
+        condition: t`Branch on a condition`,
+        send: t`Send a message`,
       })[kind],
     sendTarget: (to: SendTo) =>
       ({
         chat: t`Post in my chat`,
+        notify: t`Push notification`,
         email_owner: t`Email me`,
         email_sender: t`Reply to the sender`,
-        notify: t`Notify me`,
       })[to],
-    status: (status: RoutineNodeStatus) =>
-      ({
-        pending: t`Not started`,
-        running: t`Working…`,
-        waiting: t`Waiting for you`,
-        done: t`Done`,
-        skipped: t`Skipped`,
-        blocked: t`Not reached`,
-        failed: t`Failed`,
-        declined: t`You said no`,
-        cancelled: t`Stopped`,
-      })[status],
     refusal: (refusal: JoinRefusal) =>
       ({
         "into-start": t`Nothing can lead into Start`,

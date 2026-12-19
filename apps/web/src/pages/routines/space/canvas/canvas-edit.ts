@@ -7,6 +7,7 @@ import type {
 } from "@rakazo/contracts";
 import { routineGraphOrder } from "@rakazo/contracts";
 import { dedupeRoutineNodeNames } from "@rakazo/core";
+import { placeBelow } from "./canvas-layout";
 
 /** What the canvas edits: the graph, and where each of its steps sits. */
 export type CanvasDraft = { graph: RoutineGraph; layout: RoutineGraphLayout };
@@ -147,13 +148,12 @@ export function deleteEdges(draft: CanvasDraft, ids: readonly string[]): CanvasD
     : { ...draft, graph: { ...draft.graph, edges } };
 }
 
-/** A copy of a step beside it, unjoined, its name made unique. Start is not copied. */
+/** A copy of a step under it, unjoined, its name made unique. Start is not copied. */
 export function duplicateNode(draft: CanvasDraft, id: string): CanvasDraft {
   const node = draft.graph.nodes.find((item) => item.id === id);
   if (!node || node.kind === "start") return draft;
   const copy = { ...structuredClone(node), id: randomId(node.id.charAt(0)) };
-  const at = draft.layout[id] ?? { x: 0, y: 0 };
-  return addNode(draft, copy, { x: at.x + 40, y: at.y + 60 });
+  return addNode(draft, copy, placeBelow(draft.layout, id));
 }
 
 export function updateNode(draft: CanvasDraft, node: RoutineNode): CanvasDraft {

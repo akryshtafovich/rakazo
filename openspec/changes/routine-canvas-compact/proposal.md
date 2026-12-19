@@ -24,7 +24,7 @@ to make the builder read first and edit second.
   A routine with no saved layout opens tidied.
 - The header holds the routine's name, an on/off switch with the next run ("On, next run Monday
   8:30") or "Off", Steps and Runs tabs, "Edited, not published" with Publish when the draft
-  differs from what is live, Test, and a menu with Discard changes, Run now, Rename and Delete.
+  differs from what is live, Test, and a menu with Discard changes, Run now and Delete; the name is edited in place.
 - The add-step menu starts with verbs ("Ask a bot to do something", "Ask me to approve", "Branch
   on a condition", "Send a message"), then actions grouped as the server groups them. Tools the
   server marks unavailable are listed under "Not connected yet", greyed, with Connect where the
