@@ -2,7 +2,7 @@ import type { RoutineEdge, RoutineGraph, RoutineNode } from "@rakazo/contracts";
 import { routineGraphLayout } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import { blankNode } from "./canvas-edit";
-import { clearSpot, insertBetween, neverPlaced, placeBelow, tidyLayout } from "./canvas-layout";
+import { clearSpot, insertBetween, needsTidy, placeBelow, tidyLayout } from "./canvas-layout";
 
 const start: RoutineNode = { id: "start", name: "Start", kind: "start" };
 const bot = (id: string) => ({ ...blankNode("bot", { botId: "b1" }, id), name: id });
@@ -71,8 +71,15 @@ describe("placing a new step", () => {
   });
 });
 
-it("tells the server's made-up positions from saved ones", () => {
+it("tidies the server's made-up positions but keeps saved ones", () => {
   const graph: RoutineGraph = { nodes: [start, bot("a")], edges: [line("start", "a")] };
-  expect(neverPlaced(graph, routineGraphLayout(graph))).toBe(true);
-  expect(neverPlaced(graph, tidyLayout(graph))).toBe(false);
+  expect(needsTidy(graph, routineGraphLayout(graph))).toBe(true);
+  expect(needsTidy(graph, tidyLayout(graph))).toBe(false);
+});
+
+it("tidies a saved layout whose line enters a step not below the one it leaves", () => {
+  const graph: RoutineGraph = { nodes: [start, bot("a")], edges: [line("start", "a")] };
+  expect(needsTidy(graph, { start: { x: 0, y: 0 }, a: { x: 320, y: 0 } })).toBe(true);
+  expect(needsTidy(graph, { start: { x: 0, y: 0 }, a: { x: 320, y: 40 } })).toBe(true);
+  expect(needsTidy(graph, { start: { x: 0, y: 0 }, a: { x: 320, y: 56 } })).toBe(false);
 });

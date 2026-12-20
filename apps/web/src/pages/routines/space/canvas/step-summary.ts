@@ -75,11 +75,10 @@ export function stepSummary(node: RoutineNode, context: SummaryContext): string 
     case "condition":
       return firstLine(node.question);
     case "ask": {
-      // Its question is often its name too; then it says whose work it shows.
       const question = firstLine(node.question);
-      if (question && question !== node.name) return question;
+      if (question) return question;
       const refs = referredTo(node.show, context, true);
-      return refs.length ? t`Shows you ${listed(refs)}` : question;
+      return refs.length ? t`Shows you the result of ${listed(refs)}` : "";
     }
     case "send": {
       const refs = referredTo(node.text, context);

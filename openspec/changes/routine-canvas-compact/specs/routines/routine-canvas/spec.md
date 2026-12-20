@@ -89,13 +89,17 @@ whose tool's effect is `changes`.
 - **GIVEN** a Bot whose task refers to the Tickets of one step and the Results of another
 - **THEN** its step reads "From Tickets and Results"
 
+#### Scenario: Ask me summary
+- **GIVEN** an Ask me with the question "Send this brief?" that shows the result of "Write the brief"
+- **THEN** its step reads "Send this brief?", and without a question it reads "Shows you the result
+  of Write the brief"
+
 ### Requirement: New steps never land on top of others
 A step added from the "+" on a line SHALL sit between that line's ends, and the steps below SHALL
 move down when there is no room. A step added from the "+" under a step or from the add menu SHALL
 sit below the selected step, else the last one, moved aside past any step it would cover. "Tidy
 up" SHALL lay the graph out top to bottom in layers, parallel steps side by side and a
-Condition's Yes before its No, and save the positions. A routine whose positions were never saved
-SHALL open tidied.
+Condition's Yes before its No, and save the positions.
 
 #### Scenario: Insert shifts what is below
 - **GIVEN** A directly above B, one layer apart
@@ -111,6 +115,17 @@ SHALL open tidied.
 - **GIVEN** Start leading to two steps that both lead to a third
 - **WHEN** the owner tidies up
 - **THEN** Start is on top, the two steps side by side under it, and the third under both
+
+### Requirement: A routine without usable positions opens tidied
+A routine whose positions were never saved, or whose saved positions put a step that a line enters
+less than one step's height below the step the line leaves (a layout from the old left-to-right
+canvas), SHALL open tidied. The tidied positions SHALL be saved only once the owner moves a step or
+tidies up.
+
+#### Scenario: A left-to-right layout opens tidied
+- **GIVEN** a saved layout with Start at the left and the step it leads to beside it at the same height
+- **WHEN** the owner opens the routine
+- **THEN** the steps show tidied top to bottom, and nothing is saved until the owner moves or tidies
 
 ### Requirement: The header says whether it runs and what is not live
 The header SHALL show the routine's name, an on/off switch with "On, next run <day and time>" in

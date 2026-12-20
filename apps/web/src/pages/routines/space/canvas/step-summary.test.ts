@@ -76,10 +76,9 @@ it("reads a condition and an ask me by their question, and a send by what it sen
   const check = { ...blank("condition"), question: "Is anything blocked?" };
   expect(stepSummary(check, { graph, outputs })).toBe("Is anything blocked?");
   const ask = { ...blank("ask"), show: "{{tickets.tickets}}" };
-  expect(stepSummary(ask, { graph, outputs })).toBe("Shows you Find tickets");
-  expect(stepSummary({ ...ask, question: "Send this?" }, { graph, outputs })).toBe("Send this?");
+  expect(stepSummary(ask, { graph, outputs })).toBe("Shows you the result of Find tickets");
   const named = { ...ask, name: "Send this?", question: "Send this?" };
-  expect(stepSummary(named, { graph, outputs })).toBe("Shows you Find tickets");
+  expect(stepSummary(named, { graph, outputs })).toBe("Send this?");
   const send = { ...blank("send"), text: "{{web.results}}" };
   expect(stepSummary(send, { graph, outputs })).toBe("Results");
 });
