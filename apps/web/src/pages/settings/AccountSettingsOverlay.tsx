@@ -49,7 +49,6 @@ import { TrustedLinkSitesSettings } from "../../components/settings/TrustedLinkS
 import { authClient } from "../../lib/auth/auth";
 import { fetchAuthCapabilities } from "../../lib/auth/auth-capabilities";
 import { usePasskeysSupported } from "../../lib/auth/passkeys";
-import { toolActivityPreference } from "../../lib/chat/tool-activity-preference";
 import { composerEnterToSendPreference } from "../../lib/composer/composer-enter-to-send-pref";
 import { getActiveUiLocale, setUiLocale } from "../../lib/locale/i18n";
 import { keepTimezone } from "../../lib/locale/kept-timezone";
@@ -147,7 +146,6 @@ export function GeneralSettingsPanels({
   const localeRequestRef = useRef(0);
   const sidebarDensity = botsSidebarDensityPreference.use();
   const sidebarDensityLabelId = useId();
-  const showToolActivity = toolActivityPreference.use();
   const enterToSend = composerEnterToSendPreference.use();
   const loadRemoteImages = remoteImagesPreference.use();
   const timezoneId = useId();
@@ -425,24 +423,11 @@ export function GeneralSettingsPanels({
           onCheckedChange={(checked) => composerEnterToSendPreference.set(checked)}
         />
         <SettingsSwitchRow
-          label={<Trans>Model picker in chat</Trans>}
-          data-testid="composer-model-picker-toggle"
-          checked={chat.composerModelPicker}
-          disabled={chatSaveDisabled}
-          onCheckedChange={(checked) => changeChatPreference("composerModelPicker", checked)}
-        />
-        <SettingsSwitchRow
           label={<Trans>Stream replies</Trans>}
           data-testid="response-streaming-toggle"
           checked={chat.streamReplies}
           disabled={chatSaveDisabled}
           onCheckedChange={(checked) => changeChatPreference("streamReplies", checked)}
-        />
-        <SettingsSwitchRow
-          label={<Trans>Show tool activity and thinking</Trans>}
-          data-testid="tool-activity-toggle"
-          checked={showToolActivity}
-          onCheckedChange={(checked) => toolActivityPreference.set(checked)}
         />
         <SettingsSwitchRow
           label={<Trans>Load web images automatically</Trans>}

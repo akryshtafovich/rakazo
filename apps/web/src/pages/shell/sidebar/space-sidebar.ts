@@ -7,6 +7,9 @@ type SidebarChat = {
   pinned: boolean;
   sectionId: string | null;
   snoozedUntil?: string | null;
+  updatedAt?: string;
+  /** Set while the bot waits on this person. */
+  needsYou?: { since: string } | null;
 };
 
 type SidebarSpace<TBot extends SidebarChat, TGroup extends SidebarChat> = {
@@ -51,13 +54,16 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
       [
         ...visibleBots.map((chat) => ({ kind: "bot" as const, chat })),
         ...visibleGroups.map((chat) => ({ kind: "group" as const, chat })),
-      ].map((item) => ({
-        ...item,
-        id: item.chat.id,
-        pinned: item.chat.pinned,
-        sectionId: item.chat.sectionId,
-        woke: chatWoke(item.chat, now),
-      })),
+      ]
+        // Newest first within each list.
+        .sort((a, b) => (b.chat.updatedAt ?? "").localeCompare(a.chat.updatedAt ?? ""))
+        .map((item) => ({
+          ...item,
+          id: item.chat.id,
+          pinned: item.chat.pinned,
+          sectionId: item.chat.sectionId,
+          woke: chatWoke(item.chat, now),
+        })),
       space.botSections,
       { labels },
     );
@@ -92,10 +98,12 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
     const firstHeader = Math.max(listIndex, 0);
     const sections = headed.map((group, index) => {
       const untitledTiles = group.key === "pinned" && index !== firstHeader;
-      // The first header needs a title so it can host the Space settings button.
+      // Only several Spaces name theirs, or a lone one shared with guests, which says so on it.
+      // A lone Space's settings are in the account menu.
+      const named = showSpaceNames || (space.hasGuests === true && index === firstHeader);
       const title = untitledTiles
         ? null
-        : showSpaceNames || (index === firstHeader && !group.title)
+        : named && (showSpaceNames || !group.title)
           ? space.name
           : group.title;
       return {
@@ -113,7 +121,7 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
         emptySpaceId: undefined as string | undefined,
         spaceId: space.id,
         spaceName: space.name,
-        canOpenSpaceSettings: index === firstHeader,
+        canOpenSpaceSettings: named && index === firstHeader,
       };
     });
     if (sections.length > 0) return sections;
@@ -215,4 +223,62 @@ export function unifiedSidebarGroups<
     });
   }
   return [...result, ...separate].sort((a, b) => Number(b.tiles) - Number(a.tiles));
+}
+
+/**
+ * Chats whose bot waits on this person move to a leading "Needs you" list, the longest waiting
+ * first, and the list after it is headed "Recent". Without one waiting the sections are unchanged.
+ */
+export function withNeedsYouFirst<
+  TSection extends {
+    key: string;
+    title: string | null;
+    tiles: boolean;
+    bots: readonly { kind: string; chat: object }[];
+  },
+>(
+  sections: readonly TSection[],
+  labels: { needsYou: string; recent: string },
+): (TSection & { plainHeading?: true })[] {
+  const since = (chat: object) =>
+    "needsYou" in chat &&
+    chat.needsYou &&
+    typeof chat.needsYou === "object" &&
+    "since" in chat.needsYou
+      ? String(chat.needsYou.since)
+      : undefined;
+  const waiting = sections
+    .flatMap((section) => section.bots)
+    .filter((item) => item.kind === "bot" && since(item.chat) !== undefined)
+    .sort((a, b) => (since(a.chat) ?? "").localeCompare(since(b.chat) ?? ""));
+  const first = sections[0];
+  if (!waiting.length || !first) return [...sections];
+  const rest = sections
+    .map((section) => ({
+      ...section,
+      bots: section.bots.filter((item) => !waiting.includes(item)),
+    }))
+    .filter((section) => section.bots.length > 0 || section.title !== null);
+  const recentIndex = rest.findIndex((section) => !section.tiles);
+  return [
+    {
+      ...first,
+      key: "needs-you",
+      title: labels.needsYou,
+      subtitle: undefined,
+      tiles: false,
+      sectionId: null,
+      emptySpaceId: undefined,
+      canOpenSpaceSettings: false,
+      hasGuests: false,
+      showLock: false,
+      plainHeading: true,
+      bots: waiting,
+    },
+    ...rest.map((section, index) =>
+      index === recentIndex && section.title === null
+        ? { ...section, title: labels.recent, plainHeading: true as const }
+        : section,
+    ),
+  ] as (TSection & { plainHeading?: true })[];
 }

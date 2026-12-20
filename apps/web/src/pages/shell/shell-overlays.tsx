@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, BotAvatarSet, LabFeature, Me, Space } from "@rakazo/contracts";
 import { parseLabs, withLab } from "@rakazo/contracts";
-import type { connectedAppMarks } from "@rakazo/core";
 import { chatThreadKey } from "@rakazo/core";
 import type { RefObject } from "react";
 import { lazyOverlay } from "../../components/ErrorBoundary";
@@ -49,7 +48,6 @@ export function AppOverlays({
   activeThreadId,
   stdioEnabled,
   messagingEnabled,
-  onConnectedAppsChange,
   onOpenBot,
 }: {
   overlay: ShellOverlay;
@@ -61,7 +59,6 @@ export function AppOverlays({
   stdioEnabled: boolean;
   /** Messaging settings can be opened; a link there is shown only then. */
   messagingEnabled: boolean;
-  onConnectedAppsChange: (apps: ReturnType<typeof connectedAppMarks>) => void;
   onOpenBot: (bot: Bot) => void;
 }) {
   const { t } = useLingui();
@@ -75,7 +72,6 @@ export function AppOverlays({
     <>
       {overlay?.kind === "integrations" ? (
         <PluginsOverlay
-          onConnectedAppsChange={onConnectedAppsChange}
           activeBotId={activeBotId}
           onClose={() => setOverlay(null)}
           onOpenMcp={() => setOverlay({ kind: "mcp" })}

@@ -17,6 +17,7 @@ import {
   clayVars,
   GroupAvatar,
   OptionSelect,
+  SectionHeading,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -31,13 +32,10 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import { botState, botStatusWord } from "../../../components/clay/chat-words";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { useChatPreload } from "../../../lib/chat/preload-chats";
-import {
-  compactRosterStatusLabel,
-  rosterHasUndismissedRunError,
-  rosterWorkStatusLabel,
-} from "../../../lib/chat/roster-status";
+import { rosterHasUndismissedRunError } from "../../../lib/chat/roster-status";
 import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-density-pref";
 import type { ChatTarget } from "../../../lib/query/query";
 import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
@@ -74,7 +72,6 @@ export function SidebarRoster({
   draggedBotId,
   setDraggedBotId,
   chatMenu,
-  reorderRosterBot,
   activeSnapshot,
   mini = false,
 }: {
@@ -105,7 +102,6 @@ export function SidebarRoster({
   draggedBotId: string | null;
   setDraggedBotId: (id: string | null) => void;
   chatMenu: ChatMenuState;
-  reorderRosterBot: (sourceId: string, targetId: string, groupBotIds: string[]) => void;
   activeSnapshot: ThreadSnapshot | null;
   mini?: boolean;
 }) {
@@ -180,7 +176,11 @@ export function SidebarRoster({
             data-sidebar-group={group.key}
             className={`flex flex-col gap-0.5 ${mini && groupIndex > 0 ? "mt-2 border-t border-sidebar-border pt-2" : ""}`}
           >
-            {!mini && group.title ? (
+            {!mini && group.title && "plainHeading" in group ? (
+              <SectionHeading as="h2" variant="label" className="mt-2 px-2.5 py-1.5">
+                {group.title}
+              </SectionHeading>
+            ) : !mini && group.title ? (
               // biome-ignore lint/a11y/useSemanticElements: groups sidebar controls, not form fields; Move to remains the keyboard alternative.
               <div
                 role="group"
@@ -297,420 +297,416 @@ export function SidebarRoster({
                 ) : null}
               </div>
             ) : null}
-            <CollapsibleContent
-              className={
-                tiles ? "grid grid-cols-3 gap-x-1 gap-y-2 pt-1 pb-2" : "flex flex-col gap-0.5"
-              }
-            >
-              {group.bots.map((item) => {
-                const origin = inbox.labels.get(item.chat.spaceId);
-                const selected =
-                  (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
-                  (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
-                const compact = botsSidebarDensity === "compact";
-                const workStatusLabel =
-                  item.kind === "bot" ? rosterWorkStatusLabel(item.chat.status) : null;
-                const rowError =
-                  item.kind === "bot" &&
-                  (rosterHasUndismissedRunError(item.chat.runErrorId, dismissedRunErrorIds) ||
-                    (active?.id === item.chat.id && Boolean(displayedRunError)));
-                const stateLabel =
-                  item.kind === "bot"
-                    ? rowError
-                      ? compactRosterStatusLabel("failed")
-                      : compactRosterStatusLabel(item.chat.status)
-                    : null;
-                const compactStatusLabel = compact || mini || tiles ? stateLabel : null;
-                // Only a bot at work, waiting or failed says so; a failure put away shows its message.
-                const rowState =
-                  item.kind === "bot" && item.chat.status === "failed" && !rowError
-                    ? null
-                    : stateLabel;
-                // The one tone of the state, on the row and in its tooltip.
-                const stateTone = rowError
-                  ? "text-destructive"
-                  : workStatusLabel
-                    ? "text-status-working"
-                    : null;
-                const previewLine =
-                  rowState ??
-                  (item.kind === "bot"
-                    ? item.chat.preview || (item.chat.status !== "idle" ? item.chat.status : "")
-                    : item.chat.preview ||
-                      item.chat.members.map((member) => member.name).join(", "));
-                const rosterLine = compact ? compactStatusLabel : previewLine;
-                const rowDropTarget: RosterDropTarget | null =
-                  inbox.labels.size || item.chat.spaceId !== bootstrapMe?.spaceId
-                    ? null
-                    : item.kind === "bot"
-                      ? { kind: "bot", chat: item.chat }
-                      : {
-                          kind: "group",
-                          chat: {
-                            id: item.chat.id,
-                            memberIds: item.chat.members.map((member) => member.botId),
-                          },
-                        };
-                const rowSameList =
-                  Boolean(draggedBotId) && groupBotIds.includes(draggedBotId ?? "");
-                const rowDropKey = `row:${item.kind}:${item.chat.id}`;
-                const groupMembers =
-                  item.kind === "group" && item.chat.id === activeSnapshot?.groupId
-                    ? (activeSnapshot.members ?? item.chat.members)
-                    : item.kind === "group"
-                      ? item.chat.members
-                      : [];
-                const avatarSize = tiles ? 56 : mini ? 40 : compact ? 28 : 40;
-                const avatar =
-                  item.kind === "bot" ? (
-                    <BotAvatar
-                      avatarSet={item.chat.avatarSet}
-                      color={item.chat.color}
-                      identity={item.chat.id}
-                      size={avatarSize}
-                      status={item.chat.status}
-                    />
-                  ) : (
-                    <GroupAvatar members={groupMembers} size={avatarSize} />
-                  );
-                const chatTrigger = (
-                  <ContextMenuTrigger
-                    render={<button type="button" />}
-                    draggable={!inbox.labels.size && item.kind === "bot"}
-                    data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
-                    data-roster-unread={item.chat.unread ? "true" : undefined}
-                    data-roster-error={rowError && (compact || mini || tiles) ? "true" : undefined}
-                    aria-current={selected ? "page" : undefined}
-                    aria-label={
-                      mini ? [item.chat.name, origin].filter(Boolean).join(", ") : undefined
-                    }
-                    aria-describedby={
-                      mini || tiles
-                        ? [
-                            item.chat.unread ? `roster-unread-${item.kind}-${item.chat.id}` : null,
-                            compactStatusLabel
-                              ? `roster-status-${item.kind}-${item.chat.id}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" ") || undefined
-                        : undefined
-                    }
-                    aria-keyshortcuts={
-                      item.kind === "bot" ? "Alt+ArrowUp Alt+ArrowDown" : undefined
-                    }
-                    onDragStart={(event) => {
-                      if (item.kind !== "bot") return;
-                      setDraggedBotId(item.chat.id);
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", item.chat.id);
-                    }}
-                    onDragOver={(event) => {
-                      if (!rowDropTarget || !rosterDropAction(rowDropTarget, rowSameList)) return;
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "move";
-                      if (rosterDropKey !== rowDropKey) setRosterDropKey(rowDropKey);
-                    }}
-                    onDragLeave={() => {
-                      if (rosterDropKey === rowDropKey) setRosterDropKey(null);
-                    }}
-                    onDrop={(event) => {
-                      if (!rowDropTarget) return;
-                      event.preventDefault();
-                      applyRosterDrop(rowDropTarget, rowSameList, groupBotIds);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedBotId(null);
-                      setRosterDropKey(null);
-                    }}
-                    data-roster-drop={rosterDropKey === rowDropKey ? "true" : undefined}
-                    onKeyDown={(event) => {
-                      if (
-                        item.kind !== "bot" ||
-                        !event.altKey ||
-                        (event.key !== "ArrowUp" && event.key !== "ArrowDown")
-                      )
-                        return;
-                      const siblings = groupBotIds;
-                      const index = siblings.indexOf(item.chat.id);
-                      const target = siblings[index + (event.key === "ArrowUp" ? -1 : 1)];
-                      if (!target) return;
-                      event.preventDefault();
-                      reorderRosterBot(item.chat.id, target, groupBotIds);
-                    }}
-                    onPointerEnter={
-                      selected
-                        ? undefined
-                        : () =>
-                            onPrefetchChat?.(
-                              item.chat.spaceId,
-                              item.kind === "bot"
-                                ? { botId: item.chat.id }
-                                : { groupId: item.chat.id },
-                            )
-                    }
-                    onMouseDown={
-                      selected
-                        ? undefined
-                        : () =>
-                            onPrefetchChat?.(
-                              item.chat.spaceId,
-                              item.kind === "bot"
-                                ? { botId: item.chat.id }
-                                : { groupId: item.chat.id },
-                            )
-                    }
-                    onFocus={
-                      selected
-                        ? undefined
-                        : () =>
-                            onPrefetchChat?.(
-                              item.chat.spaceId,
-                              item.kind === "bot"
-                                ? { botId: item.chat.id }
-                                : { groupId: item.chat.id },
-                            )
-                    }
-                    onClick={() => {
-                      openSpaceChat(
-                        item.chat.spaceId,
-                        item.kind === "bot" ? `/app/${item.chat.id}` : `/app/g/${item.chat.id}`,
-                      );
-                    }}
-                    // Focus the row so closing the menu returns focus here.
-                    onContextMenu={(event) => event.currentTarget.focus()}
-                    className={`flex items-center ${
-                      tiles
-                        ? "w-full min-w-0 flex-col gap-1.5 rounded-xl px-1 py-2"
-                        : mini
-                          ? "mx-auto size-12 justify-center rounded-xl"
-                          : compact
-                            ? "w-full min-h-11 gap-2 rounded-xl px-2.5 py-1.5"
-                            : "w-full min-h-15 gap-3 rounded-[17px] px-2.5 py-[7px]"
-                    } text-start ${
-                      selected && item.kind === "bot"
-                        ? "clay-fill"
-                        : selected || rosterDropKey === rowDropKey
+            <CollapsibleContent>
+              <ul
+                aria-label={group.title ?? undefined}
+                className={
+                  tiles ? "grid grid-cols-3 gap-x-1 gap-y-2 pt-1 pb-2" : "flex flex-col gap-0.5"
+                }
+              >
+                {group.bots.map((item) => {
+                  const origin = inbox.labels.get(item.chat.spaceId);
+                  const selected =
+                    (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
+                    (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
+                  const compact = botsSidebarDensity === "compact";
+                  const rowError =
+                    item.kind === "bot" &&
+                    (rosterHasUndismissedRunError(item.chat.runErrorId, dismissedRunErrorIds) ||
+                      (active?.id === item.chat.id && Boolean(displayedRunError)));
+                  const state = item.kind === "bot" ? botState(item.chat, rowError) : "ready";
+                  const working = state === "working";
+                  // Only a bot at work, waiting or failed says so; otherwise its last message shows.
+                  const stateLabel =
+                    item.kind === "bot" && state !== "ready"
+                      ? botStatusWord(item.chat, rowError)
+                      : null;
+                  const compactStatusLabel = compact || mini || tiles ? stateLabel : null;
+                  const waitingAsk =
+                    item.kind === "bot" && item.chat.needsYou
+                      ? (item.chat.needsYou.ask ?? null)
+                      : null;
+                  const rowState = waitingAsk ?? stateLabel;
+                  // The one tone of the state, on the row and in its tooltip.
+                  const stateTone = rowError
+                    ? "text-destructive"
+                    : working
+                      ? "text-status-working"
+                      : null;
+                  const previewLine =
+                    rowState ??
+                    (item.kind === "bot"
+                      ? item.chat.preview
+                      : item.chat.preview ||
+                        item.chat.members.map((member) => member.name).join(", "));
+                  const rosterLine = compact ? compactStatusLabel : previewLine;
+                  const rowDropTarget: RosterDropTarget | null =
+                    inbox.labels.size || item.chat.spaceId !== bootstrapMe?.spaceId
+                      ? null
+                      : item.kind === "bot"
+                        ? { kind: "bot", chat: item.chat }
+                        : {
+                            kind: "group",
+                            chat: {
+                              id: item.chat.id,
+                              memberIds: item.chat.members.map((member) => member.botId),
+                            },
+                          };
+                  const rowSameList =
+                    Boolean(draggedBotId) && groupBotIds.includes(draggedBotId ?? "");
+                  const rowDropKey = `row:${item.kind}:${item.chat.id}`;
+                  const groupMembers =
+                    item.kind === "group" && item.chat.id === activeSnapshot?.groupId
+                      ? (activeSnapshot.members ?? item.chat.members)
+                      : item.kind === "group"
+                        ? item.chat.members
+                        : [];
+                  const avatarSize = tiles ? 56 : mini ? 40 : compact ? 28 : 40;
+                  const avatar =
+                    item.kind === "bot" ? (
+                      <BotAvatar
+                        avatarSet={item.chat.avatarSet}
+                        color={item.chat.color}
+                        identity={item.chat.id}
+                        size={avatarSize}
+                        status={item.chat.status}
+                      />
+                    ) : (
+                      <GroupAvatar members={groupMembers} size={avatarSize} />
+                    );
+                  const chatTrigger = (
+                    <ContextMenuTrigger
+                      render={<button type="button" />}
+                      draggable={!inbox.labels.size && item.kind === "bot"}
+                      data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
+                      data-roster-unread={item.chat.unread ? "true" : undefined}
+                      data-roster-error={
+                        rowError && (compact || mini || tiles) ? "true" : undefined
+                      }
+                      aria-current={selected ? "page" : undefined}
+                      aria-label={
+                        mini ? [item.chat.name, origin].filter(Boolean).join(", ") : undefined
+                      }
+                      aria-describedby={
+                        mini || tiles
+                          ? [
+                              item.chat.unread
+                                ? `roster-unread-${item.kind}-${item.chat.id}`
+                                : null,
+                              compactStatusLabel
+                                ? `roster-status-${item.kind}-${item.chat.id}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" ") || undefined
+                          : undefined
+                      }
+                      onDragStart={(event) => {
+                        if (item.kind !== "bot") return;
+                        setDraggedBotId(item.chat.id);
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", item.chat.id);
+                      }}
+                      onDragOver={(event) => {
+                        // Lists follow recency, so a drop only moves a chat to another list.
+                        if (
+                          !rowDropTarget ||
+                          rowSameList ||
+                          !rosterDropAction(rowDropTarget, false)
+                        )
+                          return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "move";
+                        if (rosterDropKey !== rowDropKey) setRosterDropKey(rowDropKey);
+                      }}
+                      onDragLeave={() => {
+                        if (rosterDropKey === rowDropKey) setRosterDropKey(null);
+                      }}
+                      onDrop={(event) => {
+                        if (!rowDropTarget || rowSameList) return;
+                        event.preventDefault();
+                        applyRosterDrop(rowDropTarget, false, groupBotIds);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedBotId(null);
+                        setRosterDropKey(null);
+                      }}
+                      data-roster-drop={rosterDropKey === rowDropKey ? "true" : undefined}
+                      onPointerEnter={
+                        selected
+                          ? undefined
+                          : () =>
+                              onPrefetchChat?.(
+                                item.chat.spaceId,
+                                item.kind === "bot"
+                                  ? { botId: item.chat.id }
+                                  : { groupId: item.chat.id },
+                              )
+                      }
+                      onMouseDown={
+                        selected
+                          ? undefined
+                          : () =>
+                              onPrefetchChat?.(
+                                item.chat.spaceId,
+                                item.kind === "bot"
+                                  ? { botId: item.chat.id }
+                                  : { groupId: item.chat.id },
+                              )
+                      }
+                      onFocus={
+                        selected
+                          ? undefined
+                          : () =>
+                              onPrefetchChat?.(
+                                item.chat.spaceId,
+                                item.kind === "bot"
+                                  ? { botId: item.chat.id }
+                                  : { groupId: item.chat.id },
+                              )
+                      }
+                      onClick={() => {
+                        openSpaceChat(
+                          item.chat.spaceId,
+                          item.kind === "bot" ? `/app/${item.chat.id}` : `/app/g/${item.chat.id}`,
+                        );
+                      }}
+                      // Focus the row so closing the menu returns focus here.
+                      onContextMenu={(event) => event.currentTarget.focus()}
+                      className={`flex items-center ${
+                        tiles
+                          ? "w-full min-w-0 flex-col gap-1.5 rounded-xl px-1 py-2"
+                          : mini
+                            ? "mx-auto size-12 justify-center rounded-xl"
+                            : compact
+                              ? "w-full min-h-11 gap-2 rounded-xl px-2.5 py-1.5"
+                              : "w-full min-h-15 gap-3 rounded-[17px] px-2.5 py-[7px]"
+                      } text-start ${
+                        selected || rosterDropKey === rowDropKey
                           ? "clay-raised"
                           : "group-hover/row:bg-accent"
-                    }`}
-                    style={
-                      item.kind === "bot" ? clayVars(item.chat.color, item.chat.id) : undefined
-                    }
-                  >
-                    {mini || tiles ? (
-                      <span className="relative shrink-0">
-                        {avatar}
-                        {rowError ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute -end-0.5 bottom-0 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
-                          />
-                        ) : null}
-                        {compactStatusLabel ? (
-                          <span
-                            className="sr-only"
-                            id={`roster-status-${item.kind}-${item.chat.id}`}
-                          >
-                            {compactStatusLabel}
-                          </span>
-                        ) : null}
-                        {item.chat.unread ? (
-                          <>
+                      }`}
+                      style={
+                        item.kind === "bot" ? clayVars(item.chat.color, item.chat.id) : undefined
+                      }
+                    >
+                      {mini || tiles ? (
+                        <span className="relative shrink-0">
+                          {avatar}
+                          {rowError ? (
                             <span
                               aria-hidden="true"
-                              data-roster-unread-dot
-                              className="clay-unread absolute -end-0.5 top-0 size-2.5 rounded-full ring-2 ring-sidebar"
+                              className="absolute -end-0.5 bottom-0 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
                             />
+                          ) : null}
+                          {compactStatusLabel ? (
                             <span
-                              id={`roster-unread-${item.kind}-${item.chat.id}`}
                               className="sr-only"
+                              id={`roster-status-${item.kind}-${item.chat.id}`}
                             >
-                              <Trans> (unread)</Trans>
+                              {compactStatusLabel}
                             </span>
-                          </>
-                        ) : null}
-                      </span>
-                    ) : (
-                      avatar
-                    )}
-                    {tiles ? (
-                      <span
-                        dir="auto"
-                        className={`w-full truncate text-center text-body-sm text-foreground ${
-                          item.chat.unread ? "font-semibold" : "font-medium"
-                        }`}
-                      >
-                        {item.chat.name}
-                      </span>
-                    ) : null}
-                    {tiles && origin ? (
-                      <span className="w-full truncate text-center text-label text-muted-foreground">
-                        {origin}
-                      </span>
-                    ) : null}
-                    {tiles && item.woke ? (
-                      <span data-roster-woke className="text-label font-medium text-foreground/75">
-                        <Trans>Woke</Trans>
-                      </span>
-                    ) : !tiles && !mini ? (
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                            <span
-                              dir="auto"
-                              data-roster-bot-name={item.kind === "bot" ? "" : undefined}
-                              className={`max-w-full shrink-0 truncate text-foreground ${compact ? "text-body-sm" : "text-body"} ${
-                                item.chat.unread ? "font-semibold" : "font-medium"
-                              }`}
-                            >
-                              {item.chat.name}
-                            </span>
-                            {origin ? (
-                              <span className="truncate text-label text-muted-foreground">
-                                {origin}
-                              </span>
-                            ) : null}
-                            {item.chat.unread ? (
-                              <span className="sr-only">
-                                <Trans> (unread)</Trans>
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {item.woke ? (
-                              <span
-                                data-roster-woke
-                                className="text-label font-medium text-foreground/75"
-                              >
-                                <Trans>Woke</Trans>
-                              </span>
-                            ) : !compact ? (
-                              <span
-                                data-roster-time
-                                className="text-label text-faint-foreground tabular-nums"
-                              >
-                                {formatRosterTime(item.chat.updatedAt)}
-                              </span>
-                            ) : null}
-                            {item.chat.unread ? (
+                          ) : null}
+                          {item.chat.unread ? (
+                            <>
                               <span
                                 aria-hidden="true"
                                 data-roster-unread-dot
-                                className="clay-unread inline-block size-2.5 rounded-full"
+                                className="clay-unread absolute -end-0.5 top-0 size-2.5 rounded-full ring-2 ring-sidebar"
                               />
-                            ) : null}
-                          </div>
-                        </div>
-                        {compact ? (
-                          compactStatusLabel ? (
-                            <div
-                              dir="auto"
-                              data-roster-status={
-                                rowError
-                                  ? "error"
-                                  : item.kind === "bot"
-                                    ? item.chat.status
-                                    : undefined
-                              }
-                              className={`mt-0.5 flex items-center gap-1 text-label ${
-                                rowError
-                                  ? "font-medium text-destructive"
-                                  : workStatusLabel
-                                    ? "font-semibold text-status-working"
-                                    : "font-medium text-foreground/75"
-                              }`}
-                            >
-                              {rowError ? <CircleAlert size={12} aria-hidden="true" /> : null}
-                              <span>{compactStatusLabel}</span>
-                            </div>
-                          ) : null
-                        ) : (
-                          <div
-                            dir="auto"
-                            data-roster-preview={!rowState ? "true" : undefined}
-                            className={`mt-px truncate text-body-sm ${
-                              stateTone ??
-                              (rowState
-                                ? "font-semibold text-foreground"
-                                : item.chat.unread
-                                  ? "text-foreground"
-                                  : "text-muted-foreground")
-                            }`}
-                          >
-                            {rosterLine}
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
-                  </ContextMenuTrigger>
-                );
-                return (
-                  <div
-                    key={`${item.kind}:${item.chat.id}`}
-                    className="group/row relative"
-                    style={{
-                      opacity: item.kind === "bot" && draggedBotId === item.chat.id ? 0.55 : 1,
-                    }}
-                  >
-                    <ChatMenu
-                      target={{ kind: item.kind, id: item.chat.id }}
-                      state={chatMenu}
-                      disabled={item.chat.spaceId !== bootstrapMe?.spaceId}
-                    >
-                      {mini ? (
-                        <Tooltip>
-                          <TooltipTrigger render={chatTrigger} />
-                          <TooltipContent
-                            side="inline-end"
-                            sideOffset={8}
-                            arrow={false}
-                            className="w-64 max-w-64 flex-col items-stretch gap-1 rounded-xl border border-border bg-popover px-3 py-2.5 text-popover-foreground shadow-md"
-                          >
-                            <span className="flex min-w-0 items-center gap-2">
-                              {item.kind === "bot" ? (
-                                <BotAvatar
-                                  avatarSet={item.chat.avatarSet}
-                                  color={item.chat.color}
-                                  identity={item.chat.id}
-                                  size={18}
-                                  status={item.chat.status}
-                                />
-                              ) : (
-                                <GroupAvatar members={groupMembers} size={18} />
-                              )}
+                              <span
+                                id={`roster-unread-${item.kind}-${item.chat.id}`}
+                                className="sr-only"
+                              >
+                                <Trans> (unread)</Trans>
+                              </span>
+                            </>
+                          ) : null}
+                        </span>
+                      ) : (
+                        avatar
+                      )}
+                      {tiles ? (
+                        <span
+                          dir="auto"
+                          className={`w-full truncate text-center text-body-sm text-foreground ${
+                            item.chat.unread ? "font-semibold" : "font-medium"
+                          }`}
+                        >
+                          {item.chat.name}
+                        </span>
+                      ) : null}
+                      {tiles && origin ? (
+                        <span className="w-full truncate text-center text-label text-muted-foreground">
+                          {origin}
+                        </span>
+                      ) : null}
+                      {tiles && item.woke ? (
+                        <span
+                          data-roster-woke
+                          className="text-label font-medium text-foreground/75"
+                        >
+                          <Trans>Woke</Trans>
+                        </span>
+                      ) : !tiles && !mini ? (
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
                               <span
                                 dir="auto"
-                                className="truncate text-body-sm font-medium text-foreground"
+                                data-roster-bot-name={item.kind === "bot" ? "" : undefined}
+                                className={`max-w-full shrink-0 truncate text-foreground ${compact ? "text-body-sm" : "text-body"} ${
+                                  item.chat.unread ? "font-semibold" : "font-medium"
+                                }`}
                               >
                                 {item.chat.name}
                               </span>
-                            </span>
-                            {compactStatusLabel || previewLine ? (
-                              <span
+                              {origin ? (
+                                <span className="truncate text-label text-muted-foreground">
+                                  {origin}
+                                </span>
+                              ) : null}
+                              {item.chat.unread ? (
+                                <span className="sr-only">
+                                  <Trans> (unread)</Trans>
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {item.woke ? (
+                                <span
+                                  data-roster-woke
+                                  className="text-label font-medium text-foreground/75"
+                                >
+                                  <Trans>Woke</Trans>
+                                </span>
+                              ) : !compact ? (
+                                <span
+                                  data-roster-time
+                                  className="text-label text-faint-foreground tabular-nums"
+                                >
+                                  {formatRosterTime(item.chat.updatedAt)}
+                                </span>
+                              ) : null}
+                              {item.chat.unread ? (
+                                <span
+                                  aria-hidden="true"
+                                  data-roster-unread-dot
+                                  className="clay-unread inline-block size-2.5 rounded-full"
+                                />
+                              ) : null}
+                            </div>
+                          </div>
+                          {compact ? (
+                            compactStatusLabel ? (
+                              <div
                                 dir="auto"
-                                className={`line-clamp-2 text-body-sm ${
+                                data-roster-status={
                                   rowError
-                                    ? "text-destructive"
-                                    : workStatusLabel
-                                      ? "font-medium text-status-working"
-                                      : compactStatusLabel
-                                        ? "font-medium text-foreground"
-                                        : "text-muted-foreground"
+                                    ? "error"
+                                    : item.kind === "bot"
+                                      ? item.chat.status
+                                      : undefined
+                                }
+                                className={`mt-0.5 flex items-center gap-1 text-label ${
+                                  rowError
+                                    ? "font-medium text-destructive"
+                                    : working
+                                      ? "font-semibold text-status-working"
+                                      : "font-medium text-foreground/75"
                                 }`}
                               >
-                                {compactStatusLabel ?? previewLine}
+                                {rowError ? <CircleAlert size={12} aria-hidden="true" /> : null}
+                                <span>{compactStatusLabel}</span>
+                              </div>
+                            ) : null
+                          ) : (
+                            <div
+                              dir="auto"
+                              data-roster-preview={!rowState ? "true" : undefined}
+                              className={`mt-px truncate text-body-sm ${
+                                stateTone ??
+                                (rowState
+                                  ? "font-semibold text-foreground"
+                                  : item.chat.unread
+                                    ? "text-foreground"
+                                    : "text-muted-foreground")
+                              }`}
+                            >
+                              {rosterLine}
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                    </ContextMenuTrigger>
+                  );
+                  return (
+                    <li
+                      key={`${item.kind}:${item.chat.id}`}
+                      className="group/row relative"
+                      style={{
+                        opacity: item.kind === "bot" && draggedBotId === item.chat.id ? 0.55 : 1,
+                      }}
+                    >
+                      <ChatMenu
+                        target={{ kind: item.kind, id: item.chat.id }}
+                        state={chatMenu}
+                        disabled={item.chat.spaceId !== bootstrapMe?.spaceId}
+                      >
+                        {mini ? (
+                          <Tooltip>
+                            <TooltipTrigger render={chatTrigger} />
+                            <TooltipContent
+                              side="inline-end"
+                              sideOffset={8}
+                              arrow={false}
+                              className="w-64 max-w-64 flex-col items-stretch gap-1 rounded-xl border border-border bg-popover px-3 py-2.5 text-popover-foreground shadow-md"
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                {item.kind === "bot" ? (
+                                  <BotAvatar
+                                    avatarSet={item.chat.avatarSet}
+                                    color={item.chat.color}
+                                    identity={item.chat.id}
+                                    size={18}
+                                    status={item.chat.status}
+                                  />
+                                ) : (
+                                  <GroupAvatar members={groupMembers} size={18} />
+                                )}
+                                <span
+                                  dir="auto"
+                                  className="truncate text-body-sm font-medium text-foreground"
+                                >
+                                  {item.chat.name}
+                                </span>
                               </span>
-                            ) : null}
-                          </TooltipContent>
-                        </Tooltip>
-                      ) : (
-                        chatTrigger
-                      )}
-                    </ChatMenu>
-                  </div>
-                );
-              })}
+                              {compactStatusLabel || previewLine ? (
+                                <span
+                                  dir="auto"
+                                  className={`line-clamp-2 text-body-sm ${
+                                    rowError
+                                      ? "text-destructive"
+                                      : working
+                                        ? "font-medium text-status-working"
+                                        : compactStatusLabel
+                                          ? "font-medium text-foreground"
+                                          : "text-muted-foreground"
+                                  }`}
+                                >
+                                  {compactStatusLabel ?? previewLine}
+                                </span>
+                              ) : null}
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          chatTrigger
+                        )}
+                      </ChatMenu>
+                    </li>
+                  );
+                })}
+              </ul>
             </CollapsibleContent>
           </Collapsible>
         );

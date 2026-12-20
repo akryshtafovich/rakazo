@@ -35,7 +35,8 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   });
   await openNewBot(page);
   const dialog = page.getByTestId("create-bot-dialog");
-  await dialog.getByPlaceholder("Name your Bot").fill("New Bot");
+  await dialog.getByLabel("What should it do?").fill("Help me with my day");
+  await dialog.getByLabel("Name", { exact: true }).fill("New Bot");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await createAborted;
   await expect(page.getByPlaceholder("Message Chief")).toBeVisible();

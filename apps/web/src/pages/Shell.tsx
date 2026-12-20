@@ -11,7 +11,6 @@ import { ComputerUpdateProgress } from "../components/computers/ComputerUpdatePr
 import { PageLoading } from "../components/PageLoading";
 import { PageViewHost } from "../components/pages/PageViewHost";
 import { authClient } from "../lib/auth/auth";
-import { toolActivityPreference } from "../lib/chat/tool-activity-preference";
 import { composerEnterToSendPreference } from "../lib/composer/composer-enter-to-send-pref";
 import { PagesProvider, usePagesForChat } from "../lib/pages/pages";
 import { desktopBridge } from "../lib/platform/desktop";
@@ -24,6 +23,7 @@ import { createSpaceRpc, selectedSpaceId } from "../lib/query/rpc";
 import { SpaceRpcProvider } from "../lib/query/space-rpc";
 import { InboundOriginProvider } from "../lib/routines/inbound-url";
 import { useRailSpaceSwitch } from "./shell/app-rail";
+import type { BotSettingPage } from "./shell/bots/bot-settings-sheet";
 import type { CreateBotDialogInput } from "./shell/bots/create-bot-dialog";
 import { createBotInSpace } from "./shell/bots/create-bot-in-space";
 import { NewBotPrompt } from "./shell/bots/new-bot-prompt";
@@ -42,7 +42,6 @@ import { useTranscriptView } from "./shell/chat/use-transcript-view";
 import { ChatComposerArea } from "./shell/composer/chat-composer-area";
 import { useComposerActions } from "./shell/composer/use-composer-actions";
 import { useComposerMentions } from "./shell/composer/use-composer-mentions";
-import { useComposerModelShortcuts } from "./shell/composer/use-composer-model-shortcuts";
 import { ComputerOverlay } from "./shell/computers/computer-overlay";
 import { ComputerPanel } from "./shell/computers/computer-panel";
 import { useComputerControls, useComputerState } from "./shell/computers/use-computer";
@@ -159,12 +158,14 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
   });
   const chatPreferences = useChatPreferences(me?.chatPreferences);
   const enterToSend = composerEnterToSendPreference.use();
-  const showToolActivity = toolActivityPreference.use();
   const thread = useThreadState(chatPreferences.streamReplies);
   const { snapshot } = thread;
   const botsSidebarDensity = botsSidebarDensityPreference.use();
   const rightPanel = useRightPanel({ searchParams, setSearchParams });
   const { panel, setPanel, modelFocusRequest, setModelFocusRequest } = rightPanel;
+  const [settingsPageRequest, setSettingsPageRequest] = useState<{
+    page: BotSettingPage;
+  } | null>(null);
   const [peerConversation, setPeerConversation] = usePreloadRecoveryState<{
     peerBotId: string;
     peerBotName: string;
@@ -321,10 +322,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
       : (queryClient.getQueryData(queries.skills.list.queryKey({ input: { botId: active.id } })) ??
         []);
   const recordingSkill = activeTaughtSkills.find((skill) => skill.status === "recording") ?? null;
-  const modelShortcuts = useComposerModelShortcuts({
-    botId: inGroup ? undefined : active?.id,
-    enabled: chatPreferences.composerModelPicker && !recordingSkill,
-  });
   const {
     chatPanelOpen,
     toggleChatPanel,
@@ -358,7 +355,12 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     sidebarCollapsed: sidebar.collapsed,
     setSidebarCollapsed: sidebar.setCollapsedPref,
     openSidebarSearch: () => search.setSearchOpen(true),
-    modelShortcuts,
+    openModel: () => {
+      if (inGroup || !active) return false;
+      setPanel("options");
+      setModelFocusRequest(Date.now());
+      return true;
+    },
     refreshThread,
   });
   const {
@@ -405,7 +407,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     meId: userId,
   });
   const { activeSnapshot, transcript, composerRunning } = view;
-  const { composerMentionTargets, footerLogos, setFooterLogos } = useComposerMentions({
+  const { composerMentionTargets } = useComposerMentions({
     rpc,
     queries,
     bots,
@@ -624,8 +626,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     read,
     snooze,
     dialogs,
-    openChatSettings,
-    navigate,
   });
   const shell = (
     <BotsSidebarLayout
@@ -673,8 +673,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         toggleSidebarSection={toggleSidebarSection}
         setPanel={setPanel}
         navigate={navigate}
-        openNewSection={() => dialogs.setNewSectionTarget({ kind: "empty" })}
-        setNewSpaceOpen={dialogs.setNewSpaceOpen}
         setCreateBotOpen={dialogs.setCreateBotOpen}
         chatMenu={chatMenu}
         pins={{ rpc, queries, enabled: Boolean(bootstrapMe?.spaceId), onOpenPage: pages.open }}
@@ -706,7 +704,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             draggedBotId={rosterDrop.draggedBotId}
             setDraggedBotId={rosterDrop.setDraggedBotId}
             chatMenu={chatMenu}
-            reorderRosterBot={roster.reorderRosterBot}
             activeSnapshot={activeSnapshot}
           />
         }
@@ -730,7 +727,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             />
           </>
         }
-        footerLogos={footerLogos}
         user={session.data?.user}
         changelog={{ me: bootstrapMe, rpc, onMeUpdated: setBootstrapMe }}
         billingEnabled={bootstrapMe?.billingEnabled}
@@ -739,7 +735,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         openIntegrations={() => setOverlay({ kind: "integrations" })}
         openSkills={() => setOverlay({ kind: "skills" })}
         openTemplates={() => setOverlay({ kind: "templates" })}
-        openAgentImport={() => setOverlay({ kind: "import" })}
         openSpaceChat={openSpaceChat}
       />
       <ChatColumn
@@ -762,6 +757,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             panelOpen={chatPanelOpen}
             onOpenNavigation={() => setMobileSidebarOpen(true)}
             onTogglePanel={toggleChatPanel}
+            voiceCall={voiceCallFor(inGroup ? undefined : active)}
           />
         }
         composer={
@@ -777,12 +773,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             recordingSkill={Boolean(recordingSkill)}
             running={composerRunning}
             enterToSend={enterToSend}
-            modelPicker={chatPreferences.composerModelPicker ? modelShortcuts.pickerProps : null}
-            onBotSaved={(updated) =>
-              setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)))
-            }
             phoneCallsEnabled={bootstrapMe?.phoneCallsEnabled === true}
-            voiceCall={voiceCallFor(inGroup ? undefined : active)}
             dictationTranscribe={voiceStatus ? Boolean(voiceStatus.transcribe) : undefined}
             artifactTarget={view.artifactTarget}
             mentionTargets={composerMentionTargets}
@@ -807,7 +798,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             {...view.transcriptProps}
             {...composer.transcriptProps}
             markedUnreadMessageId={read.markedUnreadMessageId}
-            showToolActivity={showToolActivity}
             unreadAfterSeq={read.unreadAfterSeq}
             loadingOlder={loadingOlder}
             onCallBack={
@@ -837,6 +827,12 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             onOpenImportSetup={openImportSetup}
             onOpenAgentImport={openAgentImport}
             onOpenApprovalSettings={openApprovalSettings}
+            onOpenBotPage={(botId, page) => {
+              const settingsPage = page === "abilities" ? "abilities" : "instructions";
+              if (active?.id === botId && !inGroup) setPanel("options");
+              else openChatSettings("bot", botId, "options");
+              setSettingsPageRequest({ page: settingsPage });
+            }}
             rpc={rpc}
           />
         )}
@@ -890,6 +886,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         openBot={openBot}
         onConnectModelProvider={(provider) => openSettings("models", null, provider)}
         modelFocusRequest={modelFocusRequest}
+        settingsPageRequest={settingsPageRequest}
         onClearBot={(bot) => dialogs.setClearTarget({ kind: "bot", chat: bot })}
       />
 
@@ -906,6 +903,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
           refreshBots={refreshBots}
           closeMobileSidebar={() => setMobileSidebarOpen(false)}
           createBot={createBot}
+          openAgentImport={openAgentImport}
           me={bootstrapMe}
           spaces={spaces}
           discardChatAttachments={composer.discardThreadAttachments}
@@ -922,7 +920,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
           activeThreadId={shownBotThreadId(active?.id, activeSnapshot, active?.threadId)}
           stdioEnabled={bootstrapMe?.mcpStdioEnabled === true}
           messagingEnabled={messagingSurfaceEnabled}
-          onConnectedAppsChange={setFooterLogos}
           onOpenBot={openAndRefreshBot}
         />
       </Suspense>
@@ -960,7 +957,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         onOpenChange={setShortcutsOpen}
         host={{ desktop: Boolean(desktopBridge()), apple: isApplePlatform() }}
         dictation={Boolean(bootstrapMe?.phoneCallsEnabled)}
-        modelPicker={chatPreferences.composerModelPicker}
       />
 
       {computerOpen && computerBot ? (

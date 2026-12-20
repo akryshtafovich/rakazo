@@ -4,7 +4,6 @@ import { ChatMarkdown, LinkifiedText, withBlockMentions } from "@rakazo/chat-ui/
 import type {
   BotAvatarSet,
   ComputerReleaseReason,
-  LoginFieldInput,
   MessageBlock,
   MessageReaction,
   ThreadMessage,
@@ -35,23 +34,19 @@ import { McpAppCard } from "../../../components/messages/McpAppCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
 import {
-  LIVE_TOOL_STEP_WINDOW,
-  StandaloneThinkingActivity,
   StandaloneToolActivity,
-  ThinkingDisclosure,
   ToolActivityDisclosure,
   ToolOnlyNarration,
-  ToolSteps,
 } from "../../../components/messages/ToolActivityDisclosure";
 import { ToolQuestionCard } from "../../../components/messages/ToolQuestionCard";
 import { PageBlockCard } from "../../../components/pages/PageBlockCard";
 import { SkillDraftCard } from "../../../components/teach/SkillDraftCard";
 import {
-  isToolOnlyNarration,
-  renderableMessageBlocks,
-  shouldRenderToolCard,
-  toolStepCount,
-} from "../../../lib/chat/tool-activity-view";
+  focusComposerField,
+  pendingDecline,
+  usePendingDecline,
+} from "../../../lib/chat/pending-decline";
+import { isToolOnlyNarration, renderableMessageBlocks } from "../../../lib/chat/tool-activity-view";
 import { offerComposerText } from "../../../lib/composer/composer-draft";
 import { messageProviderLabel } from "../../../lib/integrations/messaging";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
@@ -64,6 +59,7 @@ import { ImportSetupCard } from "../bots/import-setup-card";
 import { PointSourceCard } from "../point-ask/point-ask-lazy";
 import { PointPanelContext } from "../point-ask/point-panel-context";
 import { QuoteWells, ReplyLine } from "./chat-context";
+import type { AnswerCard } from "./chat-shared";
 import { FALLBACK_BOT_COLOR, previewMessageText } from "./chat-shared";
 import type { GalleryImage } from "./image-gallery";
 import { MessageImageRow } from "./image-gallery";
@@ -117,8 +113,8 @@ export const MessageView = memo(function MessageView({
   onOpenImportSetup,
   onOpenAgentImport,
   onOpenApprovalSettings,
+  onOpenBotPage,
   rpc,
-  showToolActivity,
   onReply,
   onMarkUnread,
   markedUnread = false,
@@ -143,13 +139,7 @@ export const MessageView = memo(function MessageView({
   pages?: readonly PageBlock[];
   /** Whether a later card in the chat shows the same page. */
   isPageSuperseded?: (messageId: string, block: PageBlock) => boolean;
-  onAnswer: (
-    message: ThreadMessage,
-    text: string,
-    fields?: LoginFieldInput[],
-    dismiss?: boolean,
-    remember?: false,
-  ) => Promise<void>;
+  onAnswer: AnswerCard;
   onOpenBot: (botId: string) => void;
   onOpenPeerMessages: (peer: { peerBotId: string; peerBotName: string }) => void;
   /** The adjacent receipts represented by this peer line. */
@@ -181,8 +171,9 @@ export const MessageView = memo(function MessageView({
   /** Opens the agent import, for the option a first bot's opening question offers. */
   onOpenAgentImport?: () => void;
   onOpenApprovalSettings?: () => void;
+  /** Opens a page of a bot's settings, from an approval's Change or Open. */
+  onOpenBotPage?: (botId: string, page: "abilities" | "instructions") => void;
   rpc: ReturnType<typeof createSpaceRpc>;
-  showToolActivity: boolean;
   onReply: (message: ThreadMessage) => void;
   onMarkUnread: (message: ThreadMessage) => void;
   markedUnread?: boolean;
@@ -200,6 +191,9 @@ export const MessageView = memo(function MessageView({
         block.kind === "thinking",
     );
   const isLive = message.id.startsWith("progress:");
+  const decline = usePendingDecline(threadKeyOf(artifactTarget));
+  const askBotName = (block: { ability?: { botId: string } }) =>
+    memberName?.(block.ability?.botId ?? message.botId);
   const quoteMessageId = message.id.includes(":") ? undefined : message.id;
 
   const pointPanel = use(PointPanelContext);
@@ -227,7 +221,7 @@ export const MessageView = memo(function MessageView({
       ))}
     </div>
   ) : null;
-  const visibleNarrationBlocks = renderableMessageBlocks(blocks, showToolActivity);
+  const visibleNarrationBlocks = renderableMessageBlocks(blocks);
   const renderMention = useCallback(
     (id: string) => {
       const block = mentions?.find((bot) => bot.botId === id);
@@ -352,12 +346,16 @@ export const MessageView = memo(function MessageView({
   );
   if (isNarration) {
     if (visibleNarrationBlocks.length === 0) return null;
-    if (isToolOnlyNarration(message.blocks, showToolActivity)) {
+    if (isToolOnlyNarration(message.blocks)) {
       return (
         <>
           {messageContext}
           <div className="relative">
-            <ToolOnlyNarration blocks={visibleNarrationBlocks} live={isLive} />
+            <ToolOnlyNarration
+              blocks={visibleNarrationBlocks}
+              live={isLive}
+              startedAt={message.createdAt}
+            />
             {hoverActions}
           </div>
         </>
@@ -370,33 +368,18 @@ export const MessageView = memo(function MessageView({
           <div className="flex w-fit max-w-full justify-start [@media(hover:none)]:w-full">
             <div
               data-testid="message-bot-bubble"
-              className="max-w-full space-y-2.5 rounded-2xl bg-muted px-4 py-2.5 text-body-lg text-foreground"
+              className="max-w-full space-y-2.5 text-body-lg text-foreground"
               dir="auto"
             >
               {visibleNarrationBlocks.map((block, i) => {
-                if (block.kind === "thinking") {
-                  return (
-                    <ThinkingDisclosure
-                      key={i}
-                      text={block.text}
-                      live={isLive && i === visibleNarrationBlocks.length - 1}
-                    />
-                  );
-                }
                 if (block.kind === "steps") {
                   return (
                     <ToolActivityDisclosure
                       key={i}
                       live={isLive}
-                      stepCount={toolStepCount(block.steps)}
-                      durationMs={block.durationMs}
-                    >
-                      <ToolSteps
-                        steps={block.steps}
-                        currentIndex={isLive ? block.steps.length - 1 : undefined}
-                        limit={isLive ? LIVE_TOOL_STEP_WINDOW : undefined}
-                      />
-                    </ToolActivityDisclosure>
+                      block={block}
+                      startedAt={message.createdAt}
+                    />
                   );
                 }
                 if (block.kind === "text" || block.kind === "progress") {
@@ -435,26 +418,13 @@ export const MessageView = memo(function MessageView({
         )}
       >
         {blocks.map((block, i) => {
-          if (block.kind === "thinking" && shouldRenderToolCard(block, showToolActivity)) {
-            const trailingOnlyActivity = blocks
-              .slice(i + 1)
-              .every((later) => later.kind === "progress" && later.activity === true);
-            return (
-              <StandaloneThinkingActivity
-                key={i}
-                text={block.text}
-                live={isLive && trailingOnlyActivity}
-              />
-            );
-          }
-          if (block.kind === "steps" && shouldRenderToolCard(block, showToolActivity)) {
+          if (block.kind === "steps") {
             return (
               <StandaloneToolActivity
                 key={i}
                 live={isLive}
-                steps={block.steps}
-                stepCount={toolStepCount(block.steps)}
-                durationMs={block.durationMs}
+                block={block}
+                startedAt={message.createdAt}
               />
             );
           }
@@ -541,7 +511,7 @@ export const MessageView = memo(function MessageView({
               >
                 <div
                   data-testid="message-bot-bubble"
-                  className="max-w-full rounded-2xl bg-muted px-4 py-2.5 text-body-lg text-foreground"
+                  className="max-w-full text-body-lg text-foreground"
                   dir="auto"
                 >
                   <ChatMarkdown streaming renderMention={renderMention} onOpenPage={openPage}>
@@ -811,7 +781,7 @@ export const MessageView = memo(function MessageView({
               >
                 <div
                   data-testid="message-bot-bubble"
-                  className="max-w-full rounded-2xl bg-muted px-4 py-2.5 text-body-lg text-foreground"
+                  className="max-w-full text-body-lg text-foreground"
                   dir="auto"
                 >
                   <div data-quote-message-id={quoteMessageId}>
@@ -847,9 +817,29 @@ export const MessageView = memo(function MessageView({
                   {block.outgoingDraft ? (
                     <OutgoingDraftCard
                       block={block}
-                      message={message}
-                      target={artifactTarget}
-                      canAnswer={canAnswer}
+                      canAnswer={canAnswer && Boolean(message.runId)}
+                      botName={askBotName(block)}
+                      declining={decline?.messageId === message.id}
+                      onAnswer={(text, options) => onAnswer(message, text, options)}
+                      onDecline={
+                        message.runId
+                          ? () => {
+                              pendingDecline.set({
+                                threadKey: threadKeyOf(artifactTarget),
+                                target: artifactTarget,
+                                runId: message.runId!,
+                                messageId: message.id,
+                                botName: askBotName(block) ?? t`the bot`,
+                              });
+                              focusComposerField();
+                            }
+                          : undefined
+                      }
+                      onOpenAbilities={
+                        block.ability && onOpenBotPage
+                          ? () => onOpenBotPage(block.ability!.botId, "abilities")
+                          : undefined
+                      }
                     />
                   ) : (
                     <AskCard
@@ -857,13 +847,29 @@ export const MessageView = memo(function MessageView({
                       answerIsSeparate={separateAnswers?.has(block)}
                       canAnswer={canAnswer}
                       canDismiss={canDismiss}
-                      onAnswer={(text, fields, remember) =>
-                        onAnswer(message, text, fields, undefined, remember)
-                      }
-                      onDismiss={() => onAnswer(message, "", undefined, true)}
+                      onAnswer={async (text, fields, remember) => {
+                        await onAnswer(message, text, { fields, remember });
+                      }}
+                      onAnswerWith={(text, options) => onAnswer(message, text, options)}
+                      onDismiss={async () => {
+                        await onAnswer(message, "", { dismiss: true });
+                      }}
                       rpc={rpc}
                       onOpenAgentImport={onOpenAgentImport}
                       onOpenApprovalSettings={onOpenApprovalSettings}
+                      botName={askBotName(block)}
+                      onOpenBotPage={
+                        onOpenBotPage
+                          ? (page) =>
+                              onOpenBotPage(
+                                block.ability?.botId ??
+                                  block.instructionUpdate?.botId ??
+                                  message.botId ??
+                                  "",
+                                page,
+                              )
+                          : undefined
+                      }
                     />
                   )}
                 </RequestSlip>
@@ -951,4 +957,8 @@ function BotMention({
       {name}
     </button>
   );
+}
+
+function threadKeyOf(target: ArtifactTarget): string {
+  return "groupId" in target ? target.groupId : target.botId;
 }

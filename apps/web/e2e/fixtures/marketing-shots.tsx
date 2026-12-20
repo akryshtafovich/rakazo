@@ -110,14 +110,16 @@ function CreateShot() {
     let frame = 0;
     // The dialog renders in a portal, so wait for it before filling it in.
     const fillWhenOpen = () => {
-      const name = document.querySelector<HTMLInputElement>('input[placeholder="Name your Bot"]');
-      if (!name) {
+      const dialog = document.querySelector('[data-testid="create-bot-dialog"]');
+      const inbox = [...(dialog?.querySelectorAll("button") ?? [])].find(
+        (button) => button.textContent === "Inbox triage",
+      );
+      if (!inbox) {
         frame = requestAnimationFrame(fillWhenOpen);
         return;
       }
-      fill(name, "Inbox");
-      document.querySelector<HTMLButtonElement>('button[aria-label="hex"]')?.click();
-      document.querySelector<HTMLButtonElement>('button[aria-label="Color #A97EFE"]')?.click();
+      inbox.click();
+      document.querySelector<HTMLInputElement>('input[aria-label="Color #A97EFE"]')?.click();
       setReady(true);
     };
     fillWhenOpen();
@@ -134,11 +136,6 @@ function CreateShot() {
       />
     </main>
   );
-}
-
-function fill(element: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, value);
-  element.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 function ModelShot() {

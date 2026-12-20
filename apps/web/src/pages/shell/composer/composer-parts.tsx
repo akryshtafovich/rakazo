@@ -6,7 +6,6 @@ import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger } from "@raka
 import { ArrowUp, AudioLines, Box, Paperclip, Plus, Settings, Square, X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
-import { IconTooltip } from "../../../components/IconTooltip";
 import type { PendingAttachment } from "../chat/chat-shared";
 import { MentionOptionIcon, slashActionLabel } from "./composer-mentions";
 import type { useHoldToTalk } from "./hold-to-talk";
@@ -14,10 +13,9 @@ import { HoldToTalkControls } from "./hold-to-talk";
 
 /**
  * Grid placement for the composer bar. Expanded, the field takes the top row; one line, it sits
- * between attach and the actions. A narrow pane (container `composer`) can't fit the model picker
- * beside the field, so with a picker it takes the two-row layout too.
+ * between attach and the actions.
  */
-export function composerGrid(expanded: boolean, docked: boolean, hasModelPicker: boolean) {
+export function composerGrid(expanded: boolean, docked: boolean) {
   if (expanded)
     return {
       bar: "grid-cols-[auto_minmax(0,1fr)_minmax(0,max-content)] gap-2 pb-[9px] pt-3",
@@ -26,13 +24,7 @@ export function composerGrid(expanded: boolean, docked: boolean, hasModelPicker:
     };
   const padding = docked ? "gap-x-3 py-[5px] ps-2 pe-2" : "gap-x-3.5 py-[9px]";
   const bar = `grid-cols-[auto_minmax(min(8rem,25%),1fr)_minmax(0,max-content)] ${padding}`;
-  if (!hasModelPicker) return { bar, secondRow: "", field: "col-start-2" };
-  return {
-    bar: `${bar} @max-[22rem]/composer:grid-cols-[auto_minmax(0,1fr)_minmax(0,max-content)] @max-[22rem]/composer:gap-x-2 @max-[22rem]/composer:gap-y-2 @max-[22rem]/composer:pt-3`,
-    secondRow: "@max-[22rem]/composer:row-start-2",
-    field:
-      "col-start-2 @max-[22rem]/composer:col-span-3 @max-[22rem]/composer:col-start-1 @max-[22rem]/composer:row-start-1 @max-[22rem]/composer:px-1.5",
-  };
+  return { bar, secondRow: "", field: "col-start-2" };
 }
 
 function AttachmentImageThumb({
@@ -314,18 +306,16 @@ export function ComposerAttach({
   );
 }
 
-/** Dictation sits beside the primary action. Stop stays separate while a reply runs. */
+/** Dictation sits beside Send. Stop stays separate while a reply runs. */
 export function ComposerActions({
   actionsRef,
   secondRow,
   talk,
   running,
   showTalk,
-  voiceCall,
   talkDisabled,
   sendDisabled,
   sending,
-  modelPicker,
   onSend,
   onStop,
 }: {
@@ -334,17 +324,14 @@ export function ComposerActions({
   secondRow: string;
   talk: ReturnType<typeof useHoldToTalk>;
   running: boolean;
-  voiceCall?: { open: () => void; ready: boolean; active: boolean };
   showTalk: boolean | "voice";
   talkDisabled: boolean;
   sendDisabled: boolean | undefined;
   sending: boolean;
-  modelPicker?: ReactNode;
   onSend: () => void;
   onStop: () => void;
 }) {
   const { t } = useLingui();
-  const callLabel = voiceCall?.active ? t`Open call` : t`Start voice chat`;
   const sendClassName =
     "shrink-0 rounded-full transition-transform active:scale-95 disabled:bg-primary-disabled disabled:text-foreground/30 disabled:opacity-100";
   const voice = showTalk === "voice" && !talkDisabled;
@@ -364,29 +351,12 @@ export function ComposerActions({
       ref={actionsRef}
       className={`col-start-3 flex min-w-0 max-w-full items-center gap-2 justify-self-end ${secondRow}`}
     >
-      {talk.recording?.locked ? null : modelPicker}
       {talk.recording?.locked ? (
         <HoldToTalkControls talk={talk} />
       ) : (
         <>
           {showTalk ? <HoldToTalkControls talk={talk} disabled={talkDisabled} /> : null}
-          {voiceCall ? (
-            <IconTooltip label={callLabel}>
-              <Button
-                size="icon"
-                aria-label={callLabel}
-                data-testid="call-button"
-                data-voice-ready={voiceCall.ready ? "" : undefined}
-                disabled={sending || Boolean(talk.recording) || talk.transcribing}
-                onClick={voiceCall.open}
-                className={sendClassName}
-              >
-                <AudioLines className="size-[18px]" strokeWidth={2.4} />
-              </Button>
-            </IconTooltip>
-          ) : (
-            sendButton
-          )}
+          {sendButton}
           {running ? (
             <Button
               variant="outline"

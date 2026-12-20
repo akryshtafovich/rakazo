@@ -99,7 +99,7 @@ describe("shellShortcut", () => {
     expect(shellShortcut(keyEvent({ key: "b", metaKey: true }), windowsApp)).toBeNull();
   });
 
-  it("focuses the composer, switches model and thinking, and toggles chat details with the primary key", () => {
+  it("focuses the composer, opens the model, and toggles chat details with the primary key", () => {
     for (const [host, primary] of [
       [macBrowser, "metaKey"],
       [windowsApp, "ctrlKey"],
@@ -109,9 +109,6 @@ describe("shellShortcut", () => {
       });
       expect(shellShortcut(keyEvent({ key: "M", [primary]: true, shiftKey: true }), host)).toEqual({
         type: "model-picker",
-      });
-      expect(shellShortcut(keyEvent({ key: "E", [primary]: true, shiftKey: true }), host)).toEqual({
-        type: "thinking-level",
       });
       expect(
         shellShortcut(keyEvent({ key: "<", code: "Comma", [primary]: true, shiftKey: true }), host),

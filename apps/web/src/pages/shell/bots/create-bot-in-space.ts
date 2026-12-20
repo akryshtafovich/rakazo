@@ -1,6 +1,7 @@
 import type { Bot } from "@rakazo/contracts";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import type { RefObject } from "react";
+import { focusComposerField } from "../../../lib/chat/pending-decline";
 import type { RpcClient } from "../../../lib/query/rpc";
 import { rpcForSpace } from "../../../lib/query/rpc";
 import type { CreateBotDialogInput } from "./create-bot-dialog";
@@ -42,6 +43,8 @@ export async function createBotInSpace(
     return;
   }
   shell.openCreatedBot(bot);
+  // The new chat's composer mounts with the navigation; the person types there next.
+  requestAnimationFrame(focusComposerField);
   await shell.startFocusPrompt(bot.id);
   await bestEffort("refresh bots after creating one", shell.refreshBots());
 }

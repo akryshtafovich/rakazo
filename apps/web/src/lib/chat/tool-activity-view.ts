@@ -7,46 +7,34 @@ export function toolStepCount(steps: readonly { count: number }[]): number {
 }
 
 /**
- * `steps` and live `thinking` blocks become cards when the preference is on.
- * A `progress` block marked `activity: true` never renders, in either mode.
+ * A run's work shows as its one-line `steps` summary. Live `thinking` and `progress` blocks
+ * marked `activity: true` never render.
  */
-export function shouldRenderToolCard(block: MessageBlock, showToolActivity: boolean): boolean {
-  return showToolActivity && (block.kind === "steps" || block.kind === "thinking");
+export function shouldRenderToolCard(block: MessageBlock): boolean {
+  return block.kind === "steps";
 }
 
 /** Blocks that survive into a message render. */
-export function renderableMessageBlocks(
-  blocks: readonly MessageBlock[],
-  showToolActivity: boolean,
-): MessageBlock[] {
-  return blocks.filter((block) => isShown(block, showToolActivity));
+export function renderableMessageBlocks(blocks: readonly MessageBlock[]): MessageBlock[] {
+  return blocks.filter(isShown);
 }
 
-function isShown(block: MessageBlock, showToolActivity: boolean): boolean {
+function isShown(block: MessageBlock): boolean {
   if (isRetiredImportSetup(block)) return false;
-  return !isToolActivityBlock(block) || shouldRenderToolCard(block, showToolActivity);
+  return !isToolActivityBlock(block) || shouldRenderToolCard(block);
 }
 
 /**
- * True when a bot message's only visible blocks are tool cards, such as a live run that
- * has called tools but not written anything yet. Such a message renders as slim lines
- * between messages instead of inside a chat bubble.
+ * True when a bot message's only visible blocks are work lines, such as a live run that has
+ * called tools but not written anything yet. Such a message renders as slim lines between
+ * messages instead of inside a chat bubble.
  */
-export function isToolOnlyNarration(
-  blocks: readonly MessageBlock[],
-  showToolActivity: boolean,
-): boolean {
-  const visible = renderableMessageBlocks(blocks, showToolActivity);
-  return (
-    visible.length > 0 &&
-    visible.every((block) => block.kind === "steps" || block.kind === "thinking")
-  );
+export function isToolOnlyNarration(blocks: readonly MessageBlock[]): boolean {
+  const visible = renderableMessageBlocks(blocks);
+  return visible.length > 0 && visible.every((block) => block.kind === "steps");
 }
 
-/** True when a message still has at least one block to show under the preference. */
-export function messageHasVisibleBlocks(
-  blocks: readonly MessageBlock[],
-  showToolActivity: boolean,
-): boolean {
-  return blocks.some((block) => isShown(block, showToolActivity));
+/** True when a message still has at least one block to show. */
+export function messageHasVisibleBlocks(blocks: readonly MessageBlock[]): boolean {
+  return blocks.some(isShown);
 }

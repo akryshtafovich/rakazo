@@ -106,15 +106,11 @@ export function ShellSidebar({
   toggleSidebarSection,
   setPanel,
   navigate,
-  openNewSection,
-  setNewSpaceOpen,
-  openAgentImport,
   setCreateBotOpen,
   chatMenu,
   pins,
   roster,
   archived,
-  footerLogos,
   user,
   changelog,
   billingEnabled,
@@ -142,9 +138,6 @@ export function ShellSidebar({
   toggleSidebarSection: (key: string) => void;
   setPanel: (panel: Panel) => void;
   navigate: (path: string) => void;
-  openNewSection: () => void;
-  setNewSpaceOpen: (open: boolean) => void;
-  openAgentImport: () => void;
   setCreateBotOpen: (open: boolean) => void;
   chatMenu: ChatMenuState;
   pins?: {
@@ -155,7 +148,6 @@ export function ShellSidebar({
   };
   roster: ReactNode;
   archived: ReactNode;
-  footerLogos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
   changelog?: { me: Me | null | undefined; rpc: RpcClient; onMeUpdated: (next: Me) => void };
   billingEnabled?: boolean;
@@ -245,13 +237,8 @@ export function ShellSidebar({
               focusSidebarSearch();
             }}
             setBotsSidebarCollapsedPref={setCollapsedPref}
-            bots={bots}
             setMobileSidebarOpen={setMobileOpen}
             setPanel={setPanel}
-            navigate={navigate}
-            openNewSection={openNewSection}
-            setNewSpaceOpen={setNewSpaceOpen}
-            openAgentImport={openAgentImport}
             setCreateBotOpen={setCreateBotOpen}
           />
           {mini ||
@@ -453,7 +440,6 @@ export function ShellSidebar({
           </div>
           <ShellSidebarFooter
             mini={mini}
-            logos={footerLogos}
             user={user}
             billingEnabled={billingEnabled}
             workspaceApps={workspaceApps}
@@ -474,7 +460,6 @@ export function ShellSidebar({
 
 function ShellSidebarFooter({
   mini,
-  logos,
   user,
   billingEnabled,
   workspaceApps,
@@ -488,7 +473,6 @@ function ShellSidebarFooter({
   openSpaceChat,
 }: {
   mini: boolean;
-  logos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
   billingEnabled?: boolean;
   workspaceApps: readonly WorkspaceAppDescriptor[];
@@ -546,7 +530,6 @@ function ShellSidebarFooter({
     <>
       <SidebarFooter
         mini={mini}
-        logos={logos}
         name={userName}
         initials={initials}
         image={user?.image}

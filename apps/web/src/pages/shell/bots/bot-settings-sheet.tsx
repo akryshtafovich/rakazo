@@ -14,20 +14,31 @@ export type BotSettingPage =
   | "instructions"
   | "people"
   | "memory"
-  | "tools"
+  | "abilities"
   | "bots"
   | "email"
   | "voice";
 
-export function BotSettingPageTitle({ page }: { page: BotSettingPage }) {
+export function BotSettingPageTitle({
+  page,
+  botName,
+}: {
+  page: BotSettingPage;
+  /** Names the bot in a page's own title, as "What Juno can do". */
+  botName?: string;
+}) {
   return page === "instructions" ? (
     <Trans>Instructions</Trans>
   ) : page === "people" ? (
     <Trans>Who can use it</Trans>
   ) : page === "memory" ? (
     <Trans>Memory</Trans>
-  ) : page === "tools" ? (
-    <Trans>Tools</Trans>
+  ) : page === "abilities" ? (
+    botName ? (
+      <Trans>What {botName} can do</Trans>
+    ) : (
+      <Trans>What it can do</Trans>
+    )
   ) : page === "bots" ? (
     <Trans>Other bots</Trans>
   ) : page === "email" ? (

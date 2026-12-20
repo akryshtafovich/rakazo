@@ -3,6 +3,7 @@ import type { McpServer } from "@rakazo/contracts";
 import {
   captureScreenshot,
   completeOnboarding,
+  openConnectApps,
   openIntegrationsAdd,
   rpc,
   signup,
@@ -77,7 +78,7 @@ test("a server the user adds reaches every bot until they pick some", async ({
     });
   });
 
-  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await openConnectApps(page);
   await openIntegrationsAdd(page, "Manage MCP servers");
   await page.getByLabel("Server name").fill("Search Console");
   await page.getByLabel("Server URL").fill(server.endpoint!);
@@ -182,7 +183,7 @@ test("shows each server's bots and state with several bots", async ({ page }, te
     }),
   );
 
-  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await openConnectApps(page);
   await openIntegrationsAdd(page, "Manage MCP servers");
   const rows = page.getByTestId("mcp-server");
   await expect(rows).toHaveCount(servers.length);
@@ -228,7 +229,7 @@ test("sets a server tool's approval before any bot uses it", async ({ page }, te
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ json: tools }) }),
     );
 
-  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await openConnectApps(page);
   await openIntegrationsAdd(page, "Manage MCP servers");
   const row = page.getByTestId("mcp-server");
   const toolEntry = row.getByRole("button", { name: "Tool permissions", exact: true });

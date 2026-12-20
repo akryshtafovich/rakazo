@@ -9,7 +9,6 @@ import {
 } from "./tool-activity-view";
 
 const stepsBlock: MessageBlock = { kind: "steps", steps: [{ label: "Shell", count: 2 }] };
-const stepsNoDuration: MessageBlock = { kind: "steps", steps: [{ label: "Shell", count: 2 }] };
 const thinkingBlock: MessageBlock = { kind: "thinking", text: "Comparing the two guides." };
 const textBlock: MessageBlock = { kind: "text", text: "Here you go." };
 const liveActivity: MessageBlock = { kind: "progress", text: "Using shell", activity: true };
@@ -22,48 +21,26 @@ describe("tool step count", () => {
   });
 });
 
-describe("tool card render decisions", () => {
-  it("renders only steps and thinking blocks, and only when the preference is on", () => {
-    expect(shouldRenderToolCard(stepsBlock, true)).toBe(true);
-    expect(shouldRenderToolCard(stepsBlock, false)).toBe(false);
-    expect(shouldRenderToolCard(thinkingBlock, true)).toBe(true);
-    expect(shouldRenderToolCard(thinkingBlock, false)).toBe(false);
-    expect(shouldRenderToolCard(textBlock, true)).toBe(false);
-    expect(shouldRenderToolCard(liveActivity, true)).toBe(false);
+describe("work line render decisions", () => {
+  it("always renders a steps block and never thinking or tool activity", () => {
+    expect(shouldRenderToolCard(stepsBlock)).toBe(true);
+    expect(shouldRenderToolCard(thinkingBlock)).toBe(false);
+    expect(shouldRenderToolCard(textBlock)).toBe(false);
+    expect(shouldRenderToolCard(liveActivity)).toBe(false);
   });
 
-  it("keeps text order and drops hidden activity per preference", () => {
-    const blocks = [textBlock, stepsBlock, liveActivity, narration];
-    expect(renderableMessageBlocks(blocks, true)).toEqual([textBlock, stepsBlock, narration]);
-    expect(renderableMessageBlocks(blocks, false)).toEqual([textBlock, narration]);
+  it("keeps text order and drops hidden activity", () => {
+    const blocks = [textBlock, stepsBlock, thinkingBlock, liveActivity, narration];
+    expect(renderableMessageBlocks(blocks)).toEqual([textBlock, stepsBlock, narration]);
+    expect(messageHasVisibleBlocks([liveActivity, thinkingBlock])).toBe(false);
+    expect(messageHasVisibleBlocks([stepsBlock])).toBe(true);
   });
 
-  it("never surfaces a progress block marked as activity", () => {
-    expect(messageHasVisibleBlocks([liveActivity], true)).toBe(false);
-    expect(messageHasVisibleBlocks([liveActivity], false)).toBe(false);
-  });
-
-  it("keeps a steps-only message visible only when the preference is on", () => {
-    expect(messageHasVisibleBlocks([stepsNoDuration], true)).toBe(true);
-    expect(messageHasVisibleBlocks([stepsNoDuration], false)).toBe(false);
-    expect(messageHasVisibleBlocks([textBlock], false)).toBe(true);
-  });
-});
-
-describe("tool-only narration", () => {
-  it("is true for a live run that has only called tools or thought, and for a steps-only message", () => {
-    expect(isToolOnlyNarration([liveActivity, stepsBlock], true)).toBe(true);
-    expect(isToolOnlyNarration([thinkingBlock, stepsBlock], true)).toBe(true);
-    expect(isToolOnlyNarration([thinkingBlock], true)).toBe(true);
-    expect(isToolOnlyNarration([stepsBlock], true)).toBe(true);
-    expect(isToolOnlyNarration([stepsBlock, stepsNoDuration], true)).toBe(true);
-  });
-
-  it("is false once the bot has written something, or when tool cards are hidden", () => {
-    expect(isToolOnlyNarration([stepsBlock, textBlock], true)).toBe(false);
-    expect(isToolOnlyNarration([narration, liveActivity, stepsBlock], true)).toBe(false);
-    expect(isToolOnlyNarration([liveActivity, stepsBlock], false)).toBe(false);
-    expect(isToolOnlyNarration([liveActivity], true)).toBe(false);
+  it("treats a message of only work lines as narration between messages", () => {
+    expect(isToolOnlyNarration([liveActivity, stepsBlock])).toBe(true);
+    expect(isToolOnlyNarration([thinkingBlock, stepsBlock])).toBe(true);
+    expect(isToolOnlyNarration([stepsBlock, textBlock])).toBe(false);
+    expect(isToolOnlyNarration([liveActivity])).toBe(false);
   });
 });
 
@@ -76,18 +53,16 @@ describe("a retired import checklist", () => {
     { kind: "import_setup", items: [] },
   ];
 
-  it("gives its message no row, in either tool-activity mode", () => {
+  it("gives its message no row", () => {
     for (const block of retired) {
-      for (const showToolActivity of [true, false]) {
-        expect(messageHasVisibleBlocks([block], showToolActivity)).toBe(false);
-        expect(renderableMessageBlocks([block], showToolActivity)).toEqual([]);
-      }
+      expect(messageHasVisibleBlocks([block])).toBe(false);
+      expect(renderableMessageBlocks([block])).toEqual([]);
     }
   });
 
   it("still shows a live checklist and anything beside a retired one", () => {
     const live: MessageBlock = { kind: "import_setup", items: [item] };
-    expect(messageHasVisibleBlocks([live], false)).toBe(true);
-    expect(renderableMessageBlocks([retired[0]!, textBlock], false)).toEqual([textBlock]);
+    expect(messageHasVisibleBlocks([live])).toBe(true);
+    expect(renderableMessageBlocks([retired[0]!, textBlock])).toEqual([textBlock]);
   });
 });

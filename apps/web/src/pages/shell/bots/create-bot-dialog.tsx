@@ -1,12 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type { BotAvatarSet, Space } from "@rakazo/contracts";
-import {
-  BOT_DESCRIPTION_MAX_LENGTH,
-  BOT_NAME_MAX_LENGTH,
-  isIllustratedSet,
-} from "@rakazo/contracts";
+import { BOT_COLORS, BOT_INSTRUCTIONS_MAX_LENGTH, BOT_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import type { ExistingBotLook } from "@rakazo/core";
 import {
+  botLookState,
+  botLookWithShape,
   chooseSpaceId,
   existingBotsForSpace,
   newBotLookInput,
@@ -14,9 +13,7 @@ import {
   shownAvatarSet,
 } from "@rakazo/core";
 import {
-  BotAvatar,
   Button,
-  ClayPocket,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -26,31 +23,53 @@ import {
   FieldLabel,
   Input,
   OptionSelect,
+  Textarea,
 } from "@rakazo/ui-web";
-import type { CSSProperties } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { useSave } from "../../../lib/query/query";
+import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import type { RpcClient } from "../../../lib/query/rpc";
 import { errorText } from "../../../lib/query/user-error";
 import { useMemberLimits } from "../../../lib/spaces/space-policy";
-import { BotLookPicker } from "./avatar-studio-popover";
 
 export interface CreateBotDialogInput {
   name: string;
-  description?: string;
+  /** What the bot should do; the server keeps it as the first instructions. */
+  job?: string;
   color: string;
-  /** Reserve the logo preview's persistent seed through creation and retries. */
+  /** Reserve the preview's persistent seed through creation and retries. */
   id?: string;
-  /** The organic family the preview drew; omitted when a studio shape is picked. */
+  /** The organic family the look was drawn with; omitted when a studio shape is set. */
   avatarFamily?: number;
   /** The chosen space, when it is not the current one. */
   spaceId?: string;
 }
 
-/** The character stands in the middle of its pocket while there is nothing else to show in it. */
-const POCKET = {
-  "--clay-left": "calc(50% - 88px)",
-} as CSSProperties;
+/** How long typing rests before the name follows the job. */
+const SUGGEST_AFTER_MS = 400;
+
+/** Jobs to start from: a chip fills the job field with its sentence. */
+function useJobChips() {
+  const { t } = useLingui();
+  return [
+    {
+      label: t`Morning briefing`,
+      job: t`Every weekday at 8, tell me what is on my calendar and what needs me today.`,
+    },
+    {
+      label: t`Inbox triage`,
+      job: t`Sort my new email, tell me what needs a reply and draft the replies for me to send.`,
+    },
+    {
+      label: t`Pull request reviews`,
+      job: t`Review pull requests that wait on me and tell me what to look at first.`,
+    },
+    {
+      label: t`Topic watch`,
+      job: t`Once a week, tell me what changed on the topics I follow.`,
+    },
+  ];
+}
 
 /** Mounted only while open; the parent unmounts it from `onCancel` or after `onCreate`. */
 export function CreateBotDialog({
@@ -60,24 +79,26 @@ export function CreateBotDialog({
   currentSpaceId,
   onCancel,
   onCreate,
-  onTemplates,
+  onImport,
 }: {
-  /** The account's set: the server gives it to the new bot, so the preview draws it too. */
+  /** The account's set: the server gives it to the new bot. */
   avatarSet: BotAvatarSet;
   bots?: readonly ExistingBotLook[];
   spaces: readonly Space[];
   currentSpaceId: string | null;
   onCancel: () => void;
   onCreate: (input: CreateBotDialogInput, client: RpcClient) => Promise<void>;
-  onTemplates?: () => void;
+  /** Brings a bot over from another assistant instead. */
+  onImport?: () => void;
 }) {
   const { t } = useLingui();
   const spaceSelectId = useId();
+  const jobId = useId();
   const nameId = useId();
-  const descriptionId = useId();
-  const nameRef = useRef<HTMLInputElement>(null);
+  const jobRef = useRef<HTMLTextAreaElement>(null);
+  const chips = useJobChips();
+  const [job, setJob] = useState("");
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [spaceId, setSpaceId] = useState(() => chooseSpaceId(null, spaces, currentSpaceId));
   useEffect(() => {
     if (spaces.length === 0) return;
@@ -101,20 +122,34 @@ export function CreateBotDialog({
     hadBots.current = targetBots.length > 0;
     setLook((current) => ({ ...newClayBotLook(targetBots), id: current.id }));
   }, [spaceId, targetBots]);
-  const shownSet = shownAvatarSet(avatarSet);
-  const appearance = newBotLookInput(shownSet, look);
+  const appearance = newBotLookInput(shownAvatarSet(avatarSet), look);
+  const chosenColor = botLookState(look.color).color;
+
+  // The name follows the job until the person types one.
+  const [askedJob, setAskedJob] = useState("");
+  useTimeout(() => setAskedJob(job.trim()), SUGGEST_AFTER_MS, job);
+  const suggestion = useQuery({
+    ...useSpaceQueries().bots.suggestName.queryOptions({
+      input: askedJob ? { job: askedJob } : {},
+    }),
+    placeholderData: keepPreviousData,
+    staleTime: Number.POSITIVE_INFINITY,
+  }).data?.name;
+
   // Creating the bot closes this dialog, so a success keeps it held.
   const save = useSave({ save: onCreate, closesScreen: true });
   const submitting = save.pending;
   const error = save.error ? errorText(save.error, t`Could not create bot`) : null;
-  const trimmed = name.trim();
+  const trimmedJob = job.trim();
+  const shownName = (name.trim() || suggestion || "").slice(0, BOT_NAME_MAX_LENGTH);
   const { botsLocked } = useMemberLimits(spaceId);
+  const ready = Boolean(trimmedJob && shownName) && !submitting && !botsLocked;
 
   function create() {
-    if (!trimmed || submitting || botsLocked) return;
+    if (!ready) return;
     save.run({
-      name: trimmed,
-      ...(description.trim() ? { description: description.trim() } : {}),
+      name: shownName,
+      job: trimmedJob,
       ...appearance,
       ...(spaceId && spaceId !== currentSpaceId ? { spaceId } : {}),
     });
@@ -130,8 +165,8 @@ export function CreateBotDialog({
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        initialFocus={nameRef}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto pointer-fine:max-h-[calc(100%-5rem)] sm:max-w-md md:max-w-[760px]"
+        initialFocus={jobRef}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto pointer-fine:max-h-[calc(100%-5rem)] sm:max-w-md"
         data-testid="create-bot-dialog"
       >
         <form
@@ -146,104 +181,132 @@ export function CreateBotDialog({
               <Trans>New bot</Trans>
             </DialogTitle>
           </DialogHeader>
-          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]">
-            <ClayPocket
-              className="self-center overflow-clip rounded-3xl max-md:h-64!"
-              identity={look.id}
-              color={appearance.color}
-              avatarSet={shownSet}
-              name={trimmed || t`Your bot`}
-              line={description.trim() || t`Empty pocket. The first thing it makes goes here.`}
-              fresh
-              face={
-                isIllustratedSet(shownSet) ? (
-                  <BotAvatar
-                    color={appearance.color}
-                    identity={look.id}
-                    size={176}
-                    avatarSet={shownSet}
-                  />
-                ) : undefined
-              }
-              style={POCKET}
-            />
-            <div className="grid content-start gap-4">
-              {spaces.length > 1 ? (
-                <Field>
-                  <FieldLabel htmlFor={spaceSelectId}>
-                    <Trans>Space</Trans>
-                  </FieldLabel>
-                  <OptionSelect
-                    id={spaceSelectId}
-                    value={spaceId}
-                    onValueChange={setSpaceId}
-                    options={spaces.map((space) => ({ value: space.id, label: space.name }))}
-                    data-testid="create-bot-space"
-                  />
-                </Field>
-              ) : null}
-              <Field>
-                <FieldLabel htmlFor={nameId}>
-                  <Trans>Name</Trans>
-                </FieldLabel>
-                <Input
-                  ref={nameRef}
-                  id={nameId}
-                  placeholder={t`Name your Bot`}
-                  value={name}
-                  maxLength={BOT_NAME_MAX_LENGTH}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={descriptionId}>
-                  <Trans>What is it for?</Trans>
-                </FieldLabel>
-                <Input
-                  id={descriptionId}
-                  placeholder={t`Other bots read this too`}
-                  value={description}
-                  maxLength={BOT_DESCRIPTION_MAX_LENGTH}
-                  onChange={(event) => setDescription(event.target.value)}
-                />
-              </Field>
-              {error ? (
-                <p
-                  role="alert"
-                  data-testid="create-bot-error"
-                  className="text-body-sm text-destructive"
-                >
-                  {error}
-                </p>
-              ) : null}
-              <BotLookPicker
-                value={appearance.color}
-                identity={look.id}
-                isNew
-                avatarSet={shownSet}
-                onChange={(color) => {
-                  userPickedLook.current = true;
-                  setLook((current) => ({ ...current, color }));
+          <div className="grid content-start gap-5">
+            <Field>
+              <FieldLabel htmlFor={jobId}>
+                <Trans>What should it do?</Trans>
+              </FieldLabel>
+              <Textarea
+                ref={jobRef}
+                id={jobId}
+                required
+                rows={3}
+                className="min-h-20 resize-none"
+                value={job}
+                maxLength={BOT_INSTRUCTIONS_MAX_LENGTH}
+                onChange={(event) => setJob(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    create();
+                  }
                 }}
               />
-            </div>
+              <div className="flex flex-wrap gap-1.5" data-testid="create-bot-chips">
+                {chips.map((chip) => (
+                  <Button
+                    key={chip.label}
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="rounded-full font-normal"
+                    disabled={submitting}
+                    onClick={() => {
+                      setJob(chip.job);
+                      jobRef.current?.focus();
+                    }}
+                  >
+                    {chip.label}
+                  </Button>
+                ))}
+              </div>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={nameId}>
+                <Trans>Name</Trans>
+              </FieldLabel>
+              <Input
+                id={nameId}
+                placeholder={suggestion}
+                value={name}
+                maxLength={BOT_NAME_MAX_LENGTH}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <span className="text-body-sm font-medium" id={`${nameId}-color`}>
+                <Trans>Color</Trans>
+              </span>
+              <div
+                role="radiogroup"
+                aria-labelledby={`${nameId}-color`}
+                className="flex flex-wrap gap-2"
+              >
+                {BOT_COLORS.map((color) => (
+                  <input
+                    key={color}
+                    type="radio"
+                    className="size-7 cursor-pointer appearance-none rounded-full outline-none ring-offset-2 ring-offset-popover checked:ring-2 checked:ring-ring focus-visible:ring-2 focus-visible:ring-ring"
+                    style={{ backgroundColor: color }}
+                    name={`${nameId}-color`}
+                    value={color}
+                    aria-label={t`Color ${color}`}
+                    checked={chosenColor.toLowerCase() === color.toLowerCase()}
+                    onChange={() => {
+                      userPickedLook.current = true;
+                      setLook((current) => {
+                        const shape = botLookState(current.color).shapeIndex;
+                        return {
+                          ...current,
+                          color: shape === null ? color : botLookWithShape(color, shape),
+                        };
+                      });
+                    }}
+                  />
+                ))}
+              </div>
+            </Field>
+            {spaces.length > 1 ? (
+              <Field>
+                <FieldLabel htmlFor={spaceSelectId}>
+                  <Trans>Space</Trans>
+                </FieldLabel>
+                <OptionSelect
+                  id={spaceSelectId}
+                  value={spaceId}
+                  onValueChange={setSpaceId}
+                  options={spaces.map((space) => ({ value: space.id, label: space.name }))}
+                  data-testid="create-bot-space"
+                />
+              </Field>
+            ) : null}
+            {error ? (
+              <p
+                role="alert"
+                data-testid="create-bot-error"
+                className="text-body-sm text-destructive"
+              >
+                {error}
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
-            {onTemplates ? (
+            {onImport ? (
               <Button
                 type="button"
                 variant="ghost"
                 className="sm:mr-auto"
-                disabled={submitting}
-                onClick={onTemplates}
+                data-testid="create-import-agent"
+                disabled={submitting || botsLocked}
+                onClick={onImport}
               >
-                <Trans>Start from a template</Trans>
+                <Trans>Import a bot</Trans>
               </Button>
             ) : null}
             <Button type="button" variant="outline" disabled={submitting} onClick={onCancel}>
               <Trans>Cancel</Trans>
             </Button>
-            <Button type="submit" disabled={!trimmed || submitting || botsLocked}>
+            <Button type="submit" disabled={!ready}>
               <Trans>Create</Trans>
             </Button>
           </DialogFooter>

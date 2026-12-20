@@ -1,7 +1,7 @@
-import { plural } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type {
   Bot,
+  BotAbilities,
   BotAvatarSet,
   ComputerMode,
   ConversationMode,
@@ -9,7 +9,7 @@ import type {
   ReplyMode,
   ThinkingLevel,
 } from "@rakazo/contracts";
-import { BOT_NAME_MAX_LENGTH, isBuiltinToolName, resolveBotAvatarSet } from "@rakazo/contracts";
+import { BOT_NAME_MAX_LENGTH, resolveBotAvatarSet } from "@rakazo/contracts";
 import { botModelKey, botModelState, composerDraftKey } from "@rakazo/core";
 import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import { Button, clayVars } from "@rakazo/ui-web";
@@ -33,6 +33,7 @@ import { RoutineList } from "../../routines/RoutineList";
 import { PanelHeader } from "../panel-header";
 import type { BotPanelView } from "../right-panel-state";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
+import { BotAbilitiesPage, useBotAbilities } from "./bot-abilities-page";
 import { BotAccessSection } from "./bot-access-section";
 import { BotFiles } from "./bot-files";
 import { BotOnEdge, BotProfileHeader } from "./bot-profile-header";
@@ -44,7 +45,6 @@ import {
   PanelSection,
   SettingsCard,
   SwitchRow,
-  ToolsGroup,
 } from "./bot-settings-sections";
 import type { BotSettingPage } from "./bot-settings-sheet";
 import {
@@ -103,6 +103,7 @@ export function BotSettings({
   onClear,
   onConnectProvider,
   focusModel = 0,
+  pageRequest,
 }: {
   bot: Bot;
   view?: BotPanelView;
@@ -113,6 +114,8 @@ export function BotSettings({
   onOpenFiles?: (path: string) => void;
   routines?: Omit<ComponentProps<typeof RoutineList>, "preview">;
   focusModel?: number;
+  /** Opens one page of the settings; a new object each time it is asked for. */
+  pageRequest?: { page: BotSettingPage } | null;
   onSave: (patch: {
     name?: string;
     description?: string;
@@ -131,7 +134,6 @@ export function BotSettings({
     modelProvider?: string | null;
     modelId?: string | null;
     thinkingLevel?: ThinkingLevel | null;
-    disabledBuiltinTools?: string[];
   }) => Promise<void>;
   onExport: () => Promise<void>;
   onClear: () => void;
@@ -143,7 +145,16 @@ export function BotSettings({
   const modelRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inSettings = view === "options";
-  const [openPage, setOpenPage] = useState<BotSettingPage | null>(null);
+  // Change and Open on a chat card ask for a page, also when they open the panel itself.
+  const [openPage, setOpenPage] = useState<BotSettingPage | null>(
+    inSettings ? (pageRequest?.page ?? null) : null,
+  );
+  const [handledPageRequest, setHandledPageRequest] = useState(pageRequest);
+  if (pageRequest && pageRequest !== handledPageRequest) {
+    setHandledPageRequest(pageRequest);
+    if (inSettings) setOpenPage(pageRequest.page);
+  }
+  const abilities = useBotAbilities(bot.id, inSettings);
   const page = inSettings ? openPage : null;
   if (!inSettings && openPage) setOpenPage(null);
   // Coming back from a page or a whole list lands where you left; a tab starts at its top.
@@ -216,21 +227,7 @@ export function BotSettings({
   const [voiceId, setVoiceId] = useState(bot.voiceId ?? "");
   const [modelKey, setModelKey] = useState(botModelKey(bot));
   const [thinkingLevel, setThinkingLevel] = useState(bot.thinkingLevel ?? "");
-  const [disabledBuiltinTools, setDisabledBuiltinTools] = useState<string[]>(
-    bot.disabledBuiltinTools ?? [],
-  );
-  // The list on screen is updated before the save returns. This stays on the
-  // last list the server accepted so a rejection can undo that preview.
-  const persistedDisabledToolsRef = useRef(disabledBuiltinTools);
-  const serverDisabledToolsRef = useRef(disabledBuiltinTools);
   const pendingSavesRef = useRef(0);
-  useEffect(() => {
-    const next = bot.disabledBuiltinTools ?? [];
-    if (serverDisabledToolsRef.current === next) return;
-    serverDisabledToolsRef.current = next;
-    persistedDisabledToolsRef.current = next;
-    if (pendingSavesRef.current === 0) setDisabledBuiltinTools(next);
-  }, [bot.disabledBuiltinTools]);
   // Shared with the model and voice settings, so a revisit paints at once and refreshes behind.
   const queries = useSpaceQueries();
   const refresh = { refetchOnMount: "always" } as const;
@@ -269,8 +266,6 @@ export function BotSettings({
         crossSpaceCommunication?: boolean;
         dailyCheckIns?: boolean;
         replyMode?: ReplyMode;
-        disabledBuiltinTools?: string[];
-        baseDisabledBuiltinTools?: string[];
       },
       revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
     ) => Promise<void>
@@ -343,8 +338,6 @@ export function BotSettings({
       dailyCheckIns?: boolean;
       replyMode?: ReplyMode;
       conversationMode?: ConversationMode;
-      disabledBuiltinTools?: string[];
-      baseDisabledBuiltinTools?: string[];
     },
     revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
   ) {
@@ -419,38 +412,7 @@ export function BotSettings({
                 : {}),
             }),
       };
-      const requestedTools = patchOverrides?.disabledBuiltinTools;
-      const baseTools = patchOverrides?.baseDisabledBuiltinTools ?? [];
-      // Preserve this edit's additions/removals against any refreshed server list.
-      // Retry if a refresh arrives while the request is in flight.
-      for (;;) {
-        const serverTools = serverDisabledToolsRef.current;
-        const nextTools =
-          requestedTools === undefined
-            ? undefined
-            : [
-                ...persistedDisabledToolsRef.current.filter(
-                  (name) => !baseTools.includes(name) || requestedTools.includes(name),
-                ),
-                ...requestedTools.filter(
-                  (name) =>
-                    !baseTools.includes(name) && !persistedDisabledToolsRef.current.includes(name),
-                ),
-              ];
-        // Unrelated saves omit the list, preserving changes from other sessions.
-        await onSave({
-          ...patch,
-          ...(nextTools !== undefined ? { disabledBuiltinTools: nextTools } : {}),
-        });
-        if (nextTools === undefined) break;
-        if (
-          serverTools !== serverDisabledToolsRef.current &&
-          !sameStringList(nextTools, serverDisabledToolsRef.current)
-        )
-          continue;
-        persistedDisabledToolsRef.current = nextTools;
-        break;
-      }
+      await onSave(patch);
       acceptedAutomatic.current = {
         color: nextColor,
         avatarSet: nextAvatarSet,
@@ -497,24 +459,10 @@ export function BotSettings({
       setError(errorText(err, t`Could not save`));
     } finally {
       pendingSavesRef.current -= 1;
-      if (pendingSavesRef.current === 0) {
-        setDisabledBuiltinTools([...persistedDisabledToolsRef.current]);
-      }
       setSaving(pendingSavesRef.current > 0);
     }
   }
   executeSaveRef.current = executeSave;
-
-  function disableBuiltinTool(raw: string) {
-    const name = raw.trim();
-    if (!name) return;
-    if (!isBuiltinToolName(name)) return;
-    setError(null);
-    if (disabledBuiltinTools.includes(name)) return;
-    const next = [...disabledBuiltinTools, name];
-    setDisabledBuiltinTools(next);
-    void enqueueSave({ disabledBuiltinTools: next });
-  }
 
   function enqueueSave(patchOverrides?: {
     name?: string;
@@ -527,7 +475,6 @@ export function BotSettings({
     dailyCheckIns?: boolean;
     replyMode?: ReplyMode;
     conversationMode?: ConversationMode;
-    disabledBuiltinTools?: string[];
   }) {
     // Serialize full-object auto-saves so an older in-flight request cannot
     // finish after a newer one and clobber fields. Always call through a ref so
@@ -537,16 +484,10 @@ export function BotSettings({
     if (patchOverrides?.avatarSet !== undefined) automaticRevision.current.avatarSet += 1;
     if (patchOverrides?.notifyOnFinish !== undefined) automaticRevision.current.notifyOnFinish += 1;
     const revisions = { ...automaticRevision.current };
-    const queuedPatch =
-      patchOverrides?.disabledBuiltinTools === undefined
-        ? patchOverrides
-        : {
-            ...patchOverrides,
-            baseDisabledBuiltinTools: [...persistedDisabledToolsRef.current],
-          };
+
     saveQueueRef.current = saveQueueRef.current
       .catch(() => undefined)
-      .then(() => executeSaveRef.current(queuedPatch, revisions));
+      .then(() => executeSaveRef.current(patchOverrides, revisions));
     return saveQueueRef.current;
   }
 
@@ -628,7 +569,7 @@ export function BotSettings({
           </Button>
           <div className="text-body-lg font-medium text-foreground">
             {page ? (
-              <BotSettingPageTitle page={page} />
+              <BotSettingPageTitle page={page} botName={name} />
             ) : view === "routines" ? (
               <Trans>Routines</Trans>
             ) : (
@@ -736,7 +677,12 @@ export function BotSettings({
       >
         <div hidden={page !== null} className="space-y-3">
           <InstructionsCard bot={bot} onOpen={() => openSetting("instructions")} />
-          <div className="space-y-1.5 rounded-[18px] bg-background p-1">
+          <nav aria-label={t`Settings`} className="divide-y divide-border">
+            <SettingPageRow
+              page="abilities"
+              value={abilityApps(abilities.query.data)}
+              onOpen={openSetting}
+            />
             <ModelRow
               ids={ids}
               containerRef={modelRef}
@@ -758,9 +704,6 @@ export function BotSettings({
               }
               disabled={!canEdit}
             />
-          </div>
-          <BotSettingTiles tiles={tiles} />
-          <nav aria-label={t`More settings`} className="divide-y divide-border">
             {canManageAccess ? (
               <SettingPageRow
                 page="people"
@@ -774,15 +717,9 @@ export function BotSettings({
               value={inSettings ? <MemorySize botId={bot.id} /> : null}
               onOpen={openSetting}
             />
-            <SettingPageRow
-              page="tools"
-              value={
-                disabledBuiltinTools.length
-                  ? t`${plural(disabledBuiltinTools.length, { one: "# off", other: "# off" })}`
-                  : t`All on`
-              }
-              onOpen={openSetting}
-            />
+          </nav>
+          <BotSettingTiles tiles={tiles} />
+          <nav aria-label={t`More settings`} className="divide-y divide-border">
             <SettingPageRow
               page="bots"
               value={description.trim() || t`No description`}
@@ -841,19 +778,13 @@ export function BotSettings({
             </ErrorBoundary>
           </div>
         ) : null}
-        <div hidden={page !== "tools"}>
-          <ToolsGroup
-            ids={ids}
-            disabledBuiltinTools={disabledBuiltinTools}
-            disabled={!canEdit}
-            onDisable={disableBuiltinTool}
-            onEnable={(toolName) => {
-              const next = disabledBuiltinTools.filter((entry) => entry !== toolName);
-              setDisabledBuiltinTools(next);
-              void enqueueSave({ disabledBuiltinTools: next });
-            }}
+        {page === "abilities" ? (
+          <BotAbilitiesPage
+            botId={bot.id}
+            abilities={abilities.query.data}
+            staleKey={abilities.options.queryKey}
           />
-        </div>
+        ) : null}
         <div hidden={page !== "bots"} className="space-y-6">
           <DescriptionGroup
             ids={ids}
@@ -935,6 +866,8 @@ export function BotSettings({
 const NO_CREDENTIALS: never[] = [];
 const NO_CATALOG: ModelCatalogEntry[] = [];
 
-function sameStringList(left: readonly string[], right: readonly string[]) {
-  return left.length === right.length && left.every((entry, index) => entry === right[index]);
+/** The apps the bot can use, for the row that opens what it can do. */
+function abilityApps(abilities: BotAbilities | undefined): string | null {
+  if (!abilities) return null;
+  return abilities.apps.map((app) => app.name).join(", ");
 }

@@ -2,16 +2,12 @@ import { I18nProvider } from "@lingui/react";
 import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
-import { toolActivityPreference } from "../../src/lib/chat/tool-activity-preference";
 import { bootstrapI18n, i18n } from "../../src/lib/locale/i18n";
 import { queryClient } from "../../src/lib/query/query";
-import { rpc } from "../../src/lib/query/rpc";
-import { SettingsOverlay } from "../../src/pages/settings/SettingsOverlay";
 import "../../src/styles.css";
 import { FixtureTranscript } from "./thread-fixture";
 
 const params = new URLSearchParams(location.search);
-const view = params.get("view") === "settings" ? "settings" : "thread";
 const live = params.get("phase") === "live";
 
 const USER_TEXT = "Find a free slot on Tuesday.";
@@ -28,12 +24,6 @@ const STEP_LABELS = [
 ];
 
 const NOTE_TEXT = "Anna is free all Tuesday afternoon.";
-const THINKING_TEXT = "Checking Anna's calendar and comparing Tuesday afternoon slots.";
-
-const thinkingBlock: MessageBlock = {
-  kind: "thinking",
-  text: THINKING_TEXT,
-};
 
 const stepsBlock: MessageBlock = {
   kind: "steps",
@@ -63,7 +53,7 @@ const messages: ThreadMessage[] = [
     threadId: "thread-1",
     seq: 2,
     role: "bot",
-    blocks: live ? [stepsBlock, thinkingBlock] : [stepsBlock, { kind: "text", text: REPLY_TEXT }],
+    blocks: live ? [stepsBlock] : [stepsBlock, { kind: "text", text: REPLY_TEXT }],
     botId: "bot-1",
     runId: "run-1",
     createdAt,
@@ -71,37 +61,14 @@ const messages: ThreadMessage[] = [
 ];
 
 function ThreadFixture() {
-  const showToolActivity = toolActivityPreference.use();
-  return (
-    <FixtureTranscript messages={messages} running={live} showToolActivity={showToolActivity} />
-  );
-}
-
-function SettingsFixture() {
-  return (
-    <main className="min-h-screen bg-background text-foreground">
-      <SettingsOverlay
-        shellRpc={rpc}
-        email="owner@example.test"
-        name="Owner"
-        timezone="UTC"
-        onTimezoneChange={async () => {}}
-        labs={[]}
-        labsAvailable={[]}
-        onLabToggle={async () => {}}
-        onClose={() => {}}
-        section="general"
-        onSectionChange={() => {}}
-      />
-    </main>
-  );
+  return <FixtureTranscript messages={messages} running={live} />;
 }
 
 void bootstrapI18n("en").then(() => {
   createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>
-        {view === "settings" ? <SettingsFixture /> : <ThreadFixture />}
+        <ThreadFixture />
       </I18nProvider>
     </QueryClientProvider>,
   );

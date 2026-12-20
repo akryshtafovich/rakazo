@@ -51,13 +51,8 @@ const collapsedSidebarHeader = (
     activityMode={false}
     toggleActivityMode={noop}
     setBotsSidebarCollapsedPref={noop}
-    bots={[]}
     setMobileSidebarOpen={noop}
     setPanel={noop}
-    navigate={noop}
-    openNewSection={noop}
-    setNewSpaceOpen={noop}
-    openAgentImport={noop}
     setCreateBotOpen={noop}
   />
 );

@@ -10,7 +10,6 @@ export type ShellShortcut =
   | { type: "focus-composer" }
   | { type: "quote-selection" }
   | { type: "model-picker" }
-  | { type: "thinking-level" }
   | { type: "bot"; index: number };
 
 /**
@@ -146,7 +145,6 @@ export function shellShortcut(event: KeyboardEvent, host: ShortcutHost): ShellSh
     // Chrome opens its tab search on this chord before the page sees it.
     if (host.desktop && key === "a") return { type: "integrations" };
     if (key === "m") return { type: "model-picker" };
-    if (key === "e") return { type: "thinking-level" };
     // The code, because Shift turns the comma into another character on most layouts.
     if (event.code === "Comma") return { type: "chat-panel" };
   }

@@ -900,7 +900,6 @@ function ScenarioTranscript({ view }: { view: View }) {
       key={scenario.id}
       messages={scenario.messages}
       running={scenario.running ?? false}
-      showToolActivity={view.tools}
       answerableAskIds={answerable}
       bots={scenario.bots}
     />

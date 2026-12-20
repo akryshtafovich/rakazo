@@ -48,14 +48,12 @@ export function reduceThreadEvents(events: Partial<ProductEvent>[]): ThreadSnaps
 export function FixtureTranscript({
   messages,
   running,
-  showToolActivity,
   header,
   answerableAskIds = NO_IDS,
   bots = [BOT],
 }: {
   messages: readonly ThreadMessage[];
   running: boolean;
-  showToolActivity: boolean;
   header?: ReactNode;
   /** Messages whose ask cards take answers; the rest render as no longer active. */
   answerableAskIds?: Set<string>;
@@ -80,7 +78,6 @@ export function FixtureTranscript({
         callHoldsSpeaker={false}
         artifactTarget={{ botId: BOT.botId }}
         transcript={transcript}
-        showToolActivity={showToolActivity}
         olderCursor={null}
         unreadAfterSeq={null}
         loadingOlder={false}
@@ -90,7 +87,7 @@ export function FixtureTranscript({
         workingBots={running ? [bots[0]!] : []}
         onLoadOlder={noop}
         onOpenBot={noop}
-        onAnswer={resolved}
+        onAnswer={async () => undefined}
         onReply={noop}
         onMarkUnread={noop}
         onQuote={noop}

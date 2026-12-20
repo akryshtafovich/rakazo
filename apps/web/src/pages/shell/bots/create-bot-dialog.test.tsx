@@ -3,7 +3,6 @@
 import type { BotAvatarSet, Space } from "@rakazo/contracts";
 import { BOT_COLORS } from "@rakazo/contracts";
 import type { ExistingBotLook } from "@rakazo/core";
-import { SHIPPED_BOT_AVATAR_SHAPE_KEYS } from "@rakazo/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -11,6 +10,20 @@ import { createRoot as createReactRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spaceQueries } from "../../../lib/query/query";
 import type { CreateBotDialogInput } from "./create-bot-dialog";
+
+const suggestName = vi.hoisted(() =>
+  vi.fn(async ({ job }: { job?: string }) => ({ name: job ? "Morning Owl" : "Scout" })),
+);
+vi.mock("../../../lib/query/rpc", async (importOriginal) => {
+  // The Space's policy is set per test where it matters; elsewhere it never arrives.
+  const rpc = { bots: { suggestName }, spacePolicy: { get: () => new Promise(() => undefined) } };
+  return {
+    ...(await importOriginal<typeof import("../../../lib/query/rpc")>()),
+    rpc,
+    rpcForSpace: () => rpc,
+    createSpaceRpc: () => rpc,
+  };
+});
 
 import { CreateBotDialog } from "./create-bot-dialog";
 
@@ -41,6 +54,7 @@ async function render(
   spaces: Space[] = [],
   currentSpaceId: string | null = spaces[0]?.id ?? null,
   bots: readonly ExistingBotLook[] = [],
+  onImport?: () => void,
 ) {
   await act(async () => {
     root.render(
@@ -51,6 +65,7 @@ async function render(
         currentSpaceId={currentSpaceId}
         onCancel={() => undefined}
         onCreate={onCreate}
+        onImport={onImport}
       />,
     );
   });
@@ -69,15 +84,27 @@ function button(name: string) {
   return found;
 }
 
-const typeName = (value: string) => type('input[placeholder="Name your Bot"]', value);
+const field = (label: string) => {
+  const id = [...document.querySelectorAll("label")]
+    .find((element) => element.textContent === label)
+    ?.getAttribute("for");
+  return document.getElementById(id!) as HTMLInputElement | HTMLTextAreaElement;
+};
+const typeJob = (value: string) => type(field("What should it do?"), value);
+const typeName = (value: string) => type(field("Name"), value);
+const color = (hex: string) =>
+  document.querySelector<HTMLInputElement>(`input[aria-label="Color ${hex}"]`)!;
 
-async function type(selector: string, value: string) {
-  const input = document.querySelector<HTMLInputElement>(selector)!;
+async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+
+/** Waits out the pause before the name follows the job. */
+const suggested = (name: string) =>
+  vi.waitFor(() => expect(field("Name").getAttribute("placeholder")).toBe(name));
 
 async function click(element: HTMLElement) {
   await act(async () => {
@@ -94,67 +121,58 @@ describe("CreateBotDialog", () => {
       canEdit: false,
     });
     await render(async () => undefined, "organic", twoSpaces, "space-b");
+    await typeJob("Find suppliers");
     await typeName("Scout");
     expect(button("Create").disabled).toBe(true);
   });
 
-  it("creates only once the name is not blank", async () => {
-    const onCreate = vi.fn(async () => undefined);
-    await render(onCreate);
-    expect(button("Create").disabled).toBe(true);
-    await typeName("   ");
-    expect(button("Create").disabled).toBe(true);
-    await typeName("  Scout  ");
-    expect(button("Create").disabled).toBe(false);
-  });
-
-  it.each(["organic", "rakazo"] as const)(
-    "creates the body it previews for an account on %s, and leaves the set to the server",
-    async (avatarSet) => {
-      const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
-      await render(onCreate, avatarSet);
-      expect(document.querySelector('[role="tablist"]')).toBeNull();
-      const shape = document.querySelector('button[aria-pressed="true"][aria-label]')!;
-      const index = SHIPPED_BOT_AVATAR_SHAPE_KEYS.findIndex(
-        (key) => key === shape.getAttribute("aria-label"),
-      );
-      await typeName("Scout");
-      await click(button("Create"));
-      const input = onCreate.mock.lastCall![0];
-      expect(input.color).toMatch(new RegExp(`^#[0-9A-F]{6}::shape_${index}$`));
-      expect(Object.keys(input).sort()).toEqual(["color", "name"]);
-    },
-  );
-
-  it("previews the name and what the bot is for, and sends both", async () => {
+  it("asks what it should do first and creates with the job and the suggested name", async () => {
     const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
     await render(onCreate);
-    await typeName("Scout");
-    await type('input[placeholder="Other bots read this too"]', " Finds suppliers ");
-    const preview = document.querySelector(".clay-pocket")!;
-    expect(preview.textContent).toContain("Scout");
-    expect(preview.textContent).toContain("Finds suppliers");
-    await click(button("Create"));
-    expect(onCreate.mock.lastCall?.[0]).toMatchObject({
-      name: "Scout",
-      description: "Finds suppliers",
-    });
-  });
-
-  it("sends a studio shape without an organic family", async () => {
-    const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
-    await render(onCreate);
-    await click(button("Color #FF781C"));
-    await click(button("wedge"));
-    await typeName("Scout");
-    await click(button("Create"));
-    expect(onCreate).toHaveBeenCalledWith(
-      {
-        name: "Scout",
-        color: "#FF781C::shape_1",
-      },
+    await vi.waitFor(() => expect(document.activeElement).toBe(field("What should it do?")));
+    expect(button("Create").disabled).toBe(true);
+    await typeJob("   ");
+    expect(button("Create").disabled).toBe(true);
+    await typeJob("  Tell me what is on my calendar  ");
+    await suggested("Morning Owl");
+    expect(suggestName).toHaveBeenLastCalledWith(
+      { job: "Tell me what is on my calendar" },
       expect.anything(),
     );
+    await click(button("Create"));
+    expect(onCreate.mock.lastCall?.[0]).toMatchObject({
+      name: "Morning Owl",
+      job: "Tell me what is on my calendar",
+    });
+    expect(onCreate.mock.lastCall?.[0]).not.toHaveProperty("description");
+  });
+
+  it("fills the job from a template chip and keeps a typed name over the suggestion", async () => {
+    const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
+    await render(onCreate);
+    await click(button("Inbox triage"));
+    expect(field("What should it do?").value).toMatch(/email/);
+    await typeName("Postie");
+    await click(button("Create"));
+    expect(onCreate.mock.lastCall?.[0]).toMatchObject({ name: "Postie" });
+  });
+
+  it("offers colours but no shapes, and keeps the drawn shape with a picked colour", async () => {
+    const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
+    await render(onCreate);
+    expect(document.querySelector('button[aria-label="wedge"]')).toBeNull();
+    await click(color("#FF781C"));
+    await typeJob("Find suppliers");
+    await typeName("Scout");
+    await click(button("Create"));
+    expect(onCreate.mock.lastCall?.[0]?.color).toMatch(/^#FF781C::shape_\d$/);
+  });
+
+  it("moves Import into the dialog", async () => {
+    const onImport = vi.fn();
+    await render(async () => undefined, "organic", [], null, [], onImport);
+    await click(button("Import a bot"));
+    expect(onImport).toHaveBeenCalledOnce();
   });
 
   it("hides the space selector when the account has one space", async () => {
@@ -166,6 +184,7 @@ describe("CreateBotDialog", () => {
     const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
     await render(onCreate, "organic", twoSpaces, "space-b");
     expect(document.querySelector('[data-testid="create-bot-space"]')?.textContent).toBe("Beta");
+    await typeJob("Find suppliers");
     await typeName("Scout");
     await click(button("Create"));
     expect(onCreate.mock.lastCall?.[0]).not.toHaveProperty("spaceId");
@@ -174,11 +193,12 @@ describe("CreateBotDialog", () => {
   it("starts with a least-used color from the existing bots", async () => {
     const onCreate = vi.fn(async (_input: CreateBotDialogInput) => undefined);
     const unused = BOT_COLORS.at(-1)!;
-    const existing = BOT_COLORS.slice(0, -1).map((color, index) => ({
+    const existing = BOT_COLORS.slice(0, -1).map((value, index) => ({
       id: `bot-${index}`,
-      color,
+      color: value,
     }));
     await render(onCreate, "organic", [], null, existing);
+    await typeJob("Find suppliers");
     await typeName("Scout");
     await click(button("Create"));
     expect(onCreate.mock.lastCall?.[0]).toMatchObject({
@@ -198,7 +218,7 @@ describe("CreateBotDialog", () => {
       {
         id: "space-b",
         name: "Beta",
-        bots: BOT_COLORS.slice(1).map((color, index) => ({ id: `b-${index}`, color })),
+        bots: BOT_COLORS.slice(1).map((value, index) => ({ id: `b-${index}`, color: value })),
       },
     ] as Space[];
     await render(onCreate, "organic", spacesWithBots, "space-a");
@@ -207,6 +227,7 @@ describe("CreateBotDialog", () => {
       (element) => element.textContent === "Beta",
     ) as HTMLElement;
     await click(betaOption);
+    await typeJob("Find suppliers");
     await typeName("Scout");
     await click(button("Create"));
     expect(onCreate.mock.lastCall?.[0]).toMatchObject({
@@ -219,6 +240,7 @@ describe("CreateBotDialog", () => {
     await render(async () => {
       throw new Error("Bot limit reached");
     });
+    await typeJob("Find suppliers");
     await typeName("Scout");
     await click(button("Create"));
     expect(document.querySelector('[data-testid="create-bot-error"]')?.textContent).toBe(
@@ -233,7 +255,8 @@ it("keeps the picked look through a failed create and a retry", async () => {
     .fn(async (_input: CreateBotDialogInput) => undefined)
     .mockRejectedValueOnce(new Error("Try again"));
   await render(onCreate, "graphic");
-  await click(button("Color #00C972"));
+  await click(color("#00C972"));
+  await typeJob("Find suppliers");
   await typeName("First name");
   await render(onCreate, "graphic");
   await click(button("Create"));

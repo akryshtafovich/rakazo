@@ -7,14 +7,7 @@ import type {
 } from "@rakazo/contracts";
 import { ANDROID_APP_STORE_URL, CHANGELOG_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
 import { workspaceAppLabel } from "@rakazo/i18n/workspace-apps";
-import {
-  AppMarkStack,
-  Button,
-  buttonVariants,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@rakazo/ui-web";
+import { Button, buttonVariants, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
 import {
   BookOpen,
   Building2,
@@ -43,7 +36,7 @@ import {
   UserPlus,
   UserRound,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { CLIENT_BUILD } from "../../../lib/platform/client-build";
@@ -56,7 +49,6 @@ type Props = {
   name: string;
   initials: string | null;
   image?: string | null;
-  logos?: Array<{ name: string; logo?: string | null }>;
   email?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -94,17 +86,11 @@ type Props = {
   onQuitAndStopBots?: () => void;
 };
 
-// Marks are 20px wide, overlap by 2px, and need 2px for the outer ring.
-export function sidebarMarkCount(availableWidth: number) {
-  return Math.max(0, Math.min(3, Math.floor((availableWidth - 22) / 18) + 1));
-}
-
 export function SidebarFooter({
   mini = false,
   name,
   initials,
   image,
-  logos = [],
   email,
   open,
   onOpenChange,
@@ -140,32 +126,13 @@ export function SidebarFooter({
   const { t } = useLingui();
   const update = useSidebarUpdate();
   const [failedImage, setFailedImage] = useState<string | null>(null);
-  const pillRef = useRef<HTMLButtonElement>(null);
-  const labelRef = useRef<HTMLSpanElement>(null);
-  const [markCount, setMarkCount] = useState(3);
-  useLayoutEffect(() => {
-    const pill = pillRef.current;
-    const label = labelRef.current;
-    if (!pill || !label || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const style = getComputedStyle(pill);
-      const available =
-        pill.clientWidth -
-        Number.parseFloat(style.paddingLeft) -
-        Number.parseFloat(style.paddingRight) -
-        label.scrollWidth -
-        Number.parseFloat(style.columnGap);
-      setMarkCount(sidebarMarkCount(available));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(pill);
-    observer.observe(label);
-    measure();
-    return () => observer.disconnect();
-  }, [mini]);
   const versionLabel = version ? (
-    <div className="w-full text-center text-caption text-muted-foreground select-text" dir="ltr">
-      Rakazo · {version}
+    <div
+      className="flex w-full justify-center gap-1.5 text-caption text-muted-foreground select-text"
+      dir="ltr"
+    >
+      <span>Rakazo</span>
+      <span>{version}</span>
     </div>
   ) : null;
   return (
@@ -215,17 +182,15 @@ export function SidebarFooter({
               onSwitch={onSwitchOrganization}
               onCreate={onCreateOrganization}
             />
-            {mini ? (
-              <Button
-                variant="ghost"
-                size="lg"
-                className="w-full justify-start gap-2.5 font-normal"
-                onClick={onIntegrations}
-              >
-                <Plug className="text-muted-foreground" strokeWidth={1.75} />
-                <Trans>Connect apps</Trans>
-              </Button>
-            ) : null}
+            <Button
+              variant="ghost"
+              size="lg"
+              className="w-full justify-start gap-2.5 font-normal"
+              onClick={onIntegrations}
+            >
+              <Plug className="text-muted-foreground" strokeWidth={1.75} />
+              <Trans>Connect apps</Trans>
+            </Button>
             {usage ? (
               <Button
                 variant="ghost"
@@ -410,32 +375,10 @@ export function SidebarFooter({
                 </Button>
               </>
             ) : null}
-            {mini ? versionLabel : null}
+            {versionLabel}
           </PopoverContent>
         ) : null}
       </Popover>
-      {!mini ? (
-        <Button
-          variant="secondary"
-          ref={pillRef}
-          onClick={onIntegrations}
-          size="lg"
-          className="min-w-0 flex-1 justify-between border-border"
-        >
-          <span ref={labelRef} className="flex min-w-0 items-center gap-2">
-            <Plug className="text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
-            <span className="truncate">
-              <Trans>Connect apps</Trans>
-            </span>
-          </span>
-          <AppMarkStack
-            marks={logos.slice(0, markCount)}
-            size={20}
-            // The secondary button's surface, at rest and on hover.
-            ringClassName="ring-secondary group-hover/button:ring-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"
-          />
-        </Button>
-      ) : null}
       {update.available ? (
         <IconTooltip label={t`Install update`}>
           <Button
@@ -449,7 +392,6 @@ export function SidebarFooter({
           </Button>
         </IconTooltip>
       ) : null}
-      {!mini ? versionLabel : null}
     </div>
   );
 }

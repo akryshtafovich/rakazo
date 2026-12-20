@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, signup } from "../helpers/helpers";
+import { captureScreenshot, completeOnboarding, openConnectApps, signup } from "../helpers/helpers";
 
 test("a failed integrations load offers Retry instead of an empty catalog", async ({
   page,
@@ -29,7 +29,7 @@ test("a failed integrations load offers Retry instead of an empty catalog", asyn
       },
     });
   });
-  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await openConnectApps(page);
 
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
@@ -98,7 +98,7 @@ for (const result of ["empty", "plugin", "unavailable"] as const) {
       "Catalog Load",
     );
     await completeOnboarding(page);
-    await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+    await openConnectApps(page);
     const loading = page.getByLabel("Loading plugins…", { exact: true });
     const noMatches = page.getByText("No matches in your current catalogs.", { exact: true });
     try {

@@ -87,7 +87,6 @@ function baseProps(messages: readonly ThreadMessage[]): ComponentProps<typeof Tr
     callHoldsSpeaker: false,
     artifactTarget: { botId: "bot" },
     transcript: foldPeerReplies(messages, { includePeerReceipts: true }),
-    showToolActivity: false,
     olderCursor: null,
     unreadAfterSeq: null,
     loadingOlder: false,
@@ -395,32 +394,6 @@ it("paints a chat's latest rows first, then mounts its history", async () => {
   const first = await renderFirstFrame({ ...baseProps(messages), running: false });
   expect(first).toEqual(messages.slice(-20).map((message) => message.id));
   expect(container.querySelectorAll("[data-message-id]")).toHaveLength(30);
-});
-
-it("does not spend the first frame on rows hidden tool activity would leave blank", async () => {
-  const shown = Array.from({ length: 3 }, (_, index) =>
-    textMessage(`shown${index}`, "user", `Question ${index}`),
-  );
-  const tools: ThreadMessage[] = Array.from({ length: 25 }, (_, index) => {
-    seq += 1;
-    return {
-      id: `tool${index}`,
-      threadId: "thread",
-      seq,
-      role: "bot",
-      createdAt: at(seq),
-      blocks: [{ kind: "steps", steps: [{ label: "Searched the web", count: 1 }] }],
-    };
-  });
-  const props = { ...baseProps([...shown, ...tools]), running: false };
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
-  flushSync(() => root.render(<Transcript {...props} />));
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  expect(
-    [...container.querySelectorAll("[data-message-id]")].map((row) =>
-      row.getAttribute("data-message-id"),
-    ),
-  ).toEqual(shown.map((message) => message.id));
 });
 
 it("follows a reply to the reader's message until its first line reaches the top", () => {

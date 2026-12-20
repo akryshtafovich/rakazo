@@ -1,21 +1,30 @@
 import { Plural, Trans } from "@lingui/react/macro";
+import { useNow } from "@rakazo/chat-ui/hooks";
 import { ChatMarkdown } from "@rakazo/chat-ui/web";
 import type { ThreadMessage } from "@rakazo/contracts";
-import { formatCompactDuration } from "@rakazo/core";
+import { formatCompactDuration, toolStepWords, toolWorkDoing, toolWorkSummary } from "@rakazo/core";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@rakazo/ui-web/components/ui/collapsible";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { toolStepCount } from "../../lib/chat/tool-activity-view";
 
-type ToolStep = Extract<ThreadMessage["blocks"][number], { kind: "steps" }>["steps"][number];
+type StepsBlock = Extract<ThreadMessage["blocks"][number], { kind: "steps" }>;
+type ToolStep = StepsBlock["steps"][number];
 
 /** While a run is live, only the most recent steps are listed so a long run does not push the chat down. */
 export const LIVE_TOOL_STEP_WINDOW = 6;
+
+/** A live timer in whole seconds, "0:42" or "12:05". */
+function elapsedClock(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+const failedStep = (step: ToolStep) => Boolean(step.outcomes?.failed);
 
 export function ToolSteps({
   steps,
@@ -39,6 +48,7 @@ export function ToolSteps({
       {shown.map((step, offset) => {
         const index = hidden + offset;
         const isCurrent = index === currentIndex;
+        const failed = failedStep(step);
         return (
           <Fragment key={index}>
             {step.note ? (
@@ -46,25 +56,19 @@ export function ToolSteps({
                 <ChatMarkdown>{step.note}</ChatMarkdown>
               </div>
             ) : null}
-            <div className="flex min-w-0 items-center gap-2 leading-5">
-              <span
-                className={`text-label ${
-                  isCurrent
-                    ? "text-warning motion-safe:animate-[rkPulse_1.2s_ease-in-out_infinite]"
-                    : "text-success"
-                }`}
-              >
-                {isCurrent ? "◷" : "✓"}
-              </span>
-              <span
-                className={`min-w-0 flex-1 truncate text-body-sm ${
-                  isCurrent ? "text-foreground" : "text-muted-foreground"
-                }`}
-                title={step.label}
-              >
-                {step.label}
-                {step.count > 1 ? ` ×${step.count}` : ""}
-              </span>
+            <div
+              className={`min-w-0 truncate text-body-sm leading-5 ${
+                failed || isCurrent ? "text-foreground" : "text-muted-foreground"
+              }`}
+              title={step.label}
+              data-failed={failed || undefined}
+            >
+              {toolStepWords(step)}
+              {failed ? (
+                <span className="ms-2 text-muted-foreground">
+                  <Trans>failed</Trans>
+                </span>
+              ) : null}
             </div>
           </Fragment>
         );
@@ -74,32 +78,38 @@ export function ToolSteps({
 }
 
 /**
- * The tool-activity card. It starts open while the run is live and folds when the run
- * ends. The keyed default keeps manual toggles until the run changes phase.
+ * A run's work as one quiet line. While it runs it says what the bot is doing now and for how
+ * long; once done it says what it did, with counts. The steps fold under it and open on click,
+ * and a run with a failed step opens itself.
  */
 export function ToolActivityDisclosure({
   live,
-  stepCount,
-  durationMs,
-  children,
+  block,
+  startedAt,
 }: {
   live: boolean;
-  stepCount: number;
-  durationMs?: number;
-  children: ReactNode;
+  block: Pick<StepsBlock, "steps" | "durationMs" | "summary">;
+  /** When the live run started, for its timer. */
+  startedAt?: string;
 }) {
-  const duration = formatCompactDuration(durationMs);
-  const toolCount = stepCount;
+  const { steps } = block;
+  const failed = steps.some(failedStep);
+  const now = useNow(live ? 1000 : null);
+  const startedMs = startedAt ? Date.parse(startedAt) : Number.NaN;
+  const elapsedMs = Number.isFinite(startedMs) ? Math.max(0, now - startedMs) : 0;
+  const duration = formatCompactDuration(block.durationMs);
+  const stepCount = toolStepCount(steps);
+  const doneLine = block.summary ?? toolWorkSummary(steps);
   return (
     <Collapsible
-      key={live ? "working" : "actions"}
-      defaultOpen={live}
+      key={live ? "working" : "done"}
+      defaultOpen={!live && failed}
       data-testid="tool-activity"
       data-live={live || undefined}
       className="group"
     >
       <CollapsibleTrigger
-        className={`flex min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-md py-0.5 pe-1.5 text-body-sm font-medium outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+        className={`flex min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-md py-0.5 pe-1.5 text-body-sm outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
           live ? "text-foreground/75" : "text-muted-foreground"
         }`}
       >
@@ -107,129 +117,71 @@ export function ToolActivityDisclosure({
           aria-hidden
           size={14}
           strokeWidth={1.8}
-          className="transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
+          className="transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none rtl:rotate-180"
         />
-        <span className="flex items-center gap-2">
-          <span>{live ? <Trans>Working…</Trans> : <Trans>Done</Trans>}</span>
-          <span>
-            <Plural value={toolCount} one="# tool" other="# tools" />
+        {live ? (
+          <span data-testid="tool-activity-line-text">
+            {toolWorkDoing(steps)}
+            <span className="ms-2 tabular-nums">{elapsedClock(elapsedMs)}</span>
           </span>
-          {!live && duration ? <span>{duration}</span> : null}
-        </span>
+        ) : (
+          <span data-testid="tool-activity-line-text">
+            {doneLine ?? <Plural value={stepCount} one="Did # step" other="Did # steps" />}
+          </span>
+        )}
       </CollapsibleTrigger>
       <CollapsibleContent hiddenUntilFound>
-        <div className="ms-[7px] mt-0.5 border-s border-border ps-3">{children}</div>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
-/**
- * A tools-only message: a plain muted line between messages, not a chat bubble.
- */
-export function StandaloneToolActivity({
-  live,
-  steps,
-  stepCount,
-  durationMs,
-}: {
-  live: boolean;
-  steps: readonly ToolStep[];
-  stepCount: number;
-  durationMs?: number;
-}) {
-  return (
-    <div className="flex justify-start" dir="ltr" data-testid="tool-activity-line">
-      <div className="max-w-full min-w-0 ps-1">
-        <ToolActivityDisclosure live={live} stepCount={stepCount} durationMs={durationMs}>
+        <div className="ms-[7px] mt-0.5 border-s border-border ps-3">
           <ToolSteps
             steps={steps}
             currentIndex={live ? steps.length - 1 : undefined}
             limit={live ? LIVE_TOOL_STEP_WINDOW : undefined}
           />
-        </ToolActivityDisclosure>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Live reasoning text for the current turn, collapsed by default so the chat stays calm.
- * Expanding it reveals the model's reasoning stream along the same trace rail as tool steps.
- */
-export function ThinkingDisclosure({ text, live }: { text: string; live: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      data-testid="thinking-activity"
-      data-live={live || undefined}
-      className="group"
-    >
-      <CollapsibleTrigger
-        className={`flex min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-md py-0.5 pe-1.5 text-body-sm font-medium outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
-          live ? "text-foreground/75" : "text-muted-foreground"
-        }`}
-      >
-        <ChevronRight
-          aria-hidden
-          size={14}
-          strokeWidth={1.8}
-          className="transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
-        />
-        <span>{live ? <Trans>Thinking…</Trans> : <Trans>Thought</Trans>}</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        {open ? (
-          <div
-            className="ms-[7px] mt-0.5 max-h-64 overflow-y-auto border-s border-border ps-3 text-body-sm text-muted-foreground"
-            data-testid="thinking-content"
-          >
-            <ChatMarkdown streaming={live}>{text}</ChatMarkdown>
-          </div>
-        ) : null}
+          {!live && duration ? (
+            <div className="text-label leading-5 text-muted-foreground" data-testid="tool-duration">
+              <Trans>Took {duration}</Trans>
+            </div>
+          ) : null}
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-/** A live thinking row outside a chat bubble, matching standalone tool activity. */
-export function StandaloneThinkingActivity({ text, live }: { text: string; live: boolean }) {
+/** A tools-only message: a plain muted line between messages, not a chat bubble. */
+export function StandaloneToolActivity({
+  live,
+  block,
+  startedAt,
+}: {
+  live: boolean;
+  block: StepsBlock;
+  startedAt?: string;
+}) {
   return (
-    <div className="flex justify-start" dir="ltr" data-testid="thinking-activity-line">
+    <div className="flex justify-start" data-testid="tool-activity-line">
       <div className="max-w-full min-w-0 ps-1">
-        <ThinkingDisclosure text={text} live={live} />
+        <ToolActivityDisclosure live={live} block={block} startedAt={startedAt} />
       </div>
     </div>
   );
 }
 
-/** A bot message whose only visible blocks are tool or thinking cards: slim lines, no bubble. */
+/** A bot message whose only visible blocks are work lines: slim lines, no bubble. */
 export function ToolOnlyNarration({
   blocks,
   live,
+  startedAt,
 }: {
   blocks: readonly ThreadMessage["blocks"][number][];
   live: boolean;
+  startedAt?: string;
 }) {
   return (
     <div className="space-y-1">
       {blocks.map((block, i) =>
         block.kind === "steps" ? (
-          <StandaloneToolActivity
-            key={i}
-            live={live}
-            steps={block.steps}
-            stepCount={toolStepCount(block.steps)}
-            durationMs={block.durationMs}
-          />
-        ) : block.kind === "thinking" ? (
-          <StandaloneThinkingActivity
-            key={i}
-            text={block.text}
-            live={live && i === blocks.length - 1}
-          />
+          <StandaloneToolActivity key={i} live={live} block={block} startedAt={startedAt} />
         ) : null,
       )}
     </div>

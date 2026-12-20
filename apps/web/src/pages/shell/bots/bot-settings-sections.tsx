@@ -1,14 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ComputerMode, ConversationMode, ThinkingLevel } from "@rakazo/contracts";
-import {
-  BOT_COMPUTER_MODES,
-  BOT_DESCRIPTION_MAX_LENGTH,
-  BUILTIN_TOOL_NAMES,
-} from "@rakazo/contracts";
+import { BOT_COMPUTER_MODES, BOT_DESCRIPTION_MAX_LENGTH } from "@rakazo/contracts";
 import type { ChatModelChoice, ConnectableCliProvider } from "@rakazo/core";
 import { thinkingLevelLabel } from "@rakazo/i18n/thinking-level";
 import {
-  Button,
   Field,
   FieldLabel,
   OptionSelect,
@@ -17,7 +12,6 @@ import {
   Textarea,
   Toggle,
 } from "@rakazo/ui-web";
-import { X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ChatModelPicker } from "../chat/chat-model-picker";
@@ -138,11 +132,6 @@ export function SwitchRow({
       />
     </ControlRow>
   );
-}
-
-function humanizeTool(name: string) {
-  const words = name.replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** More levels than this do not fit beside each other in a narrow panel. */
@@ -281,63 +270,5 @@ export function DescriptionGroup({
         className="min-h-16 max-h-96 resize-none field-sizing-content"
       />
     </PanelSection>
-  );
-}
-
-export function ToolsGroup({
-  ids,
-  disabledBuiltinTools,
-  onDisable,
-  onEnable,
-  disabled,
-}: {
-  ids: string;
-  disabledBuiltinTools: string[];
-  onDisable: (name: string) => void;
-  onEnable: (name: string) => void;
-  disabled?: boolean;
-}) {
-  const { t } = useLingui();
-  return (
-    <section data-testid="bot-settings-tools">
-      <div className="space-y-2 [&>*]:mt-0">
-        <div>
-          <OptionSelect
-            id={`${ids}-disabled-tools`}
-            aria-label={t`Disable a tool`}
-            value=""
-            disabled={disabled}
-            onValueChange={(name) => {
-              if (name) onDisable(name);
-            }}
-            options={[
-              { value: "", label: t`Disable a tool` },
-              ...BUILTIN_TOOL_NAMES.filter((name) => !disabledBuiltinTools.includes(name)).map(
-                (name) => ({ value: name, label: humanizeTool(name) }),
-              ),
-            ]}
-          />
-        </div>
-        {disabledBuiltinTools.map((toolName) => (
-          <div
-            key={toolName}
-            className="flex min-h-11 items-center justify-between gap-3 text-body"
-          >
-            <span>{humanizeTool(toolName)}</span>
-            <Button
-              id={`${ids}-disabled-${toolName}`}
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t`Enable ${humanizeTool(toolName)}`}
-              title={t`Enable ${humanizeTool(toolName)}`}
-              disabled={disabled}
-              onClick={() => onEnable(toolName)}
-            >
-              <X className="size-4" />
-            </Button>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

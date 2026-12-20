@@ -4,7 +4,6 @@ import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type {
   BotAvatarSet,
   ComputerReleaseReason,
-  LoginFieldInput,
   MessageReaction,
   ThreadMessage,
 } from "@rakazo/contracts";
@@ -65,6 +64,7 @@ import type { ImportSetupTarget } from "../bots/import-setup-card";
 import { PointPanelContext } from "../point-ask/point-panel-context";
 import { isEditableTarget } from "../shell-shortcuts";
 import { TimeSeparator, UnreadDivider } from "./chat-context";
+import type { AnswerCard } from "./chat-shared";
 import type { GalleryImage } from "./image-gallery";
 import { galleryImageKey, ImageGalleryProvider } from "./image-gallery";
 import { MessageReactionChips } from "./message-reaction-chips";
@@ -92,7 +92,6 @@ export const Transcript = memo(function Transcript({
   artifactTarget,
   transcript,
   meId,
-  showToolActivity,
   olderCursor,
   unreadAfterSeq,
   loadingOlder,
@@ -129,6 +128,7 @@ export const Transcript = memo(function Transcript({
   onOpenImportSetup,
   onOpenAgentImport,
   onOpenApprovalSettings,
+  onOpenBotPage,
   rpc,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -139,7 +139,6 @@ export const Transcript = memo(function Transcript({
   artifactTarget: ArtifactTarget;
   transcript: FoldedTranscript<ThreadMessage>;
   meId?: string;
-  showToolActivity: boolean;
   olderCursor: number | null;
   /** The seq read up to when this chat opened; null when nothing was unread. */
   unreadAfterSeq: number | null;
@@ -157,13 +156,7 @@ export const Transcript = memo(function Transcript({
   onCallBack?: () => void;
   onLoadOlder: () => void | Promise<void>;
   onOpenBot: (botId: string) => void;
-  onAnswer: (
-    message: ThreadMessage,
-    text: string,
-    fields?: LoginFieldInput[],
-    dismiss?: boolean,
-    remember?: false,
-  ) => Promise<void>;
+  onAnswer: AnswerCard;
   onReply: (message: ThreadMessage) => void;
   onMarkUnread: (message: ThreadMessage) => void;
   markedUnreadMessageId?: string;
@@ -192,6 +185,7 @@ export const Transcript = memo(function Transcript({
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
   onOpenAgentImport?: () => void;
   onOpenApprovalSettings?: () => void;
+  onOpenBotPage?: (botId: string, page: "abilities" | "instructions") => void;
   rpc: ReturnType<typeof createSpaceRpc>;
 }) {
   const { t } = useLingui();
@@ -329,7 +323,7 @@ export const Transcript = memo(function Transcript({
   }, [separateAnswers]);
   // A reply made only of quotes has no blocks of its own to show.
   const shown = (message: ThreadMessage) =>
-    messageHasVisibleBlocks(message.blocks, showToolActivity) || Boolean(message.replyQuotes);
+    messageHasVisibleBlocks(message.blocks) || Boolean(message.replyQuotes);
   const visibleReceipts = reactionView.visibleMessages.filter(shown);
   const exchanges = peerExchangeLines({ ...transcript, messages: visibleReceipts });
   const shownMessages = visibleReceipts.filter(
@@ -362,6 +356,12 @@ export const Transcript = memo(function Transcript({
   const activity = liveActivityLine(messages);
   const retrying = activity?.modelRetry;
   const activityLine = retrying ? modelRetryLabel() : activity?.text.trim() || undefined;
+  // The run's work line already says it is working, with its timer: never a second line.
+  const liveWorkLine = messages.some(
+    (message) =>
+      message.id.startsWith("progress:") &&
+      message.blocks.some((block) => block.kind === "steps" && block.steps.length > 0),
+  );
   const workingLabel =
     activityLine ?? (workingRoutine ? t`Running ${workingRoutine}…` : t`Thinking…`);
   const [quoteDraft, setQuoteDraft] = useState<{
@@ -876,7 +876,13 @@ export const Transcript = memo(function Transcript({
                         onOpenBot={onOpenBot}
                         onOpenPeerMessages={onOpenPeerMessages}
                         peerExchange={exchanges.lines.get(message.id)}
-                        hideSenderLabel={continuedSenderIds.has(message.id)}
+                        hideSenderLabel={
+                          continuedSenderIds.has(message.id) ||
+                          // A 1:1 chat's header names its bot; peers it brings in keep their names.
+                          (!("groupId" in artifactTarget) &&
+                            message.role === "bot" &&
+                            message.botId === artifactTarget.botId)
+                        }
                         onAnswer={onAnswer}
                         speakerName={
                           peerReceipt
@@ -905,8 +911,8 @@ export const Transcript = memo(function Transcript({
                         onOpenImportSetup={onOpenImportSetup}
                         onOpenAgentImport={onOpenAgentImport}
                         onOpenApprovalSettings={onOpenApprovalSettings}
+                        onOpenBotPage={onOpenBotPage}
                         rpc={rpc}
-                        showToolActivity={showToolActivity}
                         onReply={onReply}
                         onMarkUnread={onMarkUnread}
                         onReact={onReact}
@@ -924,6 +930,8 @@ export const Transcript = memo(function Transcript({
             );
           })}
           {running &&
+          // The point panel, outside this change, keeps its own working line.
+          (pointPanel || !liveWorkLine) &&
           (retrying ||
             !messages.some(
               (message) =>

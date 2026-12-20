@@ -20,7 +20,7 @@ export type BotSettingTile = {
   more?: { label: string; open: () => void };
 };
 
-/** One tap changes a setting; the line under the tiles says what that means and takes it back. */
+/** One tap changes a setting; after a change, the line under the tiles says what it means and takes it back. */
 export function BotSettingTiles({ tiles }: { tiles: readonly BotSettingTile[] }) {
   const { t } = useLingui();
   const ids = useId();
@@ -100,15 +100,15 @@ export function BotSettingTiles({ tiles }: { tiles: readonly BotSettingTile[] })
           );
         })}
       </fieldset>
-      <div className="flex min-h-10 items-start justify-between gap-2.5 px-1 pt-2 text-label text-muted-foreground">
+      <div className="flex min-h-6 items-start justify-between gap-2.5 px-1 pt-2 text-label text-muted-foreground empty:hidden">
         <p role="status">
-          {shown ? (
+          {changed ? (
+            changed.meaning
+          ) : shown?.locked && shown.meaning ? (
             shown.meaning
           ) : tiles.every((tile) => tile.locked) ? (
             <Trans>Only people who can edit this bot can change these.</Trans>
-          ) : (
-            <Trans>Tap to change. Nothing here needs saving.</Trans>
-          )}
+          ) : null}
         </p>
         {changed ? (
           <button
