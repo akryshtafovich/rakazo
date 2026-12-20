@@ -109,8 +109,8 @@ export interface ToolRequest {
   ignoresAllowRules: boolean;
   /** A routine action the owner marked Ask first: a person approves it in Ask and Auto. */
   ownerAsksFirst?: boolean;
-  /** Lets the bot do more: a person approves it in every approval mode, Never ask included. */
-  asksInEveryMode?: boolean;
+  /** A person approves it in every approval mode, Never ask included; no rule or review does. */
+  personAnswers?: boolean;
   /** This page tool call completes a purchase, which a person approves each time. */
   purchase: PurchaseApproval | undefined;
   /** This page tool call types a saved card into a checkout, which a person approves each time. */
@@ -845,7 +845,6 @@ const OWNER_SETTINGS = ["model", "thinkingLevel", "voice", "readAloud", ...BOT_S
  */
 const OWN_FIELDS = new Set([
   ...OWNER_SETTINGS,
-  // Only ever stricter at once; anything looser waits on the owner's card.
   "abilities",
   "name",
   "description",
@@ -862,9 +861,9 @@ const OWN_FIELDS = new Set([
 ]);
 
 /**
- * `update_bot` on this bot itself. Under Never ask instructions are written at once; otherwise
- * they go through approval like any other action, and runs someone else started cannot change
- * them, except a run nobody is watching, whose owner answers its card.
+ * `update_bot` on this bot itself. Instructions are only proposed: a person approves the card in
+ * every approval mode, and runs someone else started cannot propose them, except a run nobody is
+ * watching, whose owner answers its card.
  */
 async function prepareOwnBotUpdate(
   ctx: RunContext,
@@ -874,9 +873,10 @@ async function prepareOwnBotUpdate(
   const { executionId, nextApprovedTool } = request;
   if (nextApprovedTool === "update_bot") {
     // The approved replay runs the stored request.
-    const abilities = argumentGiven(request.args.abilities);
-    request.heldForApproval = typeof request.args.previousInstructions === "string" || abilities;
-    if (abilities) request.asksInEveryMode = true;
+    request.heldForApproval =
+      typeof request.args.previousInstructions === "string" ||
+      argumentGiven(request.args.abilities);
+    request.personAnswers = request.heldForApproval;
     return undefined;
   }
   const { previousInstructions: _previous, reason: _reason, ...given } = request.args;
@@ -929,11 +929,8 @@ async function prepareOwnBotUpdate(
       "team_chat_rules_contain_credentials",
       "teamChatRules cannot contain credentials.",
     );
-  if (argumentGiven(args.abilities)) {
-    const prepared = await prepareOwnAbilityChanges(ctx, request, args);
-    if (prepared) return prepared === "held" ? undefined : prepared;
-    if (!Object.values(request.args).some(argumentGiven)) return undefined;
-  }
+  const abilities = argumentGiven(args.abilities) && (await prepareOwnAbilityChanges(ctx, request));
+  if (abilities) return abilities === "done" ? undefined : abilities;
   // Shared memory widens what this bot reads, so only the owner grants it.
   if (args.memoryScope === "shared")
     return refusal("owner_only_settings", "Only the owner can share your memory, in Settings.");
@@ -967,7 +964,6 @@ async function prepareOwnBotUpdate(
   if (redactSecrets(instructions, ctx.secrets) !== instructions)
     return refusal("instructions_contain_credentials", "Instructions cannot contain credentials.");
   request.args = { ...args, instructions };
-  if (unguarded) return undefined;
   // A run someone else started acts with their authority, and its card is theirs to answer. A new
   // bot's first run sets the instructions its creator asked for, and the owner answers the card of
   // a run nobody is watching.
@@ -993,7 +989,10 @@ async function prepareOwnBotUpdate(
     // Provenance the approved replay checks; requests stored before the baseline lack it.
     previousInstructionsFromBaseline: true,
   };
+  // Instructions last beyond this run, so text the run read must never set them: a person
+  // presses Update on the proposal, whatever the approval mode.
   request.heldForApproval = true;
-  if (unattended) request.ignoresAllowRules = true;
+  request.ignoresAllowRules = true;
+  request.personAnswers = true;
   return undefined;
 }

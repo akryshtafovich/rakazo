@@ -1429,6 +1429,7 @@ model Bot {
   /// Role for Space members when `access = "space"` (and not private): "editor" (default) or "user".
   spaceRole              String  @default("editor")
   members           BotMember[]
+  changes           BotChange[]
   memberThreads     Thread[]          @relation("BotMemberThreads")
   memberComputers   Computer[]        @relation("BotMemberComputers")
   devSandboxes      DevSandbox[]
@@ -1475,6 +1476,29 @@ model Bot {
   @@map("bots")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+}
+
+/// A settings change to a bot: what changed, when, and whether settings or the bot in chat made it.
+model BotChange {
+  id        String   @id @default(cuid())
+  spaceId   String
+  botId     String
+  /// [{ field, before, after }]
+  changes   Json
+  /// "settings" or "chat".
+  source    String
+  messageId String?
+  threadId  String?
+  runId     String?
+  userId    String?
+  /// For an instructions change: the stored version holding the text before it.
+  versionId String?
+  createdAt DateTime @default(now())
+
+  bot Bot @relation(fields: [botId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@index([botId, createdAt])
+  @@map("bot_changes")
 }
 
 /// A level someone who may edit the bot chose for one of its abilities (see the abilities catalog).

@@ -14,6 +14,7 @@ import {
   actorOf,
   cardName,
   credentialField,
+  fleetChange,
   invisibleField,
   NOT_FOUND,
   resolveBot,
@@ -299,6 +300,7 @@ export async function updateChildBot(
         threadId: child.thread.id,
         botId: child.id,
         emitBotUpdated: true,
+        change: fleetChange(run),
         data,
       });
     } catch (error) {

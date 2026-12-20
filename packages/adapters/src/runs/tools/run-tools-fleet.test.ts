@@ -2,7 +2,7 @@ import { createSpaceForMember, recordAuditEvent, SpaceLimitError } from "@rakazo
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { archiveSpawnedBot } from "../../bots/child-bots.js";
 import { publishMessage } from "../assembly/run-messages.js";
-import { fleetTools } from "./run-tools-fleet.js";
+import { fleetTools, ownSettingsCard } from "./run-tools-fleet.js";
 import { SELF_ARCHIVED_NOTE } from "./run-tools-fleet.prompt.js";
 
 // Creating a Space needs its tables; what this file checks is what the tool reports about it.
@@ -179,5 +179,28 @@ describe("update_bot", () => {
     await expect(update({ userId, role, conversationMode })).resolves.toEqual({
       error: "Change another bot's instructions with set_child_instructions.",
     });
+  });
+});
+
+describe("ownSettingsCard", () => {
+  it("covers every changed field and leaves a picture avatar out", () => {
+    const live = {
+      name: "Juno",
+      replyMode: "messages",
+      color: "#8B5CF6::shape_1",
+      autoSpeak: false,
+    };
+    expect(
+      ownSettingsCard(live, {
+        name: "June",
+        replyMode: "messages",
+        color: "data:image/png;base64,AAAA",
+        autoSpeak: true,
+      }),
+    ).toEqual({
+      before: { name: "Juno", autoSpeak: false },
+      after: { name: "June", autoSpeak: true },
+    });
+    expect(ownSettingsCard(live, { name: "Juno" })).toBeUndefined();
   });
 });

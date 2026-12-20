@@ -66,6 +66,7 @@ import {
   isPrivateBot,
   memberVisibleWhere,
 } from "./member-threads.js";
+import { pendingAsksFor, rosterFacts, rosterRunErrorId, rosterUpdatedAt } from "./roster-facts.js";
 
 function isBotCreateConflict(error: unknown, clientId?: string): boolean {
   if (!isUniqueViolation(error)) return false;
@@ -77,26 +78,6 @@ function isBotCreateConflict(error: unknown, clientId?: string): boolean {
       field.includes("spawnKey") ||
       (clientId !== undefined && (field === "id" || field === "bots_pkey")),
   );
-}
-
-function rosterRunErrorId(
-  latestRun: { id: string; status: string } | undefined,
-  activeRun: { status: string } | undefined,
-): string | null {
-  if (
-    latestRun?.status !== "failed" ||
-    activeRun?.status === "waiting_input" ||
-    activeRun?.status === "waiting_takeover"
-  ) {
-    return null;
-  }
-  return latestRun.id;
-}
-
-// Roster rows show when the chat last moved. Bot.updatedAt also moves on settings, pin,
-// section and reorder writes, so the newest message's time wins when the chat has one.
-function rosterUpdatedAt(newestMessage: { createdAt: Date } | undefined, botUpdatedAt: Date) {
-  return newestMessage?.createdAt ?? botUpdatedAt;
 }
 
 function mapBot(
@@ -265,8 +246,14 @@ function botHistory(bot: { instructionHistory?: unknown }) {
 
 export function createRepos(
   prisma: PrismaClient,
-  capabilities: { phoneCallsEnabled?: boolean; phoneCallRingSeconds?: number } = {},
+  capabilities: {
+    phoneCallsEnabled?: boolean;
+    phoneCallRingSeconds?: number;
+    /** Whether a computer of this kind is the user's own machine, which never rests. */
+    runsOnUserMachine?: (kind: string) => boolean;
+  } = {},
 ) {
+  const runsOnUserMachine = capabilities.runsOnUserMachine ?? ((kind) => kind === "desktop");
   async function listBotSectionsForSpaces(
     spaceIds: string[],
   ): Promise<Array<BotSection & { spaceId: string }>> {
@@ -328,14 +315,19 @@ export function createRepos(
             select: { id: true, reads: readStateFor(userId) },
           },
           runs: viewerActiveRuns(userId),
+          computer: { select: { state: true, kind: true } },
         },
         orderBy: [{ pinned: "desc" }, { position: "asc" }, { createdAt: "asc" }],
       });
     const rows = (await readWithViewerThreads(prisma, where, userId, read)).map(withViewerThread);
-    const bots = await withNewestThreadMessages(prisma, await withLatestBotRuns(prisma, rows), 1);
+    const [bots, pending] = await Promise.all([
+      withLatestBotRuns(prisma, rows).then((loaded) => withNewestThreadMessages(prisma, loaded, 1)),
+      pendingAsksFor(prisma, rows),
+    ]);
     return bots.map((bot) => {
       if (!bot.thread) throw new IsolationError("Bot is missing its thread");
       const activeRun = primaryActiveRun(bot.runs);
+      const runErrorId = rosterRunErrorId(bot.thread.runs[0], activeRun);
       return {
         id: bot.id,
         spaceId: bot.spaceId,
@@ -352,7 +344,8 @@ export function createRepos(
         preview: previewFromBlocks(bot.thread.messages[0]?.blocks),
         status: activeRun?.status ?? "idle",
         threadStatus: threadRunStatus(bot.runs, bot.thread.id),
-        runErrorId: rosterRunErrorId(bot.thread.runs[0], activeRun),
+        runErrorId,
+        ...rosterFacts(bot, runErrorId, pending, runsOnUserMachine),
         updatedAt: rosterUpdatedAt(bot.thread.messages[0], bot.updatedAt).toISOString(),
         conversationMode: conversationModeOf(bot),
         access: botAccessOf(bot),
@@ -387,7 +380,7 @@ export function createRepos(
             select: { role: true },
           },
           runs: viewerActiveRuns(actor.userId),
-          computer: { select: { scope: true } },
+          computer: { select: { scope: true, state: true, kind: true } },
         },
         orderBy: [{ pinned: "desc" }, { position: "asc" }, { createdAt: "asc" }],
       });
@@ -403,7 +396,7 @@ export function createRepos(
     ).map(withViewerThread);
     const threadIds = rows.flatMap((bot) => (bot.thread ? [bot.thread.id] : []));
     const profile = options.detail && rows[0]?.avatarSetPinned ? rows[0] : undefined;
-    const [bots, callMessages, { previews, newestAt }, avatarOwner] = await Promise.all([
+    const [bots, callMessages, { previews, newestAt }, avatarOwner, pending] = await Promise.all([
       withLatestBotRuns(prisma, rows),
       capabilities.phoneCallsEnabled && threadIds.length
         ? prisma.message.findMany({
@@ -432,6 +425,7 @@ export function createRepos(
             select: { botAvatarSet: true },
           })
         : Promise.resolve(undefined),
+      pendingAsksFor(prisma, rows),
     ]);
     const callsByThread = new Map(callMessages.map((message) => [message.threadId, message]));
     return bots.map((bot) => {
@@ -449,6 +443,7 @@ export function createRepos(
       const canEdit = canEditBotRecord(bot, actor.userId, spaceOwner, bot.members?.[0]?.role);
       return {
         ...mapped,
+        ...rosterFacts(bot, mapped.runErrorId, pending, runsOnUserMachine),
         threadStatus: threadRunStatus(bot.runs, mapped.threadId),
         canChangeConversationMode: canManageAccess,
         canEdit,
@@ -662,6 +657,8 @@ export function createRepos(
         name: string;
         description: string;
         instructions: string;
+        /** What the bot should do; its instructions when those are empty. */
+        job?: string;
         notifyOnFinish: boolean;
         dailyCheckIns?: boolean;
         fleetManagement?: boolean;
@@ -787,7 +784,9 @@ export function createRepos(
               userId: actor.userId,
               name: displayName(input.name, ""),
               description: input.description,
-              instructions: input.instructions,
+              instructions: input.instructions.trim()
+                ? input.instructions
+                : (input.job?.trim() ?? ""),
               notifyOnFinish: input.notifyOnFinish,
               dailyCheckIns: input.dailyCheckIns,
               fleetManagement: input.fleetManagement,
@@ -896,6 +895,8 @@ export function createRepos(
       return {
         ...mapBot(bot),
         ...botHistory(bot),
+        // A new bot has run nothing yet.
+        presence: { state: "ready" },
         canChangeConversationMode: true,
         canEdit: true,
         canManageAccess: true,

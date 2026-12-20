@@ -56,15 +56,15 @@ async function planAbilityChanges(
 /**
  * The `abilities` of a bot's own `update_bot` call. Stricter changes stay in `request.args` and
  * apply at once. Any looser change must come alone, from someone who can edit the bot, and then
- * waits on a card a person approves in every approval mode ("held"): text the bot read cannot give
- * it more than the owner chose.
+ * waits on a card a person approves in every approval mode: text the bot read cannot give it more
+ * than the owner chose. "done" when nothing else in the call needs checking.
  */
 export async function prepareOwnAbilityChanges(
   ctx: RunContext,
   request: ToolRequest,
-  args: Record<string, unknown>,
-): Promise<{ error: string } | "held" | undefined> {
+): Promise<{ error: string } | "done" | undefined> {
   const { run } = ctx;
+  const args = request.args;
   const plan = await planAbilityChanges(ctx.deps.prisma, run.botId, args.abilities);
   if ("error" in plan) return refusal("abilities_invalid", plan.error);
   const { abilities: _abilities, ...rest } = args;
@@ -72,7 +72,7 @@ export async function prepareOwnAbilityChanges(
     changes.map(({ action, level }) => ({ action, level }));
   if (!plan.looser.length) {
     request.args = plan.stricter.length ? { ...rest, abilities: levels(plan.stricter) } : rest;
-    return undefined;
+    return Object.values(request.args).some(argumentGiven) ? undefined : "done";
   }
   if (isSubagentToolExecution(request.executionId))
     return refusal("helper_abilities", "Helpers cannot change abilities.");
@@ -94,8 +94,8 @@ export async function prepareOwnAbilityChanges(
   request.fleetSummary = abilityRequestSummary(ctx.bot.name, plan.looser);
   request.heldForApproval = true;
   request.ignoresAllowRules = true;
-  request.asksInEveryMode = true;
-  return "held";
+  request.personAnswers = true;
+  return "done";
 }
 
 /** The card a bot's request for more abilities waits on. */

@@ -24,6 +24,7 @@ import {
   AgentSecretInputSchema,
   AgentSecretSchema,
   BotAccessDetailsSchema,
+  BotChangeSchema,
   BotSchema,
   BotSectionName,
   BotSectionSchema,
@@ -135,6 +136,14 @@ export const botsRpc = {
         }),
       )
       .output(BotSchema),
+    /** The bot's settings changes, newest first, with where each came from. */
+    changes: oc
+      .input(z.object({ botId: Id, limit: z.number().int().min(1).max(100).optional() }))
+      .output(z.array(BotChangeSchema)),
+    /** A short name for a new bot, the same for the same job, unused by the caller's bots. */
+    suggestName: oc
+      .input(z.object({ job: z.string().max(4000).optional() }))
+      .output(z.object({ name: z.string() })),
     setComputer: oc.input(z.object({ botId: Id, mode: ComputerModeSchema })).output(BotSchema),
     browserEgress: oc
       .input(botId)

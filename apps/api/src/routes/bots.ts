@@ -49,7 +49,7 @@ import {
   vaultImportLogin,
   vaultImportOrigin,
 } from "@rakazo/contracts";
-import { ClientError, displayName } from "@rakazo/core";
+import { ClientError, displayName, suggestBotName } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import {
   assertCanChangeBot,
@@ -60,11 +60,9 @@ import {
   getBotAccess,
   IsolationError,
   isRecordNotFound,
-  readBotAbilities,
-  recordAbilityChange,
+  listBotChanges,
   recordSecurityEvent,
   runAsSystem,
-  setBotAbility,
   setBotAccess,
   settingsTarget,
 } from "@rakazo/db";
@@ -93,6 +91,7 @@ import { restoreBotAndRoutines, resumeRoutinesAfterRestore } from "../routines/r
 import { changedBotSettings } from "../telemetry/bot-setting-analytics.js";
 import { purgeClearedThreadMemory } from "../threads/thread-memory.js";
 import { loadMessagePage } from "../threads/thread-message-pages.js";
+import { botAbilityRoutes } from "./bot-abilities.js";
 import { botDetailsRoutes } from "./bot-details.js";
 import { botTemplateRoutes } from "./bot-templates.js";
 import type { RouterContext } from "./context.js";
@@ -312,13 +311,16 @@ export function botsRoutes(ctx: RouterContext) {
         repos.listBots(context.actor, { archived: true }),
       ),
       ...botDetailsRoutes(ctx),
+      ...botAbilityRoutes(ctx),
       create: authed.bots.create.handler(async ({ context, input }) => {
         // Older apps always send Original, which would pin every new bot to it.
         const { avatarSet: _ignored, ...request } = input;
         const bot = await repos.createBot(context.actor, request);
-        await enqueueBotIntroRun(deps, context.actor, bot).catch((error) => {
-          getLogger().error("bot intro run enqueue", error);
-        });
+        // A bot made with its job already knows what it is for, so nothing asks again.
+        if (!bot.instructions.trim())
+          await enqueueBotIntroRun(deps, context.actor, bot).catch((error) => {
+            getLogger().error("bot intro run enqueue", error);
+          });
         return bot;
       }),
       importPreview: authed.bots.importPreview.handler(async ({ context, input }) =>
@@ -465,6 +467,7 @@ export function botsRoutes(ctx: RouterContext) {
             ? { userId: existing.userId, botAvatarSet: owner.botAvatarSet }
             : undefined,
           expectedDisabledBuiltinTools: expectedTools ? existing.disabledBuiltinTools : undefined,
+          change: { source: "settings", userId: context.actor.userId },
           data: {
             name: input.name,
             description: input.description,
@@ -525,29 +528,6 @@ export function botsRoutes(ctx: RouterContext) {
           releaseCalendarAutoJoin(tx, input.botId, deps, retained),
         ),
       ),
-      abilities: authed.bots.abilities.handler(({ context, input }) =>
-        readBotAbilities(deps.prisma, context.actor, input.botId),
-      ),
-      setAbility: authed.bots.setAbility.handler(async ({ context, input }) => {
-        const change = await deps.prisma.$transaction((tx) =>
-          setBotAbility(tx, context.actor, input),
-        );
-        // Signals the bot's change after the commit, as every settings save does.
-        const bot = await repos.getBot(context.actor, input.botId);
-        if (bot.thread)
-          await commitBotUpdate({
-            actor: context.actor,
-            prisma: deps.prisma,
-            notify: (threadId, seq) => deps.events.notify(threadId, seq),
-            spaceId: context.actor.spaceId,
-            threadId: bot.thread.id,
-            botId: bot.id,
-            data: {},
-            emitBotUpdated: true,
-          });
-        await recordAbilityChange(context.actor, change, "settings");
-        return change;
-      }),
       restoreInstructions: authed.bots.restoreInstructions.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId);
         await assertCanChangeBot(deps.prisma, context.actor, bot);
@@ -563,8 +543,26 @@ export function botsRoutes(ctx: RouterContext) {
           emitBotUpdated: true,
           expectedInstructions: input.expectedInstructions,
           instructionRestore: { versionId: input.versionId, undo: input.undo },
+          change: { source: "settings", userId: context.actor.userId },
         });
         return repos.getBotView(context.actor, input.botId);
+      }),
+      changes: authed.bots.changes.handler(async ({ context, input }) => {
+        const bot = await repos.getBot(context.actor, input.botId);
+        await assertCanChangeBot(deps.prisma, context.actor, bot);
+        return listBotChanges(deps.prisma, bot.id, input.limit);
+      }),
+      suggestName: authed.bots.suggestName.handler(async ({ context, input }) => {
+        const taken = await deps.prisma.bot.findMany({
+          where: { spaceId: context.actor.spaceId, userId: context.actor.userId },
+          select: { name: true },
+        });
+        return {
+          name: suggestBotName(
+            input.job ?? "",
+            taken.map((bot) => bot.name),
+          ),
+        };
       }),
       setComputer: authed.bots.setComputer.handler(async ({ context, input }) => {
         const { bot, switched } = await switchBotComputer(

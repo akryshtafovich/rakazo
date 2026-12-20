@@ -28,6 +28,7 @@ export * from "./bots/ability-events.js";
 export * from "./bots/approval-settings.js";
 export * from "./bots/bot-abilities.js";
 export * from "./bots/bot-access.js";
+export * from "./bots/bot-changes.js";
 export * from "./bots/bot-email-address.js";
 export * from "./bots/bot-email-attachments.js";
 export * from "./bots/bot-email-sends.js";

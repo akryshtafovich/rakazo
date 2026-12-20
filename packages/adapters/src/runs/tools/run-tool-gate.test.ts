@@ -347,7 +347,7 @@ describe("gateToolCall: a bot asking for more abilities", () => {
       heldForApproval: true,
       settingsChange: false,
       ignoresAllowRules: true,
-      asksInEveryMode: true,
+      personAnswers: true,
     } as unknown as ToolRequest;
     const ctx = {
       deps: { prisma: {}, autoReview: {} },

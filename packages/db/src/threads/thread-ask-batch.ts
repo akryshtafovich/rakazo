@@ -46,3 +46,33 @@ export async function findTextAnswerableAsks(
   }
   return answerable;
 }
+
+/** Each waiting run's pending card, of any kind, with when it was posted: what the bot asks. */
+export async function findPendingAsks(
+  db: Pick<Prisma.TransactionClient, "$queryRaw" | "message">,
+  runIds: readonly string[],
+): Promise<Map<string, { text: string; at: Date }>> {
+  const pending = new Map<string, { text: string; at: Date }>();
+  const uniqueRunIds = [...new Set(runIds)];
+  if (!uniqueRunIds.length) return pending;
+  const rows = await db.$queryRaw<Array<{ id: string }>>`
+    SELECT m.id FROM unnest(${uniqueRunIds}::text[]) AS r(run_id)
+    CROSS JOIN LATERAL (
+      SELECT id FROM messages
+      WHERE "runId" = r.run_id AND role = 'bot'
+      ORDER BY seq DESC
+      LIMIT ${PENDING_ASK_SCAN}
+    ) m`;
+  if (!rows.length) return pending;
+  const messages = await db.message.findMany({
+    where: { id: { in: rows.map((row) => row.id) } },
+    orderBy: { seq: "desc" },
+    select: { id: true, runId: true, blocks: true, createdAt: true },
+  });
+  for (const message of messages) {
+    if (!message.runId || pending.has(message.runId)) continue;
+    const found = pendingAskIn(message);
+    if (found) pending.set(message.runId, { text: found.ask.text, at: message.createdAt });
+  }
+  return pending;
+}

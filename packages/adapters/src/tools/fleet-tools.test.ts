@@ -1409,7 +1409,7 @@ describe("updateChildBot", () => {
     Object.assign(prisma, { artifact: { findFirst } });
     const update = vi.fn().mockRejectedValue(new Error("write reached"));
     prisma.$transaction.mockImplementation(async (write) =>
-      write({ $queryRaw: lockRows(), bot: { update } }),
+      write({ $queryRaw: lockRows(), bot: { update, findUnique: vi.fn(async () => null) } }),
     );
     const artifacts = { get: vi.fn(async () => PNG_1X1) };
     await expect(
@@ -1476,6 +1476,7 @@ describe("updateChildBot", () => {
       const tx = {
         $queryRaw: lockRows(),
         bot: {
+          findUnique: vi.fn(async () => null),
           update: vi.fn().mockResolvedValue({
             id: "bot-child",
             name: "Child",
@@ -1505,7 +1506,7 @@ describe("updateChildBot", () => {
     prisma.$transaction.mockImplementation(async (write) =>
       write({
         $queryRaw: lockRows(),
-        bot: { update },
+        bot: { update, findUnique: vi.fn(async () => null) },
       }),
     );
     await expect(
@@ -1773,7 +1774,10 @@ describe("setChildBotModel", () => {
     const { deps, prisma } = fakeFleet(fleet);
     const tx = {
       $queryRaw: lockRows(),
-      bot: { update: vi.fn().mockRejectedValue({ code: "P2025" }) },
+      bot: {
+        update: vi.fn().mockRejectedValue({ code: "P2025" }),
+        findUnique: vi.fn(async () => null),
+      },
     };
     prisma.$transaction.mockImplementation(async (write) => write(tx));
     const reset = { ...canonical, provider: null, model: null };
@@ -2253,7 +2257,7 @@ describe("a private bot's instructions and model", () => {
             : [],
         ),
         spaceMember: { findUnique: vi.fn(async () => ({ role: "owner" })) },
-        bot: { update },
+        bot: { update, findUnique: vi.fn(async () => null) },
       }),
     );
     await expect(

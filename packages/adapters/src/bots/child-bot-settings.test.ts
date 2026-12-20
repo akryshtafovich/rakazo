@@ -200,6 +200,7 @@ describe("another private bot", () => {
           },
         ]),
         findUniqueOrThrow: vi.fn(async () => ({ disabledBuiltinTools: [], computer: null })),
+        findUnique: vi.fn(async () => null),
         update: vi.fn(async () => ({ id: "bot-child", name: "Renamed", description: null })),
       },
       spaceMember: { findUnique: vi.fn(async () => ({ role })) },

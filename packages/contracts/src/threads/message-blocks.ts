@@ -1,13 +1,14 @@
 import * as z from "zod";
 import { PAGE_TITLE_MAX_LENGTH } from "../artifacts/pages.js";
 import { AskAbilitySchema } from "../bots/bot-abilities.js";
+import { MemoryScopeSchema } from "../bots/bot-memory.js";
 import {
   botSecretDestinationSchema,
   LoginFieldLabels,
   OneTimeCodeTarget,
 } from "../bots/bot-secrets.js";
 import { FEEDBACK_KINDS } from "../bots/builtin-tools.js";
-import { Id, ThinkingLevelSchema } from "../ids.js";
+import { Id, ReplyModeSchema, ThinkingLevelSchema } from "../ids.js";
 import { AgentImportSetupItemSchema } from "../integrations/agent-import-setup.js";
 import { McpTransportSchema } from "../integrations/mcp.js";
 import { McpAppCspSchema } from "../integrations/mcp-app.js";
@@ -100,6 +101,16 @@ export const BotSettingsValuesSchema = z.object({
   thinkingLevel: ThinkingLevelSchema.nullable().optional(),
   autoSpeak: z.boolean().optional(),
   voiceId: z.string().max(120).nullable().optional(),
+  name: z.string().max(200).optional(),
+  description: z.string().max(4000).optional(),
+  /** A colour or shape value; a picture avatar is never carried here. */
+  color: z.string().max(2000).optional(),
+  notifyOnFinish: z.boolean().optional(),
+  dailyCheckIns: z.boolean().optional(),
+  replyMode: ReplyModeSchema.optional(),
+  teamChatAmbientEnabled: z.boolean().optional(),
+  teamChatRules: z.string().max(20000).optional(),
+  memoryScope: MemoryScopeSchema.nullable().optional(),
 });
 export type BotSettingsValues = z.infer<typeof BotSettingsValuesSchema>;
 
@@ -361,6 +372,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
       }),
     ),
     durationMs: z.number().int().nonnegative().optional(),
+    /** The finished run's work in one past-tense line with counts, such as "Read 3 files". */
+    summary: z.string().optional(),
     /** A quiet peer turn's collapsed work, kept in the transcript. */
     peerInline: z.literal(true).optional(),
     /** The final peer reply for conversation retention, separate from working notes. */

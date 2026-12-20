@@ -1459,7 +1459,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       args: { abilities: [{ action: "gmail.send", level: "allow" }] },
       heldForApproval: true,
       ignoresAllowRules: true,
-      asksInEveryMode: true,
+      personAnswers: true,
       fleetSummary: {
         title: "Let Juno do more?",
         lines: ["Gmail, Send email: from Ask to Allow"],
@@ -1474,7 +1474,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       outside: true,
     });
     await expect(result).resolves.toBeUndefined();
-    expect(prepared.asksInEveryMode).toBe(true);
+    expect(prepared.personAnswers).toBe(true);
     expect(prepared.heldForApproval).toBe(true);
   });
 
@@ -1483,7 +1483,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       chosen: { "gmail.delete": "off" },
     });
     await expect(result).resolves.toBeUndefined();
-    expect(prepared.asksInEveryMode).toBe(true);
+    expect(prepared.personAnswers).toBe(true);
   });
 
   it("holds a change that would turn back on a tool the owner disabled", async () => {
@@ -1493,7 +1493,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       disabled: ["web_fetch"],
     });
     await expect(result).resolves.toBeUndefined();
-    expect(prepared.asksInEveryMode).toBe(true);
+    expect(prepared.personAnswers).toBe(true);
     expect(prepared.heldForApproval).toBe(true);
     expect(prepared.fleetSummary?.lines).toEqual([
       "The web, Search and read pages: from Off to Ask",
@@ -1506,7 +1506,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       { action: "gmail.read", level: "allow" },
     ]);
     await expect(result).resolves.toBeUndefined();
-    expect(prepared.asksInEveryMode).toBeUndefined();
+    expect(prepared.personAnswers).toBeUndefined();
     expect(prepared.heldForApproval).toBe(false);
     expect(prepared.args).toEqual({ abilities: [{ action: "gmail.send", level: "off" }] });
   });

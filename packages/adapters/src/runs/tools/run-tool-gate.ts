@@ -376,7 +376,7 @@ export async function gateToolCall(
     unattendedWatch ||
     explicitApproval ||
     request.ownerAsksFirst === true ||
-    request.asksInEveryMode === true;
+    request.personAnswers === true;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked
   // for does not skip them; they still go through the approval mode.
   const ignoresAllowRules = routineWrittenAfterOutside || request.ignoresAllowRules;
@@ -453,10 +453,10 @@ export async function gateToolCall(
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
-        // A suggested rule, or more abilities for the bot, changes what the owner approves, so it
-        // waits for them even in Never ask.
+        // A suggested rule, or a held change a person must answer (instructions, more abilities),
+        // changes what the owner approves, so it waits for them even in Never ask.
         mode:
-          (name === SUGGEST_APPROVAL_RULE || request.asksInEveryMode) && mode === "never"
+          (name === SUGGEST_APPROVAL_RULE || request.personAnswers) && mode === "never"
             ? "ask"
             : mode,
         mandatory: mandatoryInAnyRun,
