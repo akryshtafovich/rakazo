@@ -97,10 +97,22 @@ export function insertBetween(
   return { at: clearSpot(moved, at), layout: moved };
 }
 
-/** Whether these are the positions the server makes up for a graph whose positions were never saved. */
-export function neverPlaced(graph: RoutineGraph, layout: RoutineGraphLayout): boolean {
+/**
+ * Whether to show a graph tidied: its positions were never saved (the server made them up), or
+ * they come from the old left-to-right canvas, where every line runs rightward.
+ */
+export function needsTidy(graph: RoutineGraph, layout: RoutineGraphLayout): boolean {
   const made = routineGraphLayout(graph);
-  return graph.nodes.every(
+  const neverPlaced = graph.nodes.every(
     (node) => layout[node.id]?.x === made[node.id]?.x && layout[node.id]?.y === made[node.id]?.y,
   );
+  // Saved on the old left-to-right canvas, where every line ran rightward; lines now run downward.
+  const sideways =
+    graph.edges.length > 0 &&
+    graph.edges.every((edge) => {
+      const from = layout[edge.from];
+      const to = layout[edge.to];
+      return from && to && to.x >= from.x + NODE_WIDTH;
+    });
+  return neverPlaced || sideways;
 }

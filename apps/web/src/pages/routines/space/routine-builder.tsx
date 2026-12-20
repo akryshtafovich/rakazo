@@ -40,7 +40,7 @@ import {
 import {
   clearSpot,
   insertBetween,
-  neverPlaced,
+  needsTidy,
   placeBelow,
   tidyLayout,
 } from "./canvas/canvas-layout";
@@ -101,7 +101,7 @@ const NO_ISSUES: RoutineGraphIssue[] = [];
 /** The graph being edited, in its saved places; one never placed by hand opens tidied. */
 const editedDraft = (view: GraphView): CanvasDraft => {
   const graph = view.draftGraph ?? view.graph;
-  return { graph, layout: neverPlaced(graph, view.layout) ? tidyLayout(graph) : view.layout };
+  return { graph, layout: needsTidy(graph, view.layout) ? tidyLayout(graph) : view.layout };
 };
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
