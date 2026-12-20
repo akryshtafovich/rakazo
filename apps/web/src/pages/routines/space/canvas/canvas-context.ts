@@ -1,9 +1,7 @@
 import type {
-  Routine,
   RoutineChainRun,
   RoutineGraph,
   RoutineGraphIssue,
-  RoutineNode,
   RoutineNodeStates,
 } from "@rakazo/contracts";
 import { createContext, useContext } from "react";
@@ -17,21 +15,19 @@ export type AddIntent =
   | { kind: "after"; from: string; port: Port }
   | { kind: "edge"; edgeId: string };
 
-/** What every card on the canvas reads: the graph it is part of and what it may do to it. */
+/** What every step on the canvas reads: the graph it is part of and what it may do to it. */
 export type CanvasState = {
-  routine: Routine;
   graph: RoutineGraph;
   bots: readonly SpaceBot[];
   outputs: NodeOutputs;
+  /** Issues that block going live, and warnings that do not, by step. */
   issues: ReadonlyMap<string, RoutineGraphIssue[]>;
+  warnings: ReadonlyMap<string, RoutineGraphIssue[]>;
   /** A run on screen: its states, read only. */
   run: { run: RoutineChainRun; states: RoutineNodeStates } | null;
   readOnly: boolean;
-  startText: string;
-  onChange: (node: RoutineNode) => void;
-  onDelete: (id: string) => void;
-  onDuplicate: (id: string) => void;
-  onCrons: (crons: string[]) => void;
+  /** How Start reads: what starts the routine, and the kinds of start. */
+  start: { title: string; summary: string };
   /** Opens the add-step menu at a point on screen. */
   onAdd: (intent: AddIntent, at: { x: number; y: number }) => void;
 };
@@ -40,6 +36,6 @@ export const CanvasContext = createContext<CanvasState | null>(null);
 
 export function useCanvas(): CanvasState {
   const value = useContext(CanvasContext);
-  if (!value) throw new Error("A canvas card is drawn outside its canvas");
+  if (!value) throw new Error("A canvas step is drawn outside its canvas");
   return value;
 }

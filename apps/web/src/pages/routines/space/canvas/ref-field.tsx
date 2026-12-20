@@ -10,27 +10,27 @@ import {
   cn,
 } from "@rakazo/ui-web";
 import { Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web/components/ui/popover";
-import { Braces } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCanvas } from "./canvas-context";
 import type { ReferencePart } from "./canvas-refs";
 import { referenceChoices, referenceParts } from "./canvas-refs";
 
 const CHIP =
-  "mx-px inline-flex max-w-full items-baseline gap-1 rounded-md bg-secondary px-1.5 align-baseline text-body-sm text-foreground ring-1 ring-foreground/10";
+  "mx-px inline-flex max-w-full items-baseline gap-1 rounded-[7px] bg-foreground/9 px-1.5 align-baseline text-body-sm text-foreground";
 
 function chipNode(part: Extract<ReferencePart, { token: string }>): HTMLElement {
   const chip = document.createElement("span");
   chip.contentEditable = "false";
   chip.dataset.ref = part.token;
   chip.className = cn(CHIP, !part.known && "text-muted-foreground line-through");
+  // The step muted, then the field it names in full.
   const name = document.createElement("span");
-  name.className = "font-medium";
+  name.className = part.field ? "text-muted-foreground" : "";
   name.textContent = part.name;
   chip.append(name);
   if (part.field) {
     const field = document.createElement("span");
-    field.className = "text-muted-foreground";
     field.textContent = part.field;
     chip.append(field);
   }
@@ -63,7 +63,7 @@ function serialize(element: Node): string {
 
 /**
  * A text field of a step whose references to earlier steps show as chips with those steps' names.
- * `{` or the braces button offers the fields of the steps before this one.
+ * "Insert a result", or typing `{`, offers the fields of the steps before this one.
  */
 export function RefField({
   nodeId,
@@ -152,7 +152,7 @@ export function RefField({
 
   const choices = open ? referenceChoices(canvas.graph, nodeId, canvas.outputs) : [];
   return (
-    <div className={cn("group/ref relative", className)}>
+    <div className={cn("group/ref relative flex flex-col gap-1.5", className)}>
       {/* biome-ignore lint/a11y/useSemanticElements: a textarea cannot hold the reference chips */}
       <div
         ref={field}
@@ -178,9 +178,9 @@ export function RefField({
         }}
         onBlur={saveCaret}
         className={cn(
-          "nodrag nowheel max-h-60 min-w-0 overflow-y-auto whitespace-pre-wrap break-words pe-7 text-body outline-none",
+          "nowheel max-h-72 min-w-0 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-input px-3 py-1.5 text-body leading-6 outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
           "empty:before:text-faint-foreground empty:before:content-[attr(data-placeholder)]",
-          multiline ? "min-h-10" : "line-clamp-none",
+          multiline ? "min-h-24" : "min-h-8",
           readOnly ? "cursor-default" : "cursor-text",
         )}
       />
@@ -196,16 +196,21 @@ export function RefField({
             render={
               <Button
                 variant="ghost"
-                size="icon-xs"
-                aria-label={t`Insert a result of an earlier step`}
-                className="nodrag absolute end-0 top-0 text-muted-foreground opacity-0 group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 data-popup-open:opacity-100"
+                size="xs"
+                className={cn(
+                  "self-start text-muted-foreground",
+                  // A one-line field offers it only while it is being filled in.
+                  !multiline &&
+                    "hidden group-focus-within/ref:inline-flex group-hover/ref:inline-flex data-popup-open:inline-flex",
+                )}
                 onMouseDown={saveCaret}
               >
-                <Braces />
+                <Plus />
+                <Trans>Insert a result</Trans>
               </Button>
             }
           />
-          <PopoverContent align="end" className="w-72 p-0">
+          <PopoverContent align="start" className="w-72 p-0">
             <Command>
               <CommandInput placeholder={t`Search results`} />
               <CommandList className="max-h-72">

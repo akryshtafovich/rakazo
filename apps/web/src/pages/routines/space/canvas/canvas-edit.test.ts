@@ -82,13 +82,13 @@ describe("editing steps", () => {
     expect(next.layout.b).toBeUndefined();
   });
 
-  it("duplicates a step unjoined beside it, with a deduped name", () => {
+  it("duplicates a step unjoined under it, with a deduped name", () => {
     const next = duplicateNode(draft(), "a");
     const copy = next.graph.nodes.at(-1);
     expect(copy?.id).not.toBe("a");
     expect(copy?.name).toBe("a 2");
     expect(lines(next)).toEqual(lines(draft()));
-    expect(next.layout[copy?.id ?? ""]).toEqual({ x: 360, y: 60 });
+    expect(next.layout[copy?.id ?? ""]).toEqual({ x: 320, y: 112 });
   });
 });
 

@@ -1,81 +1,44 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { RoutineNode } from "@rakazo/contracts";
 import { Button, Input, Label, OptionSelect, Switch } from "@rakazo/ui-web";
-import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
-import { useSpaceQueries } from "../../../../lib/query/query";
-import { toolLabel } from "../step-look";
 import { RefField } from "./ref-field";
+import type { JsonSchema, StepTool } from "./step-tools";
+import { nameLabel } from "./step-tools";
 
 type ActionNode = Extract<RoutineNode, { kind: "action" }>;
-
-type JsonSchema = {
-  type?: string | string[];
-  description?: string;
-  enum?: unknown[];
-  properties?: Record<string, JsonSchema>;
-  required?: string[];
-};
-
-/** One tool a bot can call as a step, as `routines.stepTools` sends it. */
-export type StepTool = {
-  name: string;
-  description: string;
-  readOnly?: boolean;
-  app: boolean;
-  inputSchema: Record<string, unknown>;
-  label?: string;
-  group?: string;
-  fields?: { name: string; label: string }[];
-};
-
-export function useStepTools(botId: string) {
-  const queries = useSpaceQueries();
-  return useQuery({
-    ...queries.routines.stepTools.queryOptions({ input: { botId } }),
-    staleTime: 5 * 60_000,
-  });
-}
-
-/** How a tool reads in the menu and on its card: the catalog's label, else its own name. */
-export function actionLabel(tool: Pick<StepTool, "name" | "label">): string {
-  return tool.label ?? toolLabel(tool.name);
-}
-
-const nameLabel = (name: string) => {
-  const words = name.replaceAll(/[_-]+/g, " ").replaceAll(/([a-z])([A-Z])/g, "$1 $2");
-  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
-};
 
 const typeOf = (schema: JsonSchema) =>
   (Array.isArray(schema.type) ? schema.type.find((type) => type !== "null") : schema.type) ??
   "string";
 
-/** A labelled row inside a card: the label on the start, the control after it. */
-export function CardRow({
+/** One setting in a step's panel: its label over its control. */
+export function PanelField({
   label,
   children,
-  stacked = false,
 }: {
   label: string;
   children: (id: string) => ReactNode;
-  stacked?: boolean;
 }) {
   const id = useId();
   return (
-    <div
-      className={
-        stacked
-          ? "flex flex-col gap-1 rounded-xl bg-muted px-3 py-2"
-          : "grid min-h-9 grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2 rounded-xl bg-muted px-3 py-1"
-      }
-    >
-      <Label htmlFor={id} className="font-normal text-body-sm text-muted-foreground leading-tight">
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="font-normal text-body-sm text-muted-foreground">
         {label}
       </Label>
       {children(id)}
+    </div>
+  );
+}
+
+/** A setting whose control is a text field with reference chips, which a label cannot point at. */
+export function PanelTextField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-body-sm text-muted-foreground">{label}</span>
+      {children}
     </div>
   );
 }
@@ -92,7 +55,6 @@ export function ActionFields({
   readOnly: boolean;
   onChange: (node: ActionNode) => void;
 }) {
-  const { t } = useLingui();
   const [more, setMore] = useState(false);
   const schema = tool?.inputSchema as JsonSchema | undefined;
   const required = new Set(schema?.required ?? []);
@@ -115,7 +77,7 @@ export function ActionFields({
   return (
     <>
       {shown.map(([name, property]) => (
-        <ArgRow
+        <ArgField
           key={name}
           nodeId={node.id}
           label={named.get(name) ?? nameLabel(name)}
@@ -130,32 +92,48 @@ export function ActionFields({
         <Button
           variant="ghost"
           size="xs"
-          className="nodrag self-start text-muted-foreground"
+          className="self-start text-muted-foreground"
           onClick={() => setMore(true)}
         >
           <ChevronDown />
           <Trans>More fields</Trans>
         </Button>
       ) : null}
-      {tool && tool.readOnly !== true ? (
-        <CardRow label={t`Ask me first`}>
-          {(id) => (
-            <Switch
-              id={id}
-              className="nodrag justify-self-end"
-              size="sm"
-              checked={node.askFirst}
-              disabled={readOnly}
-              onCheckedChange={(askFirst) => onChange({ ...node, askFirst })}
-            />
-          )}
-        </CardRow>
+      {tool && tool.effect !== "reads" ? (
+        <SwitchRow
+          label={<Trans>Ask me first</Trans>}
+          checked={node.askFirst}
+          disabled={readOnly}
+          onChange={(askFirst) => onChange({ ...node, askFirst })}
+        />
       ) : null}
     </>
   );
 }
 
-function ArgRow({
+function SwitchRow({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: ReactNode;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="mt-2 flex items-center justify-between gap-4 border-border border-t pt-3.5">
+      <Label htmlFor={id} className="font-normal text-body">
+        {label}
+      </Label>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+function ArgField({
   nodeId,
   label,
   required,
@@ -177,12 +155,11 @@ function ArgRow({
   const placeholder = required ? undefined : t`Optional`;
   if (schema.enum?.every((option) => typeof option === "string"))
     return (
-      <CardRow label={label}>
+      <PanelField label={label}>
         {(id) => (
           <OptionSelect
             id={id}
-            size="sm"
-            className="nodrag w-full"
+            className="w-full"
             value={typeof value === "string" ? value : null}
             disabled={readOnly}
             placeholder={t`Any`}
@@ -193,32 +170,20 @@ function ArgRow({
             onValueChange={onChange}
           />
         )}
-      </CardRow>
+      </PanelField>
     );
   if (type === "boolean")
     return (
-      <CardRow label={label}>
-        {(id) => (
-          <Switch
-            id={id}
-            size="sm"
-            className="nodrag justify-self-end"
-            checked={value === true}
-            disabled={readOnly}
-            onCheckedChange={onChange}
-          />
-        )}
-      </CardRow>
+      <SwitchRow label={label} checked={value === true} disabled={readOnly} onChange={onChange} />
     );
   if (type === "number" || type === "integer")
     return (
-      <CardRow label={label}>
+      <PanelField label={label}>
         {(id) => (
           <Input
             id={id}
-            size="sm"
             inputMode="numeric"
-            className="nodrag border-0 bg-transparent px-0 shadow-none dark:bg-transparent"
+            placeholder={placeholder}
             value={
               typeof value === "number" ? String(value) : typeof value === "string" ? value : ""
             }
@@ -230,33 +195,29 @@ function ArgRow({
             }}
           />
         )}
-      </CardRow>
+      </PanelField>
     );
   const structured = type === "object" || type === "array";
   return (
-    <CardRow label={label} stacked={structured}>
-      {() => (
-        <RefField
-          nodeId={nodeId}
-          label={label}
-          placeholder={placeholder}
-          multiline={structured}
-          readOnly={readOnly}
-          value={
-            typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value)
-          }
-          onChange={(text) => {
-            if (structured && !/^\s*\{\{[^}]*\}\}\s*$/.test(text)) {
-              try {
-                return onChange(JSON.parse(text));
-              } catch {
-                // Kept as typed until it is valid JSON.
-              }
+    <PanelTextField label={label}>
+      <RefField
+        nodeId={nodeId}
+        label={label}
+        placeholder={placeholder}
+        multiline={structured}
+        readOnly={readOnly}
+        value={typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value)}
+        onChange={(text) => {
+          if (structured && !/^\s*\{\{[^}]*\}\}\s*$/.test(text)) {
+            try {
+              return onChange(JSON.parse(text));
+            } catch {
+              // Kept as typed until it is valid JSON.
             }
-            onChange(text);
-          }}
-        />
-      )}
-    </CardRow>
+          }
+          onChange(text);
+        }}
+      />
+    </PanelTextField>
   );
 }
