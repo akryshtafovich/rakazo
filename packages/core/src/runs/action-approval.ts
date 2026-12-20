@@ -130,10 +130,15 @@ const COMPOUND_CONNECTOR_ACTION_PATTERN = /[_-](and|or|then)[_-]/i;
 const EMAIL_CONNECTOR_SLUGS = new Set(["gmail", "outlook", "microsoft_outlook"]);
 const PURCHASE_CONNECTOR_SLUGS = new Set(["stripe", "shopify", "paypal", "square"]);
 
-export type ActionApprovalRule = Pick<
-  StoredActionApprovalRule,
-  "effect" | "matchKind" | "matchValue"
->;
+export type ActionApprovalRule = Pick<StoredActionApprovalRule, "effect" | "matchValue"> & {
+  /**
+   * Besides the stored kinds: `ability`, a level chosen for the bot, and `ability_default`, an
+   * ability's default; both match a tool by name.
+   */
+  matchKind: StoredActionApprovalRule["matchKind"] | "ability" | "ability_default";
+  /** On an ability rule, the action's plain name. */
+  ability?: string;
+};
 
 export function connectorKindFromToolName(toolName: string, connectorKinds: string[] = []): string {
   const normalizedTool = toolName.toLowerCase();
@@ -633,6 +638,8 @@ function ruleMatches(
     case "site":
       return site !== undefined && siteRuleCovers(rule, site, toolName.toLowerCase());
     case "tool":
+    case "ability":
+    case "ability_default":
       return toolName.toLowerCase() === value;
     case "connector":
       return connectorKind.toLowerCase() === value;
@@ -650,6 +657,9 @@ function ruleSpecificity(rule: ActionApprovalRule): number {
       return rule.matchValue === ANY_SITE_RULE_VALUE ? 3 : 4;
     case "connection_tool":
       return 4;
+    // A level chosen for the bot outranks the account's and Space's rules; Deny still wins first.
+    case "ability":
+      return 5;
     case "tool":
       return 3;
     case "connector":
@@ -716,7 +726,7 @@ export function resolveActionApprovalDetail(input: {
     if (input.connectionId && rule.effect === "always_allow") return false;
     return (
       ruleMatches(rule, input.toolName, connectorKind, input.readOnly, input.site) ||
-      (rule.matchKind === "tool" &&
+      ((rule.matchKind === "tool" || rule.matchKind === "ability") &&
         input.toolAliases?.some((alias) => alias.toLowerCase() === rule.matchValue.toLowerCase()))
     );
   });

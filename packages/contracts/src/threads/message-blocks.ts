@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { PAGE_TITLE_MAX_LENGTH } from "../artifacts/pages.js";
+import { AskAbilitySchema } from "../bots/bot-abilities.js";
 import { MemoryScopeSchema } from "../bots/bot-memory.js";
 import {
   botSecretDestinationSchema,
@@ -170,6 +171,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     text: z.string(),
     approvalEffectId: Id.optional(),
     outgoingDraft: OutgoingDraft.optional(),
+    /** The bot's ability this approval is for; "always" may then be answered for this bot. */
+    ability: AskAbilitySchema.optional(),
     instructionUpdate: z
       .object({
         botId: Id,

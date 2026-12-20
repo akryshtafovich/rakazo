@@ -3662,7 +3662,7 @@ describe("answerRunInput approvals", () => {
           answer: "x".repeat(BOT_SECRET_VALUE_MAX_LENGTH + 1),
         },
         new TestFanout(),
-        { store },
+        { runSecretWriter: { store } },
       ),
     ).rejects.toThrow(AnswerTooLongError);
     expect(store).not.toHaveBeenCalled();
@@ -3723,7 +3723,7 @@ describe("answerRunInput approvals", () => {
           answer: "fake-key",
         },
         undefined,
-        { store },
+        { runSecretWriter: { store } },
       ),
     ).resolves.toBe(false);
     expect(tx.run.findFirst).toHaveBeenCalledWith(
@@ -3829,7 +3829,7 @@ describe("answerRunInput approvals", () => {
           answer: "123456",
         },
         fanout,
-        { store },
+        { runSecretWriter: { store } },
       ),
     ).resolves.toBe(true);
 
@@ -3947,7 +3947,7 @@ describe("answerRunInput approvals", () => {
           ...(remember === false ? { remember } : {}),
         },
         new TestFanout(),
-        { store },
+        { runSecretWriter: { store } },
       ),
     ).resolves.toBe(accepted);
     if (!accepted) {
@@ -4005,7 +4005,7 @@ describe("answerRunInput approvals", () => {
           answer: "fake-key",
         },
         new TestFanout(),
-        { store },
+        { runSecretWriter: { store } },
       ),
     ).toBe(false);
     expect(store).not.toHaveBeenCalled();
@@ -4067,7 +4067,7 @@ describe("answerRunInput approvals", () => {
             answer,
           },
           new TestFanout(),
-          { store },
+          { runSecretWriter: { store } },
         );
       return { store, tx, answer };
     }
@@ -4173,7 +4173,7 @@ describe("answerRunInput approvals", () => {
             ...input,
           },
           new TestFanout(),
-          writer,
+          { runSecretWriter: writer },
         );
       return { tx, writer, dismiss, block };
     }
@@ -4346,7 +4346,7 @@ describe("answerRunInput approvals", () => {
             ...input,
           },
           new TestFanout(),
-          { store },
+          { runSecretWriter: { store } },
         );
       // How an app that predates login fields answers.
       const answer = (username?: string, password = "fake-password-1") =>

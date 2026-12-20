@@ -1,5 +1,10 @@
 import type { ConnectorTool, ToolBatch } from "@rakazo/adapter-kit";
-import type { AskReceipt, MessageBlock, RoutineUpdateApproval } from "@rakazo/contracts";
+import type {
+  AskAbility,
+  AskReceipt,
+  MessageBlock,
+  RoutineUpdateApproval,
+} from "@rakazo/contracts";
 import {
   ALWAYS_ALLOW_BATCH_LABEL,
   BOT_INSTRUCTIONS_MAX_LENGTH,
@@ -73,9 +78,22 @@ export type ApprovalCardOptions = {
   onceOnly?: boolean;
   outgoingDraft?: ConnectorTool["outgoingDraft"];
   allowOutgoingDraft?: boolean;
+  /** The bot's ability the call is for, which the card names and may allow for the bot. */
+  ability?: AskAbility;
 };
 
 export function buildApprovalAskBlock(
+  effectId: string,
+  toolName: string,
+  args: Record<string, unknown>,
+  secrets: string[],
+  options?: ApprovalCardOptions,
+): MessageBlock {
+  const block = approvalAskBlock(effectId, toolName, args, secrets, options);
+  return options?.ability && block.kind === "ask" ? { ...block, ability: options.ability } : block;
+}
+
+function approvalAskBlock(
   effectId: string,
   toolName: string,
   args: Record<string, unknown>,

@@ -24,6 +24,12 @@ import { uncertainEffectResult } from "../../approvals/approval-effect.js";
 import { updateChildBot } from "../../bots/child-bot-settings.js";
 import { archiveSpawnedBot, spawnBot } from "../../bots/child-bots.js";
 import {
+  ABILITIES_HELD_FOR_PERSON,
+  AbilityChangesSchema,
+  applyOwnAbilityChanges,
+  ownAbilitiesReadout,
+} from "../../bots/own-bot-abilities.js";
+import {
   listDefaultVoices,
   prepareOwnBotSettings,
   readOwnBotSettings,
@@ -382,7 +388,34 @@ export const fleetTools: ToolHandlers = {
         }),
       );
     }
+    let abilities: Record<string, unknown> | undefined;
+    if (argumentGiven(args.abilities)) {
+      const changes = AbilityChangesSchema.safeParse(args.abilities);
+      if (!changes.success) return call.finish({ error: "abilities must be { action, level }." });
+      const { abilities: _done, [ABILITIES_HELD_FOR_PERSON]: held, ...others } = args;
+      // Only a request held alone for a person's card (see prepareOwnAbilityChanges) may let the
+      // bot do more. Any other approved replay, which a rule or Auto Review may have passed,
+      // checks each change again and applies only what is still stricter.
+      const personApproved =
+        held === true &&
+        !Object.values(others).some(argumentGiven) &&
+        call.nextApprovedTool === call.name &&
+        call.claimedEffect;
+      const applied = await applyOwnAbilityChanges(
+        deps.prisma,
+        { userId: run.userId, spaceId: run.spaceId },
+        bot.id,
+        changes.data,
+        personApproved,
+      );
+      if ("error" in applied) return call.finish(applied);
+      ctx.trust.forgetApprovalRules();
+      abilities = applied.abilities;
+      if (!Object.values(others).some(argumentGiven)) return call.finish({ ok: true, abilities });
+    }
     const {
+      abilities: _abilities,
+      [ABILITIES_HELD_FOR_PERSON]: _held,
       instructions: _instructions,
       model,
       thinkingLevel,
@@ -438,11 +471,15 @@ export const fleetTools: ToolHandlers = {
       if (readOffset > 0 && readOffset >= live.instructions.length)
         return call.finish({ error: "instructions_offset is past the end of your instructions." });
       const settings = await readOwnBotSettings(modelDeps, run, live, readOffset);
-      return call.finish(
-        ignored && settings && typeof settings === "object" && !("error" in settings)
-          ? { ...settings, ignoredFields: ignored }
-          : settings,
-      );
+      if ("error" in settings) return call.finish(settings);
+      return call.finish({
+        ...settings,
+        // Like team chat rules, only a whole read lists them, never a page of instructions.
+        ...("instructionsLength" in settings
+          ? {}
+          : { abilities: await ownAbilitiesReadout(deps.prisma, bot.id) }),
+        ...(ignored ? { ignoredFields: ignored } : {}),
+      });
     }
     // Instructions change only through the held proposal above, once a person approves it.
     if (argumentGiven(args.instructions))
@@ -524,6 +561,7 @@ export const fleetTools: ToolHandlers = {
       ...(settings.data.autoSpeak !== undefined ? { readAloud: settings.data.autoSpeak } : {}),
       ...(settings.data.voiceId !== undefined ? { voice: settings.data.voiceId ?? "default" } : {}),
       ...workSettings.patch,
+      ...(abilities ? { abilities } : {}),
     });
   },
   archive_bot: archiveBot,

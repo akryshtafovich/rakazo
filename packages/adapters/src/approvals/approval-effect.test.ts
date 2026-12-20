@@ -1,5 +1,5 @@
 import { approvalEffectKey } from "@rakazo/core/node/approval-effect-key";
-import { APPROVAL_EXPIRED_RESULT } from "@rakazo/db";
+import { APPROVAL_EXPIRED_RESULT, deniedWithReasonResult } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import {
   approvalPausedToolResult,
@@ -362,6 +362,13 @@ describe("resolveDuplicateEffectGate", () => {
       action: "return",
       result: APPROVAL_EXPIRED_RESULT,
     });
+  });
+
+  it("hands the bot the reason the person gave for saying no", () => {
+    const stored = deniedWithReasonResult("Wait until Monday");
+    const gate = resolveDuplicateEffectGate({ status: "denied", result: stored }, "send_email");
+    expect(gate).toEqual({ action: "return", result: stored });
+    expect(JSON.stringify(gate)).toContain("Wait until Monday");
   });
 
   it("returns paused for intended effects instead of executing", () => {

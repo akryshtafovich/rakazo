@@ -227,6 +227,7 @@ async function world(options: WorldOptions = {}) {
       approvedReplays: createApprovedEffectReplayQueue([]),
     },
     trust: {
+      loadAbilityRules: async () => [],
       loadApprovalRules: async () => [],
       loadAutoReviewPreference: async () => ({ enabled: false, skipApprovals: false }),
       loadApprovalModel: async () => null,

@@ -19,6 +19,7 @@ import {
 } from "../../approvals/approval-effect.js";
 import { prepareAgentConnectionResponse } from "../../bots/agent-connections.js";
 import { childSettingsGiven, prepareChildBotUpdate } from "../../bots/child-bot-settings.js";
+import { prepareOwnAbilityChanges } from "../../bots/own-bot-abilities.js";
 import { listDefaultVoices } from "../../bots/own-bot-settings.js";
 import {
   argumentGiven,
@@ -839,11 +840,13 @@ function uncheckedPress(why: UncheckedPress): { error: string } {
 const OWNER_SETTINGS = ["model", "thinkingLevel", "voice", "readAloud", ...BOT_SETTING_ARGS];
 
 /**
- * Everything a bot may change on itself. Credentials, access, approvals and turning tools back
- * on stay in Settings.
+ * Everything a bot may change on itself; any other field is refused. Credentials, access,
+ * approvals and turning tools back on stay in Settings, and markers only the server sets on a
+ * held request (`abilitiesHeldForPerson`) must never be listed.
  */
 const OWN_FIELDS = new Set([
   ...OWNER_SETTINGS,
+  "abilities",
   "name",
   "description",
   "instructions",
@@ -871,7 +874,9 @@ async function prepareOwnBotUpdate(
   const { executionId, nextApprovedTool } = request;
   if (nextApprovedTool === "update_bot") {
     // The approved replay runs the stored request.
-    request.heldForApproval = typeof request.args.previousInstructions === "string";
+    request.heldForApproval =
+      typeof request.args.previousInstructions === "string" ||
+      argumentGiven(request.args.abilities);
     request.personAnswers = request.heldForApproval;
     return undefined;
   }
@@ -925,6 +930,8 @@ async function prepareOwnBotUpdate(
       "team_chat_rules_contain_credentials",
       "teamChatRules cannot contain credentials.",
     );
+  const abilities = argumentGiven(args.abilities) && (await prepareOwnAbilityChanges(ctx, request));
+  if (abilities) return abilities === "done" ? undefined : abilities;
   // Shared memory widens what this bot reads, so only the owner grants it.
   if (args.memoryScope === "shared")
     return refusal("owner_only_settings", "Only the owner can share your memory, in Settings.");

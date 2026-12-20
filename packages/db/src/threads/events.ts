@@ -79,7 +79,7 @@ import {
   partialReplyClientNonce,
   RunHistoryWriteError,
 } from "./messages.js";
-import type { AnswerRunInput, PauseRunForInput, RunSecretWriter } from "./thread-ask.js";
+import type { AnswerRunInput, AnswerWriters, PauseRunForInput } from "./thread-ask.js";
 import { answerRunInput, pauseRunForInput } from "./thread-ask.js";
 import { clearThreadReads } from "./thread-reads.js";
 import type { ClaimedSteeringMessage, ClaimSteeringInput } from "./thread-steering.js";
@@ -146,7 +146,7 @@ export interface ThreadEvents {
     alsoUserIds?: readonly string[],
   ): Promise<void>;
   followOrganizationChanges?(userId: string, signal?: AbortSignal): AsyncGenerator<void>;
-  answerRunInput(input: AnswerRunInput): Promise<boolean>;
+  answerRunInput(input: AnswerRunInput): ReturnType<typeof answerRunInput>;
   append(input: AppendEventInput): Promise<ProductEvent>;
   claimSteering(input: ClaimSteeringInput): Promise<ClaimedSteeringMessage[]>;
   clearThread(input: ClearThreadInput): Promise<ClearThreadResult>;
@@ -273,11 +273,7 @@ export interface SendUserMessageResult {
 export function createThreadEvents(
   prisma: PrismaClient,
   realtime?: RealtimeFanout,
-  options: {
-    catchUpMs?: number;
-    runSecretWriter?: RunSecretWriter;
-    analytics?: ProductAnalytics;
-  } = {},
+  options: AnswerWriters & { catchUpMs?: number; analytics?: ProductAnalytics } = {},
 ): ThreadEvents {
   const chatAlerts = createChatAlerts(realtime);
   return {
@@ -305,7 +301,7 @@ export function createThreadEvents(
     publishSpaceChange: (spaceId, kind) => publishSpaceChange(realtime, spaceId, kind),
     publishOrganizationChange: (organizationId, alsoUserIds) =>
       publishOrganizationChange(prisma, realtime, organizationId, alsoUserIds),
-    answerRunInput: (input) => answerRunInput(prisma, input, realtime, options.runSecretWriter),
+    answerRunInput: (input) => answerRunInput(prisma, input, realtime, options),
     append: (input) => appendEvent(prisma, input, realtime, options.analytics),
     claimSteering: (input) => claimSteering(prisma, input),
     clearThread: (input) => clearThread(prisma, input, realtime),

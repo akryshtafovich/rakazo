@@ -1,9 +1,11 @@
 import type { RealtimeFanout } from "@rakazo/adapter-kit";
 import type {
+  BotAbilityChange,
   BotSecretDestination,
   LoginFieldInput,
   MessageBlock,
   OneTimeCodeTarget,
+  OutgoingDraftValues,
 } from "@rakazo/contracts";
 import {
   ALLOW_ANY_SITE_ANSWER,
@@ -14,9 +16,9 @@ import {
   loginAnswerValue,
   MessageBlock as MessageBlockSchema,
   normalizeOneTimeCode,
+  outgoingDraftAnswer,
 } from "@rakazo/contracts";
 import {
-  ACTIVE_RUN_STATUSES,
   approvalEffectStatusSources,
   BACKGROUND_HELPER_TRIGGER,
   ClientError,
@@ -32,6 +34,7 @@ import {
 } from "@rakazo/core";
 import { approvalEffectKey } from "@rakazo/core/node/approval-effect-key";
 import { recordSecurityEvent } from "../account/security-events.js";
+import { recordAbilityChange } from "../bots/ability-events.js";
 import {
   currentBatchStandingApproval,
   saveStandingApproval,
@@ -47,11 +50,7 @@ import {
 } from "../database/json-column.js";
 import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
-import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
-import {
-  RUN_TURN_CHECKPOINT_KIND,
-  retireIntroTurnCheckpoint,
-} from "../runs/run-turn-checkpoint.js";
+import { retireIntroTurnCheckpoint } from "../runs/run-turn-checkpoint.js";
 import { publishSpaceChange } from "../spaces/space-changes.js";
 import { notifyCommittedEvent, notifyRealtime } from "./event-stream.js";
 import type { FinalizeRunResult } from "./events.js";
@@ -161,6 +160,20 @@ export interface AnswerRunInput {
   dismiss?: boolean;
   /** Ends an approval card nobody answered in time, as a deny the run is told expired. */
   expired?: boolean;
+  /** With `deny` on an approval: why, or what to do instead, which the bot reads as the result. */
+  reason?: string;
+  /** With `allow` on a card that offers a draft: the draft as the person edited it. */
+  edited?: OutgoingDraftValues;
+  /** With `always` on a card that names an ability: allow it for this bot, not the account. */
+  alwaysFor?: "bot";
+}
+
+/** What a denied call returns when the person said why; older releases read it as a plain deny. */
+export function deniedWithReasonResult(reason: string) {
+  return {
+    error: `The user denied this action and said: ${JSON.stringify(reason)}. Do not retry it unchanged; follow what they said, or ask what they want instead.`,
+    refusalReason: reason,
+  };
 }
 
 /** What a call whose approval card expired unanswered returns to the bot. */
@@ -240,14 +253,29 @@ async function findPendingAsk(
   return null;
 }
 
+/**
+ * Sets a bot's ability for an "always for this bot" answer, in the answer's transaction. Passed in
+ * by the server (see `setBotAbility`), since the bot settings modules import thread events.
+ */
+type AbilityWriter = (
+  tx: Prisma.TransactionClient,
+  actor: { userId: string; spaceId: string },
+  input: { botId: string; actionId: string; level: "allow" },
+) => Promise<BotAbilityChange>;
+
+/** What the server lends an answer: where secrets go, and how an ability is set. */
+export type AnswerWriters = { runSecretWriter?: RunSecretWriter; abilityWriter?: AbilityWriter };
+
 async function commitAnswerRunInput(
   tx: Prisma.TransactionClient,
   input: AnswerRunInput,
   runSecretWriter?: RunSecretWriter,
+  abilityWriter?: AbilityWriter,
 ): Promise<{
   threadId: string;
   seq: number;
   approval?: { decision: string; effectKind: string; effectId: string };
+  ability?: BotAbilityChange;
 } | null> {
   // Thread row first, then run rows — the same order as clearThread and finalizeRun, so a
   // concurrent clear cannot deadlock against this transaction.
@@ -331,7 +359,37 @@ async function commitAnswerRunInput(
   } | null = null;
   let editedInstructions: string | undefined;
   let editedDraft: ReturnType<typeof editOutgoingDraft>;
-  let approvalAnswer = input.answer;
+  // Only an approval card takes a reason, an edited draft or an always for the bot.
+  if (
+    !approvalAsk &&
+    (input.reason !== undefined || input.edited !== undefined || input.alwaysFor !== undefined)
+  )
+    return null;
+  if (input.reason !== undefined && (input.answer !== "deny" || expired)) return null;
+  if (input.edited !== undefined && (input.answer !== "allow" || !pendingAsk.outgoingDraft))
+    return null;
+  // "Always" for this bot approves the call and sets its ability to Allow, only on a card that
+  // offers "always" and names the bot's ability.
+  const alwaysForBot = input.alwaysFor === "bot";
+  if (
+    alwaysForBot &&
+    (!abilityWriter ||
+      input.answer !== "always" ||
+      !pendingAsk.actions?.some((action) => action.id === "always") ||
+      !pendingAsk.ability ||
+      pendingAsk.ability.botId !== run.botId ||
+      run.userId !== input.answeredByUserId)
+  )
+    return null;
+  // A draft card's approval always carries the draft, as edited or as the bot wrote it.
+  const answerGiven = input.edited
+    ? outgoingDraftAnswer(input.edited)
+    : alwaysForBot
+      ? pendingAsk.outgoingDraft
+        ? outgoingDraftAnswer(pendingAsk.outgoingDraft.values)
+        : "allow"
+      : input.answer;
+  let approvalAnswer = answerGiven;
   if (approvalAsk && pendingAsk.instructionUpdate && input.answer.startsWith("{")) {
     try {
       const edited = JSON.parse(input.answer);
@@ -347,12 +405,13 @@ async function commitAnswerRunInput(
       return null;
     }
   }
+  let abilityChange: BotAbilityChange | undefined;
   let standingApproval:
     | { site: string | undefined; tools: NonNullable<ReturnType<typeof storedBatchActions>> }
     | undefined;
 
   if (approvalAsk) {
-    if (pendingAsk.outgoingDraft && input.answer !== "deny") approvalAnswer = "allow";
+    if (pendingAsk.outgoingDraft && answerGiven !== "deny") approvalAnswer = "allow";
     // Every site is an Always allow whose site rule covers them all.
     if (approvalAnswer === ALLOW_ANY_SITE_ANSWER && pendingAsk.anySite) approvalAnswer = "always";
     if (!pendingAsk.actions?.some((action) => action.id === approvalAnswer)) return null;
@@ -366,7 +425,7 @@ async function commitAnswerRunInput(
     });
     if (!approvalEffect) return null;
     if (pendingAsk.outgoingDraft && approvalAnswer === "allow") {
-      editedDraft = editOutgoingDraft(approvalEffect, pendingAsk.outgoingDraft, input.answer);
+      editedDraft = editOutgoingDraft(approvalEffect, pendingAsk.outgoingDraft, answerGiven);
       if (!editedDraft) return null;
     }
     if (pendingAsk.instructionUpdate) {
@@ -378,7 +437,7 @@ async function commitAnswerRunInput(
       )
         return null;
     }
-    if (input.answer === "always" || input.answer === ALLOW_ANY_SITE_ANSWER) {
+    if (!alwaysForBot && (input.answer === "always" || input.answer === ALLOW_ANY_SITE_ANSWER)) {
       if (run.userId !== input.answeredByUserId) return null;
       // A request to a site allows only that site. A batch allows its individual actions.
       const site = standingApprovalSite(approvalEffect, input.answer);
@@ -441,7 +500,9 @@ async function commitAnswerRunInput(
     await retireIntroTurnCheckpoint(tx, { id: input.runId, spaceId: input.spaceId });
   }
 
-  const recordedAnswer = secretAsk ? "" : (selectedChoice?.id ?? approvalAnswer);
+  const recordedAnswer = secretAsk
+    ? ""
+    : (selectedChoice?.id ?? (alwaysForBot ? "always" : approvalAnswer));
   const callId = callIdFromClientNonce(input.clientNonce);
   const recordsCallUtterance = Boolean(callId && !secretAsk);
 
@@ -503,11 +564,19 @@ async function commitAnswerRunInput(
         status: decided,
         ...(editedDraft ? { request: editedDraft.request as Prisma.InputJsonValue } : {}),
         ...(expired ? { result: APPROVAL_EXPIRED_RESULT } : {}),
+        ...(input.reason ? { result: deniedWithReasonResult(input.reason) } : {}),
       },
     });
     // The run's waiting_input -> queued claim above already serializes answers to this card.
     if (answered.count !== 1)
       throw new ClientError("CONFLICT", "This request was already answered.");
+    if (alwaysForBot) {
+      abilityChange = await abilityWriter!(
+        tx,
+        { userId: input.answeredByUserId, spaceId: input.spaceId },
+        { botId: run.botId, actionId: pendingAsk.ability!.actionId, level: "allow" },
+      );
+    }
     if (standingApproval) {
       const { site, tools } = standingApproval;
       // Saved where the member's confirmations apply in this Space: the account or its override.
@@ -625,24 +694,34 @@ async function commitAnswerRunInput(
       ? {
           approval: {
             // The audit tells an every-site grant from one site's.
-            decision: approvalAnswer === "always" ? input.answer : approvalAnswer,
+            decision: alwaysForBot
+              ? "always_bot"
+              : approvalAnswer === "always"
+                ? input.answer
+                : approvalAnswer,
             effectKind: approvalEffect.kind,
             effectId: approvalEffect.id,
           },
         }
       : {}),
+    ...(abilityChange ? { ability: abilityChange } : {}),
   };
 }
 
+/**
+ * Answers a waiting card. True once answered, or the ability the answer changed, so an app can
+ * offer Undo; false when the card no longer waits.
+ */
 export async function answerRunInput(
   prisma: PrismaClient,
   input: AnswerRunInput,
   realtime?: RealtimeFanout,
-  runSecretWriter?: RunSecretWriter,
-): Promise<boolean> {
+  { runSecretWriter, abilityWriter }: AnswerWriters = {},
+): Promise<boolean | { ability: BotAbilityChange }> {
   const commit = (writer = runSecretWriter) =>
     prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => commitAnswerRunInput(tx, input, writer),
+      async (tx: Prisma.TransactionClient) =>
+        commitAnswerRunInput(tx, input, writer, abilityWriter),
       THREAD_LOCK_TRANSACTION_OPTIONS,
     );
   // Unwrapping space keys can wait on the key manager; keep that wait outside the transaction.
@@ -666,106 +745,15 @@ export async function answerRunInput(
       },
     });
   }
+  if (committed.ability)
+    await recordAbilityChange(
+      { userId: input.answeredByUserId, spaceId: input.spaceId },
+      committed.ability,
+      "approval",
+    );
   await notifyRealtime(realtime, committed.threadId, committed.seq);
   await publishSpaceChange(realtime, input.spaceId, "runs");
-  return true;
-}
-
-/** The caller holds the thread row lock acquired while accepting the new user message. */
-export async function retireWaitingQuestionInTransaction(
-  tx: Prisma.TransactionClient,
-  input: {
-    spaceId: string;
-    threadId: string;
-    botId: string;
-    runId: string;
-    answer: string;
-    answerMessageId: string;
-  },
-): Promise<boolean> {
-  const answer = input.answer.trim();
-  if (!answer) return false;
-  const where = {
-    id: input.runId,
-    spaceId: input.spaceId,
-    threadId: input.threadId,
-    botId: input.botId,
-    status: "waiting_input",
-  };
-  const run = await tx.run.findFirst({ where, select: { taskId: true, userId: true } });
-  if (!run) return false;
-  const messages = await tx.message.findMany({
-    where: { threadId: input.threadId, runId: input.runId, role: "bot" },
-    select: { id: true, blocks: true },
-  });
-  const questions: Array<{
-    id: string;
-    stored: Prisma.InputJsonArray;
-    blocks: MessageBlock[];
-  }> = [];
-  for (const message of messages) {
-    const { blocks } = readMessageBlocks(message);
-    const pending = blocks.filter((block) => block.kind === "ask" && block.status !== "answered");
-    // Never implicitly dismiss credentials or authorize an external effect, even on a mixed card.
-    if (
-      pending.some(
-        (block) => block.kind === "ask" && (block.input === "secret" || block.approvalEffectId),
-      )
-    )
-      return false;
-    if (!pending.length) continue;
-    // Answer only these blocks and keep every sibling exactly as the row stores it.
-    const edited = changeMessageBlocks(message, (block) =>
-      block.kind === "ask" && block.status !== "answered"
-        ? {
-            ...block,
-            status: "answered" as const,
-            answer,
-            answerMessageId: input.answerMessageId,
-          }
-        : block,
-    );
-    if (!edited) continue;
-    questions.push({ id: message.id, stored: edited.stored, blocks: edited.blocks });
-  }
-  if (!questions.length) return false;
-  const now = new Date();
-  const retired = await tx.run.updateMany({
-    where,
-    data: {
-      status: "cancelled",
-      completedAt: now,
-      checkpoint: null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-    },
-  });
-  if (retired.count !== 1) return false;
-  await tx.externalEffect.deleteMany({
-    where: { runId: input.runId, kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND },
-  });
-  await deleteRunSecretsInTransaction(tx, [
-    { id: input.runId, userId: run.userId, spaceId: input.spaceId },
-  ]);
-  await tx.attempt.updateMany({
-    where: { runId: input.runId, status: "waiting_input" },
-    data: { status: "cancelled", finishedAt: now },
-  });
-  await tx.task.updateMany({
-    where: { id: run.taskId, runs: { none: { status: { in: [...ACTIVE_RUN_STATUSES] } } } },
-    data: { status: "cancelled" },
-  });
-  for (const question of questions) {
-    await tx.message.update({ where: { id: question.id }, data: { blocks: question.stored } });
-    await appendEventInTransaction(tx, {
-      ...input,
-      type: "thread.message.updated",
-      allowCancelledRun: true,
-      payload: { messageId: question.id, role: "bot", blocks: question.blocks },
-    });
-  }
-  await appendEventInTransaction(tx, { ...input, type: "run.cancelled", payload: {} });
-  return true;
+  return committed.ability ? { ability: committed.ability } : true;
 }
 
 /**

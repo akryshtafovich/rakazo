@@ -34,6 +34,7 @@ import {
   SetBotAccessInput,
   UpdateBotInput,
 } from "./bot.js";
+import { BotAbilitiesSchema, BotAbilityChangeSchema, SetBotAbilityInput } from "./bot-abilities.js";
 import { BotEmailAddressesSchema, BotEmailAddressSchema, BotEmailNameSchema } from "./bot-email.js";
 import {
   MemoryDocumentSchema,
@@ -122,6 +123,9 @@ export const botsRpc = {
     update: oc.input(UpdateBotInput).output(BotSchema),
     getAccess: oc.input(botId).output(BotAccessDetailsSchema),
     setAccess: oc.input(SetBotAccessInput).output(BotAccessDetailsSchema),
+    /** "What <bot> can do": the apps it can use, their actions and each action's level. */
+    abilities: oc.input(botId).output(BotAbilitiesSchema),
+    setAbility: oc.input(SetBotAbilityInput).output(BotAbilityChangeSchema),
     restoreInstructions: oc
       .input(
         z.object({

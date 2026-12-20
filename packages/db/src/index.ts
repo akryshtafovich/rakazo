@@ -24,7 +24,9 @@ export * from "./billing/sandbox-allowance.js";
 export * from "./billing/spending.js";
 export * from "./billing/usage.js";
 export * from "./billing/usage-breakdown.js";
+export * from "./bots/ability-events.js";
 export * from "./bots/approval-settings.js";
+export * from "./bots/bot-abilities.js";
 export * from "./bots/bot-access.js";
 export * from "./bots/bot-changes.js";
 export * from "./bots/bot-email-address.js";
@@ -119,3 +121,4 @@ export {
 export * from "./threads/thread-takeover.js";
 export * from "./threads/tool-questions.js";
 export * from "./threads/unread-inbox-chats.js";
+export * from "./threads/waiting-question-retire.js";

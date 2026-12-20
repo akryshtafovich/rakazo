@@ -270,6 +270,12 @@ export const fleetTools: ConnectorTool[] = [
           items: { type: "string" },
           description: "Built-in tools to turn off.",
         },
+        abilities: {
+          type: "array",
+          items: { type: "object" },
+          description:
+            "[{action,level:off|ask|allow}], ids from a read. Looser waits for the owner, in its own call.",
+        },
         computer: {
           type: "string",
           enum: [...ComputerModeSchema.options],

@@ -13,6 +13,7 @@ import {
 } from "@rakazo/core";
 import { sitesInText, urlSite } from "@rakazo/core/egress";
 import {
+  botAbilityApprovalRules,
   findAutoReviewPreference,
   JsonColumnMismatchError,
   listApprovalRules,
@@ -117,9 +118,18 @@ export function createRunTrustLoaders(
     }).then((rules) => rules as ActionApprovalRule[]);
     return approvalRulesPromise;
   };
-  // After the run itself changes a rule, later calls in this attempt read the rules again.
+  let abilityRulesPromise: Promise<ActionApprovalRule[]> | undefined;
+  /** The rules this bot's ability levels add for the run's user (see abilityApprovalRules). */
+  const loadAbilityRules = () =>
+    (abilityRulesPromise ??= botAbilityApprovalRules(deps.prisma, {
+      botId,
+      userId: run.userId,
+      spaceId: run.spaceId,
+    }));
+  // After the run itself changes a rule or an ability, later calls in this attempt read them again.
   const forgetApprovalRules = () => {
     approvalRulesPromise = undefined;
+    abilityRulesPromise = undefined;
   };
   let approvalModelPromise: Promise<EffectiveModelRole> | undefined;
   const loadApprovalModel = () =>
@@ -363,6 +373,7 @@ export function createRunTrustLoaders(
     );
   return {
     loadApprovalRules,
+    loadAbilityRules,
     forgetApprovalRules,
     loadApprovalModel,
     loadAutoReviewPreference,

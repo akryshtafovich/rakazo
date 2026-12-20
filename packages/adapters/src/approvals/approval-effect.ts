@@ -453,6 +453,15 @@ function isExpiredResult(result: unknown): boolean {
   );
 }
 
+function refusalWithReason(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    "refusalReason" in result &&
+    typeof result.refusalReason === "string"
+  );
+}
+
 export function resolveDuplicateEffectGate(
   effect: { status: string; result?: unknown },
   toolName: string,
@@ -463,10 +472,13 @@ export function resolveDuplicateEffectGate(
   if (effect.status === "denied") {
     return {
       action: "return",
-      // An expired card says nobody answered rather than that someone said no.
+      // An expired card says nobody answered rather than that someone said no, and a refusal
+      // with a reason carries what the person said.
       result: isExpiredResult(effect.result)
         ? APPROVAL_EXPIRED_RESULT
-        : { error: DENIED_ACTION_ERROR },
+        : refusalWithReason(effect.result)
+          ? effect.result
+          : { error: DENIED_ACTION_ERROR },
     };
   }
   if (effect.status === "executing") {
