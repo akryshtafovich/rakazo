@@ -1463,6 +1463,7 @@ model Bot {
   emailMessages     BotEmailMessage[]
   emailLabels       EmailLabel[]
   phoneCalls        PhoneCall[]
+  abilityRules      BotAbilityRule[]
 
   @@unique([id, spaceId])
   @@unique([spaceId, spawnKey])
@@ -1474,6 +1475,19 @@ model Bot {
   @@map("bots")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+}
+
+/// A level someone who may edit the bot chose for one of its abilities (see the abilities catalog).
+model BotAbilityRule {
+  botId     String
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  action    String
+  level     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([botId, action])
+  @@map("bot_ability_rules")
 }
 
 model BotMember {

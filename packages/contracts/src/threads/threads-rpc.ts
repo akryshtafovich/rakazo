@@ -1,8 +1,10 @@
 import { eventIterator, oc } from "@orpc/contract";
 import * as z from "zod";
 import { IncomingBotCallSchema } from "../bots/bot.js";
+import { APPROVAL_REASON_MAX_LENGTH, BotAbilityChangeSchema } from "../bots/bot-abilities.js";
 import { LOGIN_FIELD_LIMIT, LoginFieldInput } from "../bots/bot-secrets.js";
 import { Id } from "../ids.js";
+import { OutgoingDraftValues } from "../integrations/outgoing-draft.js";
 import {
   TOOL_QUESTION_FIELDS_MAX,
   ToolQuestionValueSchema,
@@ -46,6 +48,12 @@ const answerFields = {
   remember: z.literal(false).optional(),
   /** Turns down a pending secret request; `answer` is then empty. */
   dismiss: z.literal(true).optional(),
+  /** With `deny` on an approval: why, or what to do instead. The bot reads it as the result. */
+  reason: z.string().trim().min(1).max(APPROVAL_REASON_MAX_LENGTH).optional(),
+  /** With `allow` on a card that offers a draft: the draft as the person edited it. */
+  edited: OutgoingDraftValues.optional(),
+  /** With `always` on a card that names an ability: allow it for this bot, not the account. */
+  alwaysFor: z.literal("bot").optional(),
 };
 /** What every waiting-card answer carries, whichever conversation it is in. */
 export type CardAnswer = z.infer<z.ZodObject<typeof answerFields>>;
@@ -56,6 +64,12 @@ const SAVES_LOGIN = {
   message: "Only a website login can be used without saving it",
   path: ["remember"],
 };
+const answerOutput = z.object({
+  ok: z.literal(true),
+  /** Set when the answer changed a bot's ability, so the app can offer Undo. */
+  ability: BotAbilityChangeSchema.optional(),
+});
+
 const answersOrDismisses = (input: CardAnswer) =>
   input.dismiss
     ? input.answer === "" && !input.username && !input.fields && !input.clientNonce
@@ -226,7 +240,7 @@ export const threadsRpc = {
           .refine(savesLogin, SAVES_LOGIN)
           .refine(answersOrDismisses, ANSWERS_OR_DISMISSES),
       )
-      .output(z.object({ ok: z.literal(true) })),
+      .output(answerOutput),
     /** Answers a tool's question card while its call waits; only the run's own user may. */
     answerToolQuestion: oc
       .input(
@@ -379,6 +393,6 @@ export const threadsRpc = {
           .refine(savesLogin, SAVES_LOGIN)
           .refine(answersOrDismisses, ANSWERS_OR_DISMISSES),
       )
-      .output(z.object({ ok: z.literal(true) })),
+      .output(answerOutput),
   },
 };
