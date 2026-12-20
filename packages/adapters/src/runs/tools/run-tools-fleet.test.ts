@@ -1,4 +1,4 @@
-import { createSpaceForMember, recordAuditEvent, SpaceLimitError } from "@rakazo/db";
+import { createSpaceForMember, recordAuditEvent, SpaceLimitError, setBotAbility } from "@rakazo/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { archiveSpawnedBot } from "../../bots/child-bots.js";
 import { publishMessage } from "../assembly/run-messages.js";
@@ -13,6 +13,13 @@ vi.mock("@rakazo/db", async (importOriginal) => ({
     name: input.name,
   })),
   recordAuditEvent: vi.fn(async () => undefined),
+  // The level checks themselves run against Postgres in bot-abilities.postgres.test.ts.
+  assertCanChangeBot: vi.fn(async () => undefined),
+  setBotAbility: vi.fn(async (_db: unknown, _actor: unknown, input: Record<string, unknown>) => ({
+    ...input,
+    previousLevel: "off",
+  })),
+  recordAbilityChange: vi.fn(async () => undefined),
 }));
 
 function fakeRun() {
@@ -179,6 +186,50 @@ describe("update_bot", () => {
     await expect(update({ userId, role, conversationMode })).resolves.toEqual({
       error: "Change another bot's instructions with set_child_instructions.",
     });
+  });
+});
+
+describe("update_bot replaying ability changes", () => {
+  function replay(args: Record<string, unknown>) {
+    const ctx = {
+      deps: { prisma: { $transaction: async (work: (tx: unknown) => unknown) => work({}) } },
+      run: { id: "run-1", userId: "owner-1", spaceId: "space-1", botId: "bot-1" },
+      bot: { id: "bot-1", name: "Scout", userId: "owner-1", conversationMode: "shared" },
+      trust: { forgetApprovalRules: vi.fn() },
+      privateMemberUserId: null,
+      context: {},
+      state: {},
+    };
+    return fleetTools.update_bot!(
+      ctx as never,
+      {
+        name: "update_bot",
+        args,
+        executionId: "call-1",
+        nextApprovedTool: "update_bot",
+        claimedEffect: true,
+        finish: async (value: unknown) => value,
+      } as never,
+    );
+  }
+  const send = [{ action: "gmail.send", level: "ask" }];
+  const mayLoosen = () => vi.mocked(setBotAbility).mock.calls.at(-1)?.[3];
+
+  it("lets only a request held alone for a person's card loosen", async () => {
+    await replay({ abilities: send, abilitiesHeldForPerson: true });
+    expect(mayLoosen()).toBe(true);
+  });
+
+  it("re-checks a held change that a rule or Auto Review may have approved", async () => {
+    // A held settings change carried a stricter Send email; someone set it Off meanwhile, so
+    // applying it now would loosen it with no person answering.
+    await replay({ abilities: send });
+    expect(mayLoosen()).toBe(false);
+    // The rest of the settings write is not under test here.
+    await replay({ abilities: send, abilitiesHeldForPerson: true, name: "Scout 2" }).catch(
+      () => undefined,
+    );
+    expect(mayLoosen()).toBe(false);
   });
 });
 

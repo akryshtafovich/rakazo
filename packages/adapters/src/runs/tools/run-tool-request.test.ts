@@ -1456,7 +1456,10 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
     const { prepared, result } = abilitiesCall([{ action: "gmail.send", level: "allow" }]);
     await expect(result).resolves.toBeUndefined();
     expect(prepared).toMatchObject({
-      args: { abilities: [{ action: "gmail.send", level: "allow" }] },
+      args: {
+        abilities: [{ action: "gmail.send", level: "allow" }],
+        abilitiesHeldForPerson: true,
+      },
       heldForApproval: true,
       ignoresAllowRules: true,
       personAnswers: true,

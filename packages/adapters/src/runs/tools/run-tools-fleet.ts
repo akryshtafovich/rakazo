@@ -24,6 +24,7 @@ import { uncertainEffectResult } from "../../approvals/approval-effect.js";
 import { updateChildBot } from "../../bots/child-bot-settings.js";
 import { archiveSpawnedBot, spawnBot } from "../../bots/child-bots.js";
 import {
+  ABILITIES_HELD_FOR_PERSON,
   AbilityChangesSchema,
   applyOwnAbilityChanges,
   ownAbilitiesReadout,
@@ -391,22 +392,30 @@ export const fleetTools: ToolHandlers = {
     if (argumentGiven(args.abilities)) {
       const changes = AbilityChangesSchema.safeParse(args.abilities);
       if (!changes.success) return call.finish({ error: "abilities must be { action, level }." });
-      // Only the card a person approved may let the bot do more; see prepareOwnBotUpdate.
+      const { abilities: _done, [ABILITIES_HELD_FOR_PERSON]: held, ...others } = args;
+      // Only a request held alone for a person's card (see prepareOwnAbilityChanges) may let the
+      // bot do more. Any other approved replay, which a rule or Auto Review may have passed,
+      // checks each change again and applies only what is still stricter.
+      const personApproved =
+        held === true &&
+        !Object.values(others).some(argumentGiven) &&
+        call.nextApprovedTool === call.name &&
+        call.claimedEffect;
       const applied = await applyOwnAbilityChanges(
         deps.prisma,
         { userId: run.userId, spaceId: run.spaceId },
         bot.id,
         changes.data,
-        call.nextApprovedTool === call.name && call.claimedEffect,
+        personApproved,
       );
       if ("error" in applied) return call.finish(applied);
       ctx.trust.forgetApprovalRules();
       abilities = applied.abilities;
-      const { abilities: _done, ...others } = args;
       if (!Object.values(others).some(argumentGiven)) return call.finish({ ok: true, abilities });
     }
     const {
       abilities: _abilities,
+      [ABILITIES_HELD_FOR_PERSON]: _held,
       instructions: _instructions,
       model,
       thinkingLevel,
