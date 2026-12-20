@@ -1419,6 +1419,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       chosen?: Record<string, string>;
       outside?: boolean;
       disabled?: string[];
+      extra?: Record<string, unknown>;
     } = {},
   ) {
     const { ctx, request } = ownBotUpdateCall();
@@ -1448,7 +1449,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
       },
       spaceMember: { findUnique: async () => null },
     });
-    const prepared = { ...request(), args: { abilities } };
+    const prepared = { ...request(), args: { abilities, ...options.extra } };
     return { prepared, result: prepareToolRequest(ctx as never, prepared) };
   }
 
@@ -1512,6 +1513,19 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
     expect(prepared.personAnswers).toBeUndefined();
     expect(prepared.heldForApproval).toBe(false);
     expect(prepared.args).toEqual({ abilities: [{ action: "gmail.send", level: "off" }] });
+  });
+
+  it("refuses a first call that sends the held-for-a-person marker itself", async () => {
+    // Text the bot read could tell it to send the marker that lets an approved replay loosen. With
+    // a stricter level it would otherwise be stored as given, and a replay a rule or Auto Review
+    // approved could then loosen that level after someone tightened it further.
+    for (const level of ["off", "allow"]) {
+      const { prepared, result } = abilitiesCall([{ action: "gmail.send", level }], {
+        extra: { abilitiesHeldForPerson: true },
+      });
+      expect(refusalCode(await result)).toBe("owner_only_settings");
+      expect(prepared.heldForApproval).toBeFalsy();
+    }
   });
 
   it("refuses a request for more mixed with anything else", async () => {
