@@ -6,7 +6,7 @@ import { Check } from "lucide-react";
 import { useSave } from "../../lib/query/query";
 
 /** An action label as it reads inside a sentence: "Send email" becomes "send email". */
-export function abilityActionWords(label: string): string {
+function abilityActionWords(label: string): string {
   return label.charAt(0).toLowerCase() + label.slice(1);
 }
 

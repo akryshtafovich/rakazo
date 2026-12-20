@@ -55,7 +55,7 @@ describe("the work line", () => {
       const html = renderToStaticMarkup(
         <ToolActivityDisclosure live block={{ steps: reads }} startedAt="2026-03-01T10:00:00Z" />,
       );
-      expect(visibleText(html)).toContain("Searching the web · 0:42");
+      expect(visibleText(html)).toContain("Searching the web 0:42");
       expect(html).toContain('data-live="true"');
       expect(html).not.toMatch(OPEN_TRIGGER);
     } finally {
@@ -72,7 +72,7 @@ describe("the work line", () => {
     );
     expect(html).toMatch(OPEN_TRIGGER);
     expect(html).toContain('data-failed="true"');
-    expect(visibleText(html)).toContain("Sent an email · failed");
+    expect(visibleText(html)).toContain("Sent an email failed");
   });
 
   it("opens on click and keeps that choice while steps arrive", () => {

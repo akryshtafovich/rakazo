@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
  * An approval the person turned down whose reason they are typing in the composer. The next
  * message sent in that chat answers the card with `deny` and the text as `reason`.
  */
-export type PendingDecline = {
+type PendingDecline = {
   /** The chat it was declined in: the bot id or group id the composer sends to. */
   threadKey: string;
   target: { botId: string } | { groupId: string };

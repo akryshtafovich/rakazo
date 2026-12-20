@@ -89,7 +89,7 @@ it("allows the action for this bot and folds to a line with Undo and Change", as
   draw({ onAnswer, onOpenAbilities });
   await act(async () => button("Always let Juno send email")!.click());
   expect(onAnswer).toHaveBeenCalledWith("always", { alwaysFor: "bot" });
-  expect(host.textContent).toContain("Sent·Email to lena@example.com");
+  expect(host.textContent).toContain("SentEmail to lena@example.com");
   expect(host.textContent).toContain("Juno can now send email without asking");
   act(() => button("Change")!.click());
   expect(onOpenAbilities).toHaveBeenCalledOnce();
@@ -110,5 +110,5 @@ it("hands Don't send to the composer, then denies without a reason on Just don't
   draw({ onDecline, declining: true, onAnswer });
   await act(async () => button("Just don't send")!.click());
   expect(onAnswer).toHaveBeenCalledWith("deny", undefined);
-  expect(host.textContent).toContain("Not sent·Email to lena@example.com");
+  expect(host.textContent).toContain("Not sentEmail to lena@example.com");
 });

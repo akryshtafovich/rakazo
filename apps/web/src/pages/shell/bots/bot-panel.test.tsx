@@ -424,6 +424,25 @@ it("shows the profile, with the settings a step in and back", async () => {
   expect(settings.hidden).toBe(true);
 });
 
+it("opens the page a chat card asks for when the panel opens with the request", async () => {
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BotSettings
+          view="options"
+          pageRequest={{ page: "abilities" }}
+          bot={bot("Billing")}
+          onSave={onSave}
+          onExport={onExport}
+          onClear={() => undefined}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  await act(flush);
+  expect(container.querySelector('[role="radiogroup"][aria-label="Send email"]')).not.toBeNull();
+});
+
 it("opens what the bot can do on its own page and sets an action's level there", async () => {
   await render();
   await openSettings();
@@ -435,8 +454,8 @@ it("opens what the bot can do on its own page and sets an action's level there",
   const group = container.querySelector<HTMLElement>(
     '[role="radiogroup"][aria-label="Send email"]',
   )!;
-  const allow = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")].find(
-    (input) => input.value === "allow",
+  const allow = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+    (option) => option.textContent === "Allow",
   )!;
   await act(async () => allow.click());
   expect(rpc.bots.setAbility).toHaveBeenCalledWith({
@@ -444,7 +463,7 @@ it("opens what the bot can do on its own page and sets an action's level there",
     actionId: "gmail.send",
     level: "allow",
   });
-  expect(allow.checked).toBe(true);
+  expect(allow.getAttribute("aria-checked")).toBe("true");
   await act(async () =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click(),
   );

@@ -49,8 +49,7 @@ export function BotProfileHeader({
 }) {
   const { t } = useLingui();
   const { resting, state } = useStance(bot, asleep);
-  const word = botStatusWord(bot);
-  const words = asleep || bot.presence?.computerAsleep ? t`${word} · its computer is asleep` : word;
+  const computerAsleep = asleep || bot.presence?.computerAsleep;
   const picture = hasPicture(bot);
   const inSettings = tab === "options";
   const calm = resting || !isRunWorking(bot.status);
@@ -112,7 +111,12 @@ export function BotProfileHeader({
           data-testid="bot-profile-state"
           className="mt-1 max-w-52 truncate text-body text-muted-foreground"
         >
-          {words}
+          {botStatusWord(bot)}
+          {computerAsleep ? (
+            <span className="ms-2">
+              <Trans>Its computer is asleep</Trans>
+            </span>
+          ) : null}
         </p>
       </div>
       <nav aria-label={t`Bot panel`} className="absolute start-3 bottom-3 z-4 flex gap-1">

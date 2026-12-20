@@ -58,21 +58,16 @@ export function ToolSteps({
             ) : null}
             <div
               className={`min-w-0 truncate text-body-sm leading-5 ${
-                failed
-                  ? "text-destructive"
-                  : isCurrent
-                    ? "text-foreground"
-                    : "text-muted-foreground"
+                failed || isCurrent ? "text-foreground" : "text-muted-foreground"
               }`}
               title={step.label}
               data-failed={failed || undefined}
             >
               {toolStepWords(step)}
               {failed ? (
-                <>
-                  {" · "}
+                <span className="ms-2 text-muted-foreground">
                   <Trans>failed</Trans>
-                </>
+                </span>
               ) : null}
             </div>
           </Fragment>
@@ -127,7 +122,7 @@ export function ToolActivityDisclosure({
         {live ? (
           <span data-testid="tool-activity-line-text">
             {toolWorkDoing(steps)}
-            <span className="tabular-nums">{` · ${elapsedClock(elapsedMs)}`}</span>
+            <span className="ms-2 tabular-nums">{elapsedClock(elapsedMs)}</span>
           </span>
         ) : (
           <span data-testid="tool-activity-line-text">

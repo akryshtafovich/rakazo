@@ -145,8 +145,10 @@ export function BotSettings({
   const modelRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inSettings = view === "options";
-  const [openPage, setOpenPage] = useState<BotSettingPage | null>(null);
-  // Change and Open on a chat card ask for a page of these settings.
+  // Change and Open on a chat card ask for a page, also when they open the panel itself.
+  const [openPage, setOpenPage] = useState<BotSettingPage | null>(
+    inSettings ? (pageRequest?.page ?? null) : null,
+  );
   const [handledPageRequest, setHandledPageRequest] = useState(pageRequest);
   if (pageRequest && pageRequest !== handledPageRequest) {
     setHandledPageRequest(pageRequest);

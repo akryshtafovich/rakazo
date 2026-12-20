@@ -118,7 +118,7 @@ function requestText(block: MessageBlock): string {
   }
 }
 
-/** The line an answered request folds to. Approvals and undo notices already draw their own. */
+/** The line an answered request folds to. Approvals, drafts and undo notices draw their own. */
 function settledRequest(
   block: MessageBlock,
   answerIsSeparate?: boolean,
@@ -154,15 +154,8 @@ function settledRequest(
     const sent = block.remembered === false || block.oneTimeCode;
     return { title, status: sent ? t`Sent` : t`Saved`, accepted: true };
   }
-  if (block.outgoingDraft) {
-    const discarded = block.answer === "deny";
-    const { values } = block.outgoingDraft;
-    return {
-      title: values.kind === "email" && values.subject ? values.subject : title,
-      status: discarded ? t`Discarded` : t`Approved`,
-      accepted: !discarded,
-    };
-  }
+  // A draft card folds to its own line, which can carry Undo after "Always let".
+  if (block.outgoingDraft) return undefined;
   if (isApprovalAskBlock(block)) {
     const accepted = isApprovalAccepted(block, block.answer);
     return { title, status: accepted ? t`Approved` : t`Denied`, accepted };

@@ -127,8 +127,12 @@ export function SidebarFooter({
   const update = useSidebarUpdate();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const versionLabel = version ? (
-    <div className="w-full text-center text-caption text-muted-foreground select-text" dir="ltr">
-      Rakazo · {version}
+    <div
+      className="flex w-full justify-center gap-1.5 text-caption text-muted-foreground select-text"
+      dir="ltr"
+    >
+      <span>Rakazo</span>
+      <span>{version}</span>
     </div>
   ) : null;
   return (

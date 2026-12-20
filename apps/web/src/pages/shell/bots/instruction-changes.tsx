@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BotChange } from "@rakazo/contracts";
 import { formatTimeSeparator } from "@rakazo/core";
-import { Button } from "@rakazo/ui-web";
+import { Button, SectionHeading } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useSpaceQueries } from "../../../lib/query/query";
@@ -14,7 +14,7 @@ function snippet(text: string): string {
 }
 
 /** One instructions change in a few words: what was added or removed, or that it was edited. */
-export function instructionChangeKind(
+function instructionChangeKind(
   before: string,
   after: string,
 ): { kind: "added" | "removed"; text: string } | { kind: "edited" } {
@@ -49,9 +49,9 @@ export function InstructionChanges({
   if (!entries.length) return null;
   return (
     <section aria-labelledby={`changes-${botId}`} className="pt-4">
-      <h3 id={`changes-${botId}`} className="px-1 pb-1 text-body-sm text-muted-foreground">
+      <SectionHeading id={`changes-${botId}`} variant="label" className="px-1 pb-1">
         <Trans>Changes</Trans>
-      </h3>
+      </SectionHeading>
       <ul className="divide-y divide-border" data-testid="instruction-changes">
         {entries.map(({ entry, what }) => {
           const when = formatTimeSeparator(entry.createdAt, i18n.locale || "en", {
@@ -72,15 +72,12 @@ export function InstructionChanges({
                 <p className="truncate text-label text-muted-foreground">
                   {fromChat ? t`In chat, ${when}` : t`In settings, ${when}`}
                   {fromChat && entry.messageId ? (
-                    <>
-                      {" · "}
-                      <Link
-                        to={`/app/${botId}?m=${entry.messageId}`}
-                        className="rounded-sm text-foreground underline-offset-3 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      >
-                        <Trans>See message</Trans>
-                      </Link>
-                    </>
+                    <Link
+                      to={`/app/${botId}?m=${entry.messageId}`}
+                      className="ms-2 rounded-sm text-foreground underline-offset-3 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <Trans>See message</Trans>
+                    </Link>
                   ) : null}
                 </p>
               </div>

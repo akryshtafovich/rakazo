@@ -8,6 +8,7 @@ import {
 import { Button, buttonVariants, Input, Label, Textarea } from "@rakazo/ui-web";
 import { ArrowUpRight, Check, Globe, Mail, MessageSquare, X } from "lucide-react";
 import { useId, useState } from "react";
+import { useSave } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import type { CardAnswerOptions } from "../../pages/shell/chat/chat-shared";
 import { Notice } from "../Notice";
@@ -18,7 +19,7 @@ type DraftAnswer = { answer: string; options?: CardAnswerOptions };
 
 /**
  * A message the bot wants to send, shown as it will go out. Edit opens the same fields in place.
- * Once answered it folds to one line: "Sent · Email to lena@example.com".
+ * Once answered it folds to one line: "Sent", then "Email to lena@example.com".
  */
 export function OutgoingDraftCard({
   block,
@@ -48,16 +49,20 @@ export function OutgoingDraftCard({
   const id = useId();
   const [values, setValues] = useState(draft.values);
   const [editing, setEditing] = useState(false);
-  const [submitted, setSubmitted] = useState<DraftAnswer>();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
   const [granted, setGranted] = useState<BotAbilityChange>();
+  const submit = useSave({
+    save: async (next: DraftAnswer) => {
+      const result = await onAnswer(next.answer, next.options);
+      if (result?.ability) setGranted(result.ability);
+    },
+  });
+  const { pending, error } = submit;
   const { status, shown, isEmail, isPost, isReply } = outgoingDraftPresentation(
     block,
     draft.values,
     values,
     canAnswer,
-    pending || error ? undefined : submitted?.answer,
+    pending || error ? undefined : submit.input?.answer,
   );
   const open = status === "pending";
   const offersAlways =
@@ -66,24 +71,9 @@ export function OutgoingDraftCard({
   const alwaysAnswered =
     offersAlways && (block.status === "answered" ? block.answer === "always" : Boolean(granted));
 
-  async function answer(next: DraftAnswer) {
-    if (pending) return;
-    setPending(true);
-    setError(null);
-    setSubmitted(next);
-    try {
-      const result = await onAnswer(next.answer, next.options);
-      if (result?.ability) setGranted(result.ability);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)));
-    } finally {
-      setPending(false);
-    }
-  }
-
   function send() {
     const changed = JSON.stringify(values) !== JSON.stringify(draft.values);
-    void answer(
+    submit.run(
       changed
         ? { answer: "allow", options: { edited: values } }
         : { answer: outgoingDraftAnswer(draft.values) },
@@ -113,7 +103,6 @@ export function OutgoingDraftCard({
                   ? t`Sent`
                   : t`No longer active`}
           </span>
-          <span aria-hidden>·</span>
           <span className="min-w-0 break-all">{title}</span>
         </div>
         {alwaysAnswered && block.ability && botName ? (
@@ -232,7 +221,7 @@ export function OutgoingDraftCard({
             variant="outline"
             className="h-auto min-h-8 min-w-0 whitespace-normal py-1 text-start"
             disabled={pending}
-            onClick={() => void answer({ answer: "always", options: { alwaysFor: "bot" } })}
+            onClick={() => submit.run({ answer: "always", options: { alwaysFor: "bot" } })}
           >
             {alwaysLetLabel(botName, block.ability)}
           </Button>
@@ -240,14 +229,14 @@ export function OutgoingDraftCard({
         {declining || !onDecline ? (
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             disabled={pending}
-            onClick={() => void answer({ answer: "deny" })}
+            onClick={() => submit.run({ answer: "deny" })}
           >
             {declining ? <Trans>Just don't send</Trans> : <Trans>Don't send</Trans>}
           </Button>
         ) : (
-          <Button type="button" variant="outline" disabled={pending} onClick={onDecline}>
+          <Button type="button" variant="ghost" disabled={pending} onClick={onDecline}>
             <Trans>Don't send</Trans>
           </Button>
         )}

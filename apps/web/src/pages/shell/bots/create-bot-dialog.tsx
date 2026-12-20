@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type { BotAvatarSet, Space } from "@rakazo/contracts";
 import { BOT_COLORS, BOT_INSTRUCTIONS_MAX_LENGTH, BOT_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import type { ExistingBotLook } from "@rakazo/core";
@@ -126,10 +127,7 @@ export function CreateBotDialog({
 
   // The name follows the job until the person types one.
   const [askedJob, setAskedJob] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setAskedJob(job.trim()), SUGGEST_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [job]);
+  useTimeout(() => setAskedJob(job.trim()), SUGGEST_AFTER_MS, job);
   const suggestion = useQuery({
     ...useSpaceQueries().bots.suggestName.queryOptions({
       input: askedJob ? { job: askedJob } : {},
@@ -245,30 +243,26 @@ export function CreateBotDialog({
                 className="flex flex-wrap gap-2"
               >
                 {BOT_COLORS.map((color) => (
-                  <label
+                  <input
                     key={color}
-                    className="grid size-7 cursor-pointer place-items-center rounded-full ring-offset-2 ring-offset-popover has-checked:ring-2 has-checked:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                    type="radio"
+                    className="size-7 cursor-pointer appearance-none rounded-full outline-none ring-offset-2 ring-offset-popover checked:ring-2 checked:ring-ring focus-visible:ring-2 focus-visible:ring-ring"
                     style={{ backgroundColor: color }}
-                  >
-                    <input
-                      type="radio"
-                      className="sr-only"
-                      name={`${nameId}-color`}
-                      value={color}
-                      aria-label={t`Color ${color}`}
-                      checked={chosenColor.toLowerCase() === color.toLowerCase()}
-                      onChange={() => {
-                        userPickedLook.current = true;
-                        setLook((current) => {
-                          const shape = botLookState(current.color).shapeIndex;
-                          return {
-                            ...current,
-                            color: shape === null ? color : botLookWithShape(color, shape),
-                          };
-                        });
-                      }}
-                    />
-                  </label>
+                    name={`${nameId}-color`}
+                    value={color}
+                    aria-label={t`Color ${color}`}
+                    checked={chosenColor.toLowerCase() === color.toLowerCase()}
+                    onChange={() => {
+                      userPickedLook.current = true;
+                      setLook((current) => {
+                        const shape = botLookState(current.color).shapeIndex;
+                        return {
+                          ...current,
+                          color: shape === null ? color : botLookWithShape(color, shape),
+                        };
+                      });
+                    }}
+                  />
                 ))}
               </div>
             </Field>

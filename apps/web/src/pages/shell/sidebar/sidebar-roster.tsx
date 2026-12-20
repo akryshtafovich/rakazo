@@ -17,6 +17,7 @@ import {
   clayVars,
   GroupAvatar,
   OptionSelect,
+  SectionHeading,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -176,9 +177,9 @@ export function SidebarRoster({
             className={`flex flex-col gap-0.5 ${mini && groupIndex > 0 ? "mt-2 border-t border-sidebar-border pt-2" : ""}`}
           >
             {!mini && group.title && "plainHeading" in group ? (
-              <h2 className="mt-2 px-2.5 py-1.5 text-body-sm font-normal text-muted-foreground">
+              <SectionHeading as="h2" variant="label" className="mt-2 px-2.5 py-1.5">
                 {group.title}
-              </h2>
+              </SectionHeading>
             ) : !mini && group.title ? (
               // biome-ignore lint/a11y/useSemanticElements: groups sidebar controls, not form fields; Move to remains the keyboard alternative.
               <div

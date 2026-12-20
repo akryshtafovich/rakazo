@@ -173,7 +173,6 @@
   "apps/web/src/lib/computers/computer-screen.ts:ScreenFrameMessage",
   "apps/web/src/lib/computers/computer-screen.ts:ScreenFrameState",
   "apps/web/src/lib/integrations/mcp-connect.ts:McpOauthResult",
-  "apps/web/src/lib/models/composer-model-picker-preference.ts:normalizeComposerModelPicker",
   "apps/web/src/lib/models/use-model-oauth-signin.ts:ModelOAuthSignInBegin",
   "apps/web/src/lib/platform/browser-notifications.ts:BrowserNotificationPermission",
   "apps/web/src/lib/preferences/bots-sidebar-pref.ts:BOTS_SIDEBAR_MAX_WIDTH",

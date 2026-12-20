@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AbilityLevel, BotAbilities } from "@rakazo/contracts";
+import { SectionHeading } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
@@ -41,9 +42,9 @@ export function BotAbilitiesPage({
     <div data-testid="bot-abilities" className="space-y-5">
       {abilities.apps.map((app) => (
         <section key={app.id} aria-labelledby={`${ids}-${app.id}`}>
-          <h3 id={`${ids}-${app.id}`} className="px-1 pb-1 text-body-sm text-muted-foreground">
+          <SectionHeading id={`${ids}-${app.id}`} variant="label" className="px-1 pb-1">
             {app.name}
-          </h3>
+          </SectionHeading>
           <ul className="divide-y divide-border">
             {app.actions.map((action) => {
               const level = chosen[action.id] ?? action.level;
@@ -68,24 +69,22 @@ export function BotAbilitiesPage({
                     className="grid shrink-0 grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5"
                   >
                     {levels.map((option) => (
-                      <label
+                      // biome-ignore lint/a11y/useSemanticElements: a segment shows its word, which a native radio cannot hold without a hand-styled label.
+                      <button
                         key={option.level}
-                        className="flex h-7 cursor-pointer items-center justify-center rounded-md px-2.5 text-body-sm text-muted-foreground transition-colors has-checked:bg-background has-checked:text-foreground has-checked:shadow-sm has-disabled:cursor-default has-disabled:opacity-60 has-focus-visible:ring-2 has-focus-visible:ring-ring dark:has-checked:bg-input/50"
+                        type="button"
+                        role="radio"
+                        aria-checked={level === option.level}
+                        disabled={disabled}
+                        className="flex h-7 items-center justify-center rounded-md px-2.5 text-body-sm text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-input"
+                        onClick={() => {
+                          if (level === option.level) return;
+                          setChosen((current) => ({ ...current, [action.id]: option.level }));
+                          save.run({ actionId: action.id, level: option.level });
+                        }}
                       >
-                        <input
-                          type="radio"
-                          className="sr-only"
-                          name={`${ids}-${action.id}`}
-                          value={option.level}
-                          checked={level === option.level}
-                          disabled={disabled}
-                          onChange={() => {
-                            setChosen((current) => ({ ...current, [action.id]: option.level }));
-                            save.run({ actionId: action.id, level: option.level });
-                          }}
-                        />
                         {option.label}
-                      </label>
+                      </button>
                     ))}
                   </div>
                 </li>
