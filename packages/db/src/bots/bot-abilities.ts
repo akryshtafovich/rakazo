@@ -32,18 +32,28 @@ const editSelect = {
   disabledBuiltinTools: true,
 } as const;
 
-/** The levels chosen for a bot, by action id. Unknown actions and levels are skipped. */
+/** The levels chosen for a bot and who chose each. Unknown actions and levels are skipped. */
+async function chosenAbilities(
+  db: Pick<PrismaClient, "botAbilityRule">,
+  botId: string,
+): Promise<Map<string, { level: AbilityLevel; by: string | null }>> {
+  const rows = await db.botAbilityRule.findMany({ where: { botId } });
+  const chosen = new Map<string, { level: AbilityLevel; by: string | null }>();
+  for (const row of rows) {
+    const level = AbilityLevelSchema.safeParse(row.level);
+    if (level.success && abilityAction(row.action))
+      chosen.set(row.action, { level: level.data, by: row.updatedByUserId });
+  }
+  return chosen;
+}
+
+/** The levels chosen for a bot, by action id. */
 async function chosenAbilityLevels(
   db: Pick<PrismaClient, "botAbilityRule">,
   botId: string,
 ): Promise<Map<string, AbilityLevel>> {
-  const rows = await db.botAbilityRule.findMany({ where: { botId } });
-  const levels = new Map<string, AbilityLevel>();
-  for (const row of rows) {
-    const level = AbilityLevelSchema.safeParse(row.level);
-    if (level.success && abilityAction(row.action)) levels.set(row.action, level.data);
-  }
-  return levels;
+  const chosen = await chosenAbilities(db, botId);
+  return new Map([...chosen].map(([action, { level }]) => [action, level]));
 }
 
 /** Every catalog action's current level for a bot, chosen or default. */
@@ -81,7 +91,7 @@ export async function mayEditBot(
 
 /**
  * The approval rules a bot's abilities add to a run of `userId`. A chosen Allow joins only when
- * that user may edit the bot.
+ * that user chose it and may still edit the bot: another member's runs keep their own rules.
  */
 export async function botAbilityApprovalRules(
   db: Db,
@@ -89,13 +99,14 @@ export async function botAbilityApprovalRules(
 ): Promise<ActionApprovalRule[]> {
   const [bot, chosen] = await Promise.all([
     db.bot.findFirst({ where: { id: run.botId, spaceId: run.spaceId }, select: editSelect }),
-    chosenAbilityLevels(db, run.botId),
+    chosenAbilities(db, run.botId),
   ]);
-  if (!bot || chosen.size === 0) return abilityApprovalRules(chosen, { allowChosen: false });
-  const allowChosen = [...chosen.values()].includes("allow")
-    ? await mayEditBot(db, run, bot)
-    : false;
-  return abilityApprovalRules(chosen, { allowChosen });
+  const own = [...chosen]
+    .filter(([, choice]) => choice.level === "allow" && choice.by === run.userId)
+    .map(([action]) => action);
+  const allowChosen = new Set(own.length && bot && (await mayEditBot(db, run, bot)) ? own : []);
+  const levels = new Map([...chosen].map(([action, { level }]) => [action, level]));
+  return abilityApprovalRules(levels, { allowChosen });
 }
 
 /** "What <bot> can do" for `actor`: the apps the bot can use with each action's level. */
@@ -153,10 +164,13 @@ export async function readBotAbilities(
 }
 
 /**
- * Sets one action's level for a bot, for someone who may edit it. A built-in action's Off is the
- * bot's disabled built-ins, which older releases and the tool list read; leaving Off turns them
- * back on. The row lock makes the check against the current level and the write one step. Runs in
- * the caller's transaction when given one.
+ * Sets one action's level for a bot, for someone who may edit it, recording who chose it. A
+ * built-in action's Off is the bot's disabled built-ins, which older releases and the tool list
+ * read; only a loosening from Off turns them back on. A level back at a built-in's default, or a
+ * default Allow, removes the choice, so the action behaves as it did before anyone chose. The row
+ * lock makes the check against the current level and the write one step. Runs in the caller's
+ * transaction when given one; the caller records the change with `recordAbilityChange` after it
+ * commits.
  */
 export async function setBotAbility(
   db: Db,
@@ -186,21 +200,33 @@ export async function setBotAbility(
       "FORBIDDEN",
       "Letting you do more needs the owner's approval. Ask with update_bot and abilities only.",
     );
-  if (isBuiltinAbility(action)) {
+  const builtin = isBuiltinAbility(action);
+  if (builtin) {
     const next = new Set(disabled);
     for (const tool of action.tools) {
       if (input.level === "off") next.add(tool);
       else next.delete(tool);
     }
+    // Turning a disabled tool back on is always a loosening; a bot alone never does it.
+    if (!mayLoosen && next.size < disabled.size)
+      throw new ClientError("FORBIDDEN", "Turning tools back on needs the owner's approval.");
     await db.bot.update({ where: { id: bot.id }, data: { disabledBuiltinTools: [...next] } });
   }
-  if (input.level === "off" && isBuiltinAbility(action)) {
+  const noChoice =
+    (builtin && input.level === "off") ||
+    (input.level === action.defaultLevel && (builtin || input.level === "allow"));
+  if (noChoice) {
     await db.botAbilityRule.deleteMany({ where: { botId: bot.id, action: action.id } });
   } else {
     await db.botAbilityRule.upsert({
       where: { botId_action: { botId: bot.id, action: action.id } },
-      create: { botId: bot.id, action: action.id, level: input.level },
-      update: { level: input.level },
+      create: {
+        botId: bot.id,
+        action: action.id,
+        level: input.level,
+        updatedByUserId: actor.userId,
+      },
+      update: { level: input.level, updatedByUserId: actor.userId },
     });
   }
   return { botId: bot.id, actionId: action.id, level: input.level, previousLevel };

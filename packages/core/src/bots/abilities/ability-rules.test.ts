@@ -14,10 +14,11 @@ function decide(
   chosen: Record<string, AbilityLevel>,
   allowChosen = true,
 ) {
-  return resolveActionApprovalDetail({
-    toolName: tool,
-    rules: [...account, ...abilityApprovalRules(new Map(Object.entries(chosen)), { allowChosen })],
-  }).decision;
+  const levels = new Map(Object.entries(chosen));
+  const rules = abilityApprovalRules(levels, {
+    allowChosen: new Set(allowChosen ? levels.keys() : []),
+  });
+  return resolveActionApprovalDetail({ toolName: tool, rules: [...account, ...rules] }).decision;
 }
 
 const accountRule = (effect: ActionApprovalRule["effect"], matchValue: string) => ({
@@ -42,10 +43,12 @@ describe("ability catalog", () => {
       expect(level(id)).toBe("ask");
   });
 
-  it("reads a built-in action as Off once all its tools are disabled", () => {
+  it("reads a built-in action as Off once any of its tools is disabled", () => {
     const read = actions.find((action) => action.id === "web.read")!;
     expect(abilityLevel(read, undefined, new Set(read.tools)).level).toBe("off");
-    expect(abilityLevel(read, undefined, new Set(["web_fetch"])).level).toBe("allow");
+    // The owner turned off only web_fetch: Ask would be looser, so the bot cannot bring it back.
+    expect(abilityLevel(read, "allow", new Set(["web_fetch"])).level).toBe("off");
+    expect(abilityLevel(read, undefined, new Set(["shell"])).level).toBe("allow");
   });
 
   it("counts Off to Ask and anything toward Allow as loosening", () => {
@@ -98,7 +101,7 @@ describe("ability precedence at the gate", () => {
     expect(
       resolveActionApprovalDetail({
         toolName: "GMAIL_CREATE_EMAIL_DRAFT",
-        rules: abilityApprovalRules(new Map(), { allowChosen: false }),
+        rules: abilityApprovalRules(new Map(), { allowChosen: new Set() }),
       }).source,
     ).toBe("always_allow");
     expect(
@@ -110,11 +113,17 @@ describe("ability precedence at the gate", () => {
     ).toBe("ask");
   });
 
+  it("allows only new drafts by default; changing or deleting a draft keeps its old approval", () => {
+    const rules = abilityApprovalRules(new Map(), { allowChosen: new Set() });
+    for (const tool of ["GMAIL_UPDATE_DRAFT", "GMAIL_DELETE_DRAFT"])
+      expect(resolveActionApprovalDetail({ toolName: tool, rules }).source).toBe("default");
+  });
+
   it("adds nothing for a default Ask, so today's rules decide", () => {
     expect(
       resolveActionApprovalDetail({
         toolName: "GMAIL_SEND_EMAIL",
-        rules: abilityApprovalRules(new Map(), { allowChosen: true }),
+        rules: abilityApprovalRules(new Map(), { allowChosen: new Set() }),
       }).source,
     ).toBe("default");
   });

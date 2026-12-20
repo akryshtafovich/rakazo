@@ -92,7 +92,9 @@ function gate(options: {
     trust: {
       loadAbilityRules: async () =>
         options.ability
-          ? abilityApprovalRules(new Map([["web.forms", options.ability]]), { allowChosen: true })
+          ? abilityApprovalRules(new Map([["web.forms", options.ability]]), {
+              allowChosen: new Set(["web.forms"]),
+            })
           : [],
       loadApprovalRules: async () =>
         options.rule

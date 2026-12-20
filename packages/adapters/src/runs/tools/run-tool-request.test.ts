@@ -1414,7 +1414,12 @@ describe("a schedule_update that needs an approval preview", () => {
 describe("prepareToolRequest: a bot changing its own abilities", () => {
   function abilitiesCall(
     abilities: unknown,
-    options: { userId?: string; chosen?: Record<string, string>; outside?: boolean } = {},
+    options: {
+      userId?: string;
+      chosen?: Record<string, string>;
+      outside?: boolean;
+      disabled?: string[];
+    } = {},
   ) {
     const { ctx, request } = ownBotUpdateCall();
     Object.assign(ctx.bot, { name: "Juno" });
@@ -1433,7 +1438,7 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
           access: "space",
           spaceRole: "user",
           conversationMode: null,
-          disabledBuiltinTools: [],
+          disabledBuiltinTools: options.disabled ?? [],
           instructions: "",
         }),
       },
@@ -1479,6 +1484,20 @@ describe("prepareToolRequest: a bot changing its own abilities", () => {
     });
     await expect(result).resolves.toBeUndefined();
     expect(prepared.asksInEveryMode).toBe(true);
+  });
+
+  it("holds a change that would turn back on a tool the owner disabled", async () => {
+    // The owner turned off only web_fetch. Under Never ask, Ask runs without asking, so setting
+    // "Search and read pages" to Ask would bring web_fetch back: it waits for a person.
+    const { prepared, result } = abilitiesCall([{ action: "web.read", level: "ask" }], {
+      disabled: ["web_fetch"],
+    });
+    await expect(result).resolves.toBeUndefined();
+    expect(prepared.asksInEveryMode).toBe(true);
+    expect(prepared.heldForApproval).toBe(true);
+    expect(prepared.fleetSummary?.lines).toEqual([
+      "The web, Search and read pages: from Off to Ask",
+    ]);
   });
 
   it("lets a stricter change through without a card", async () => {

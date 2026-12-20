@@ -34,6 +34,7 @@ import {
 } from "@rakazo/core";
 import { approvalEffectKey } from "@rakazo/core/node/approval-effect-key";
 import { recordSecurityEvent } from "../account/security-events.js";
+import { recordAbilityChange } from "../bots/ability-events.js";
 import {
   currentBatchStandingApproval,
   saveStandingApproval,
@@ -367,13 +368,14 @@ async function commitAnswerRunInput(
   if (input.reason !== undefined && (input.answer !== "deny" || expired)) return null;
   if (input.edited !== undefined && (input.answer !== "allow" || !pendingAsk.outgoingDraft))
     return null;
-  // "Always" for this bot approves the call and sets its ability to Allow. Cards that predate it,
-  // and draft cards, never offered it as an action, so it is checked against the card's ability.
+  // "Always" for this bot approves the call and sets its ability to Allow, only on a card that
+  // offers "always" and names the bot's ability.
   const alwaysForBot = input.alwaysFor === "bot";
   if (
     alwaysForBot &&
     (!abilityWriter ||
       input.answer !== "always" ||
+      !pendingAsk.actions?.some((action) => action.id === "always") ||
       !pendingAsk.ability ||
       pendingAsk.ability.botId !== run.botId ||
       run.userId !== input.answeredByUserId)
@@ -743,6 +745,12 @@ export async function answerRunInput(
       },
     });
   }
+  if (committed.ability)
+    await recordAbilityChange(
+      { userId: input.answeredByUserId, spaceId: input.spaceId },
+      committed.ability,
+      "approval",
+    );
   await notifyRealtime(realtime, committed.threadId, committed.seq);
   await publishSpaceChange(realtime, input.spaceId, "runs");
   return committed.ability ? { ability: committed.ability } : true;

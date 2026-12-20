@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { installSecurityEventStore } from "../account/security-events.js";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { runAsSystem, runAsTenant } from "../database/row-security.js";
@@ -16,6 +17,7 @@ describePostgres("bot abilities (PostgreSQL)", () => {
     ownerId: `abilities-owner-${suffix}`,
     memberId: `abilities-member-${suffix}`,
     botId: `abilities-bot-${suffix}`,
+    sharedBotId: `abilities-shared-${suffix}`,
     threadId: `abilities-thread-${suffix}`,
   };
   const owner = { spaceId: ids.spaceId, userId: ids.ownerId };
@@ -78,6 +80,17 @@ describePostgres("bot abilities (PostgreSQL)", () => {
           // Everyone in the Space may use it; only its owner may edit it.
           spaceRole: "user",
           disabledBuiltinTools: ["web_search", "web_fetch", "browser_navigate", "browser_snapshot"],
+        },
+      });
+      // Members of the Space may edit this one, as new Space bots default to.
+      await prisma.bot.create({
+        data: {
+          id: ids.sharedBotId,
+          spaceId: ids.spaceId,
+          userId: ids.ownerId,
+          name: "Iris",
+          color: "#000",
+          disabledBuiltinTools: ["web_fetch"],
         },
       });
       await prisma.thread.create({
@@ -191,6 +204,56 @@ describePostgres("bot abilities (PostgreSQL)", () => {
     );
     expect(on.disabledBuiltinTools).not.toContain("web_fetch");
     expect(on.disabledBuiltinTools).toContain("shell");
+  });
+
+  it("never lets the bot itself turn back on a tool the owner disabled", async () => {
+    // The owner disabled only web_fetch; Ask on "Search and read pages" would bring it back.
+    await expect(
+      transact(owner, (tx) =>
+        setBotAbility(
+          tx,
+          owner,
+          { botId: ids.sharedBotId, actionId: "web.read", level: "ask" },
+          false,
+        ),
+      ),
+    ).rejects.toThrow("needs the owner's approval");
+    const bot = await runAsSystem("read", () =>
+      prisma.bot.findUniqueOrThrow({
+        where: { id: ids.sharedBotId },
+        select: { disabledBuiltinTools: true },
+      }),
+    );
+    expect(bot.disabledBuiltinTools).toEqual(["web_fetch"]);
+  });
+
+  it("applies one editor's Allow only to that editor's runs", async () => {
+    await transact(member, (tx) =>
+      setBotAbility(tx, member, { botId: ids.sharedBotId, actionId: "gmail.send", level: "allow" }),
+    );
+    const allows = async (actor: typeof owner) =>
+      (
+        await runAsTenant(actor, () =>
+          botAbilityApprovalRules(prisma, { botId: ids.sharedBotId, ...actor }),
+        )
+      ).some((rule) => rule.matchValue === "GMAIL_SEND_EMAIL" && rule.effect === "always_allow");
+    expect(await allows(member)).toBe(true);
+    expect(await allows(owner)).toBe(false);
+  });
+
+  it("forgets the choice when a built-in goes back to its default", async () => {
+    for (const level of ["off", "allow"] as const)
+      await transact(owner, (tx) =>
+        setBotAbility(tx, owner, { botId: ids.sharedBotId, actionId: "computer.files", level }),
+      );
+    const rows = await runAsSystem("read", () =>
+      prisma.botAbilityRule.count({ where: { botId: ids.sharedBotId, action: "computer.files" } }),
+    );
+    expect(rows).toBe(0);
+    const rules = await runAsTenant(owner, () =>
+      botAbilityApprovalRules(prisma, { botId: ids.sharedBotId, ...owner }),
+    );
+    expect(rules.filter((rule) => rule.matchValue === "write_file")).toEqual([]);
   });
 
   it("lets a bot make itself stricter, never looser without a person's approval", async () => {
@@ -316,12 +379,33 @@ describePostgres("bot abilities (PostgreSQL)", () => {
       await transact(owner, (tx) =>
         setBotAbility(tx, owner, { botId: ids.botId, actionId: "gmail.send", level: "ask" }),
       );
-      // A card with no "always" action still takes it for the bot, since it names the ability.
-      const card = await waitingCard(["allow", "deny"]);
-      await expect(card.answer({ answer: "always", alwaysFor: "bot" })).resolves.toEqual({
-        ability: { botId: ids.botId, actionId: "gmail.send", level: "allow", previousLevel: "ask" },
-      });
+      // A card that does not offer "always" never takes it.
+      const onceOnly = await waitingCard(["allow", "deny"]);
+      await expect(onceOnly.answer({ answer: "always", alwaysFor: "bot" })).resolves.toBe(false);
+      expect((await onceOnly.effect()).status).toBe("intended");
+      const card = await waitingCard(["allow", "always", "deny"]);
+      installSecurityEventStore(prisma);
+      try {
+        await expect(card.answer({ answer: "always", alwaysFor: "bot" })).resolves.toEqual({
+          ability: {
+            botId: ids.botId,
+            actionId: "gmail.send",
+            level: "allow",
+            previousLevel: "ask",
+          },
+        });
+      } finally {
+        installSecurityEventStore(undefined);
+      }
       expect((await card.effect()).status).toBe("approved");
+      const events = await runAsSystem("read", () =>
+        prisma.securityEvent.findMany({
+          where: { userId: ids.ownerId, type: "approval.policy.changed" },
+        }),
+      );
+      expect(events.map((event) => event.metadata)).toContainEqual(
+        expect.objectContaining({ kind: "bot_ability", via: "approval", ability: "gmail.send" }),
+      );
       expect((await levelOf(owner, "gmail.send"))?.level).toBe("allow");
       const accountRules = await runAsSystem("read", () =>
         prisma.userActionApprovalRule.count({ where: { userId: ids.ownerId } }),

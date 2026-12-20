@@ -9,6 +9,11 @@ type AbilityAction = {
   defaultLevel: AbilityLevel;
   /** Built-in tool names and app action slugs this action covers, each in one action only. */
   tools: readonly string[];
+  /**
+   * The app tools a default Allow lets run without asking. Only these; the action's other tools
+   * keep their usual approval until someone chooses Allow.
+   */
+  allowsByDefault?: readonly string[];
 };
 
 type AbilityApp = {
@@ -55,6 +60,8 @@ export const ABILITY_CATALOG: readonly AbilityApp[] = [
         effect: "changes",
         defaultLevel: "allow",
         tools: ["GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_UPDATE_DRAFT", "GMAIL_DELETE_DRAFT"],
+        // A new draft sends nothing; changing or deleting one can lose the person's own writing.
+        allowsByDefault: ["GMAIL_CREATE_EMAIL_DRAFT"],
       },
       {
         id: "gmail.send",
@@ -254,16 +261,17 @@ export function isBuiltinAbility(action: AbilityAction): boolean {
 }
 
 /**
- * An action's level for a bot. A built-in action is Off exactly when every tool it covers is in
- * the bot's disabled built-ins, the list Off writes and older settings wrote. Otherwise the level
- * someone chose, else the default.
+ * An action's level for a bot. A built-in action is Off when any tool it covers is in the bot's
+ * disabled built-ins, the list Off writes and older settings wrote: a tool someone turned off
+ * comes back only by a change that loosens the action, which the bot cannot make on its own.
+ * Otherwise the level someone chose, else the default.
  */
 export function abilityLevel(
   action: AbilityAction,
   chosen: AbilityLevel | undefined,
   disabledBuiltins: ReadonlySet<string>,
 ): { level: AbilityLevel; chosen: boolean } {
-  if (isBuiltinAbility(action) && action.tools.every((tool) => disabledBuiltins.has(tool)))
+  if (isBuiltinAbility(action) && action.tools.some((tool) => disabledBuiltins.has(tool)))
     return { level: "off", chosen: true };
   if (chosen && chosen !== "off") return { level: chosen, chosen: true };
   if (chosen === "off" && !isBuiltinAbility(action)) return { level: "off", chosen: true };

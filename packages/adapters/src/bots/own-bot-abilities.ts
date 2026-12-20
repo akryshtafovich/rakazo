@@ -1,8 +1,14 @@
-import type { AbilityLevel } from "@rakazo/contracts";
+import type { AbilityLevel, BotAbilityChange } from "@rakazo/contracts";
 import { AbilityActionId, AbilityLevelSchema } from "@rakazo/contracts";
 import { ABILITY_CATALOG, abilityAction, ClientError, loosensAbility } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { botAbilityLevels, IsolationError, mayEditBot, setBotAbility } from "@rakazo/db";
+import {
+  botAbilityLevels,
+  IsolationError,
+  mayEditBot,
+  recordAbilityChange,
+  setBotAbility,
+} from "@rakazo/db";
 import * as z from "zod";
 import type { FleetCardSummary } from "../approvals/approval-ask.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
@@ -119,19 +125,21 @@ export async function applyOwnAbilityChanges(
   approved: boolean,
 ): Promise<{ error: string } | { abilities: Record<string, AbilityLevel> }> {
   try {
-    return await prisma.$transaction(async (tx) => {
-      const applied: Record<string, AbilityLevel> = {};
-      for (const change of changes) {
-        await setBotAbility(
-          tx,
-          scope,
-          { botId, actionId: change.action, level: change.level },
-          approved,
+    const made = await prisma.$transaction(async (tx) => {
+      const done: BotAbilityChange[] = [];
+      for (const change of changes)
+        done.push(
+          await setBotAbility(
+            tx,
+            scope,
+            { botId, actionId: change.action, level: change.level },
+            approved,
+          ),
         );
-        applied[change.action] = change.level;
-      }
-      return { abilities: applied };
+      return done;
     });
+    for (const change of made) await recordAbilityChange(scope, change, "bot");
+    return { abilities: Object.fromEntries(made.map((change) => [change.actionId, change.level])) };
   } catch (error) {
     if (error instanceof ClientError || error instanceof IsolationError)
       return { error: error.message };

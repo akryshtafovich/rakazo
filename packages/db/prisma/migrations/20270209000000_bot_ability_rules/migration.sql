@@ -3,6 +3,8 @@ CREATE TABLE "bot_ability_rules" (
     "botId" TEXT NOT NULL,
     "action" TEXT NOT NULL,
     "level" TEXT NOT NULL,
+    -- Who chose the level; a chosen Allow applies only to that person's runs.
+    "updatedByUserId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

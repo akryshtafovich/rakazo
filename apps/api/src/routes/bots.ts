@@ -61,6 +61,7 @@ import {
   IsolationError,
   isRecordNotFound,
   readBotAbilities,
+  recordAbilityChange,
   recordSecurityEvent,
   runAsSystem,
   setBotAbility,
@@ -544,6 +545,7 @@ export function botsRoutes(ctx: RouterContext) {
             data: {},
             emitBotUpdated: true,
           });
+        await recordAbilityChange(context.actor, change, "settings");
         return change;
       }),
       restoreInstructions: authed.bots.restoreInstructions.handler(async ({ context, input }) => {

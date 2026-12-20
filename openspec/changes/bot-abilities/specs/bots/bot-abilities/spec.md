@@ -53,8 +53,9 @@ At the action gate: an action set Off for the bot SHALL be refused. A Deny rule 
 Space rules that apply to the run SHALL be refused whatever the bot's level. An action set Ask
 for the bot SHALL ask a person even when an account or Space rule allows it. An action set Allow
 for the bot SHALL run without asking even when an account or Space rule asks, but only in runs
-whose user may edit the bot; for anyone else it is ignored. With no level chosen, today's rules
-and approval mode decide, and a default Allow counts below any account or Space rule. Calls a
+of the person who chose it, while they may edit the bot; for anyone else it is ignored. With no
+level chosen, today's rules and approval mode decide, and a default Allow counts below any account
+or Space rule and covers only the tools its action names (creating a Gmail draft). Calls a
 person must approve every time (purchases, new sites, calls outside text may have asked for)
 SHALL still ask.
 
@@ -75,17 +76,24 @@ SHALL still ask.
 - **THEN** the owner's run sends without asking
 
 #### Scenario: Bot Allow does not reach other users
-- **WHEN** a member who may not edit the bot runs it and its Send email is Allow
+- **WHEN** one editor set Send email to Allow and another member, editor or not, runs the bot
 - **THEN** the call asks or runs as that member's own rules and mode say
 
 ### Requirement: Off keeps built-in tools turned off
 Setting an action Off SHALL turn off the built-in tools it covers, and moving it from Off SHALL
-turn them back on. A bot whose disabled built-in tools already cover every built-in tool of an
-action SHALL read as Off for that action.
+turn them back on. A built-in action with any of its tools disabled SHALL read as Off, so the bot
+alone can never turn a disabled tool back on. Returning a built-in action to its default level
+SHALL behave exactly as before any level was chosen. Every level change SHALL be recorded in the
+security log.
 
 #### Scenario: Off removes the tool
 - **WHEN** "Run commands" is set Off
 - **THEN** the bot is no longer offered its shell tools
+
+#### Scenario: Owner disabled one tool
+- **WHEN** the owner disabled only web_fetch and the bot sets "Search and read pages" to Ask
+- **THEN** that is a request for more, held for a person in every approval mode, and web_fetch
+  stays off
 
 #### Scenario: Older disabled list
 - **WHEN** a bot was saved with every tool of "Search and read pages" disabled
@@ -116,8 +124,8 @@ NOT pass it. Nothing SHALL change until it is approved.
 ### Requirement: Approval answers carry a reason, an edited draft and a per-bot always
 The approval answer SHALL accept, all optional: a refusal reason with a denial, which the bot
 receives as the tool result; an edited email draft where the card offers one; and "always" for
-this bot and action, which approves the call, sets the action to Allow for the bot and returns the
-previous level. The account-wide "always" SHALL keep working for older apps. An approval card SHALL
+this bot and action, on a card that offers "always", which approves the call, sets the action to
+Allow for the bot and returns the previous level. The account-wide "always" SHALL keep working for older apps. An approval card SHALL
 name the action and app it is for when the tool is in the catalog.
 
 #### Scenario: Denied with a reason
