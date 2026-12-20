@@ -88,6 +88,24 @@ export const InstructionVersionSchema = z.object({
   createdAt: z.string(),
 });
 
+/** What a bot is doing, the same word on every surface; `status` keeps the raw run status. */
+const BotStateSchema = z.enum(["ready", "working", "waiting", "failed"]);
+
+const BotPresenceSchema = z.object({
+  state: BotStateSchema,
+  /** When a working or waiting state began. */
+  since: z.string().optional(),
+  /** The bot's own remote computer is stopped or suspended. */
+  computerAsleep: z.boolean().optional(),
+});
+export type BotPresence = z.infer<typeof BotPresenceSchema>;
+
+/** The bot waits on its owner: what it asks, in one line when there is a question, and since when. */
+const BotNeedsYouSchema = z.object({
+  ask: z.string().optional(),
+  since: z.string(),
+});
+
 export const BotSchema = z.object({
   meetingsEnabled: z.boolean().optional(),
   id: Id,
@@ -118,6 +136,9 @@ export const BotSchema = z.object({
   status: z.string(),
   threadStatus: z.string().optional(),
   runErrorId: Id.nullable().default(null),
+  /** Absent from older servers; a state this app does not know reads as absent. */
+  presence: BotPresenceSchema.optional().catch(undefined),
+  needsYou: BotNeedsYouSchema.optional().catch(undefined),
   computerMode: ComputerModeSchema,
   updatedAt: z.string(),
   createdAt: z.string(),
@@ -213,6 +234,8 @@ export const CreateBotInput = z.object({
   name: z.string().trim().min(1).max(BOT_NAME_MAX_LENGTH),
   description: z.string().max(BOT_DESCRIPTION_MAX_LENGTH).default(""),
   instructions: z.string().max(BOT_INSTRUCTIONS_MAX_LENGTH).default(""),
+  /** What the bot should do; stored as its instructions when those are empty. */
+  job: z.string().trim().max(BOT_INSTRUCTIONS_MAX_LENGTH).optional(),
   notifyOnFinish: z.boolean().default(true),
   dailyCheckIns: z.boolean().optional(),
   fleetManagement: z.boolean().optional(),
@@ -307,3 +330,27 @@ export const UpdateBotInput = z
     }
   });
 export type UpdateBotInput = z.infer<typeof UpdateBotInput>;
+
+/** Where a settings change came from: the settings screens, or the bot itself in chat. */
+const BotChangeSourceSchema = z.enum(["settings", "chat"]);
+
+const BotChangeValue = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.string()),
+]);
+
+export const BotChangeSchema = z.object({
+  id: Id,
+  changes: z.array(z.object({ field: z.string(), before: BotChangeValue, after: BotChangeValue })),
+  source: BotChangeSourceSchema.catch("settings"),
+  /** The message that started the run, for a change made in chat. */
+  messageId: Id.nullable(),
+  threadId: Id.nullable(),
+  /** For a change to the instructions: the stored version holding the text before it. */
+  versionId: Id.nullable(),
+  createdAt: z.string(),
+});
+export type BotChange = z.infer<typeof BotChangeSchema>;

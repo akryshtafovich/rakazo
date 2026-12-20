@@ -477,7 +477,12 @@ it("update_bot persists a daily check-in opt-out and returns the saved value", a
   const append = vi.fn();
   const result = await updateOwnBotFromTool(
     {
-      prisma: { spacePolicy: { findUnique: async () => null }, bot: { update } },
+      prisma: {
+        spacePolicy: { findUnique: async () => null },
+        bot: { update, findUnique: async () => null },
+        $transaction: (fn: (tx: unknown) => unknown) =>
+          fn({ bot: { update, findUnique: async () => null } }),
+      },
       events: { append },
     } as never,
     { id: "run-1", userId: "user-1", spaceId: "space-1", sourceMessageId: null },

@@ -1,5 +1,6 @@
 import type { RoutineChainEvent } from "@rakazo/contracts";
 import { RoutineChainEventSchema } from "@rakazo/contracts";
+import { readableJsonText } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import { appendEventInTransaction, createThreadMessageInTransaction } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
@@ -59,7 +60,8 @@ export async function postInRoutineChat(
       )
     : null;
   if (!threadId) return null;
-  const blocks = [{ kind: "text" as const, text: text || "Done." }];
+  // A step's result may be a tool's raw JSON; the chat shows it as lines a person reads.
+  const blocks = [{ kind: "text" as const, text: readableJsonText(text) || "Done." }];
   const message = await createThreadMessageInTransaction(tx, {
     threadId,
     role: "bot",

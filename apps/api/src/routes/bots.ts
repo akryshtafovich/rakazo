@@ -49,7 +49,7 @@ import {
   vaultImportLogin,
   vaultImportOrigin,
 } from "@rakazo/contracts";
-import { ClientError, displayName } from "@rakazo/core";
+import { ClientError, displayName, suggestBotName } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import {
   assertCanChangeBot,
@@ -60,6 +60,7 @@ import {
   getBotAccess,
   IsolationError,
   isRecordNotFound,
+  listBotChanges,
   recordSecurityEvent,
   runAsSystem,
   setBotAccess,
@@ -313,9 +314,11 @@ export function botsRoutes(ctx: RouterContext) {
         // Older apps always send Original, which would pin every new bot to it.
         const { avatarSet: _ignored, ...request } = input;
         const bot = await repos.createBot(context.actor, request);
-        await enqueueBotIntroRun(deps, context.actor, bot).catch((error) => {
-          getLogger().error("bot intro run enqueue", error);
-        });
+        // A bot made with its job already knows what it is for, so nothing asks again.
+        if (!bot.instructions.trim())
+          await enqueueBotIntroRun(deps, context.actor, bot).catch((error) => {
+            getLogger().error("bot intro run enqueue", error);
+          });
         return bot;
       }),
       importPreview: authed.bots.importPreview.handler(async ({ context, input }) =>
@@ -462,6 +465,7 @@ export function botsRoutes(ctx: RouterContext) {
             ? { userId: existing.userId, botAvatarSet: owner.botAvatarSet }
             : undefined,
           expectedDisabledBuiltinTools: expectedTools ? existing.disabledBuiltinTools : undefined,
+          change: { source: "settings", userId: context.actor.userId },
           data: {
             name: input.name,
             description: input.description,
@@ -537,8 +541,26 @@ export function botsRoutes(ctx: RouterContext) {
           emitBotUpdated: true,
           expectedInstructions: input.expectedInstructions,
           instructionRestore: { versionId: input.versionId, undo: input.undo },
+          change: { source: "settings", userId: context.actor.userId },
         });
         return repos.getBotView(context.actor, input.botId);
+      }),
+      changes: authed.bots.changes.handler(async ({ context, input }) => {
+        const bot = await repos.getBot(context.actor, input.botId);
+        await assertCanChangeBot(deps.prisma, context.actor, bot);
+        return listBotChanges(deps.prisma, bot.id, input.limit);
+      }),
+      suggestName: authed.bots.suggestName.handler(async ({ context, input }) => {
+        const taken = await deps.prisma.bot.findMany({
+          where: { spaceId: context.actor.spaceId, userId: context.actor.userId },
+          select: { name: true },
+        });
+        return {
+          name: suggestBotName(
+            input.job ?? "",
+            taken.map((bot) => bot.name),
+          ),
+        };
       }),
       setComputer: authed.bots.setComputer.handler(async ({ context, input }) => {
         const { bot, switched } = await switchBotComputer(

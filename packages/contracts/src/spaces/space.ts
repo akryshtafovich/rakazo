@@ -28,6 +28,8 @@ const SpaceBotSchema = ListedBotSchema.pick({
   status: true,
   threadStatus: true,
   runErrorId: true,
+  presence: true,
+  needsYou: true,
   updatedAt: true,
   conversationMode: true,
   access: true,

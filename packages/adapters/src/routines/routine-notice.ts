@@ -90,12 +90,13 @@ async function offersWebhookKey(prisma: PrismaClient, input: RoutineNoticeInput)
 }
 
 /**
- * The small row a routine change leaves in its chat: a system message with one `routine_event`
- * block holding the routine's name and what happened, never the prompt or schedule. A live
- * routine a webhook starts is flagged, so its creator can read the key back from the row; the
- * key itself never enters the message. A system message is not unread, and the block has no
- * text, so the model never sees it. Never throws: the change is already saved, so a failure is
- * only logged.
+ * The small row a routine leaves in its chat: a system message with one `routine_event` block
+ * holding the routine's name and what happened, never the prompt or schedule. Only a routine
+ * that ended on its own, or a live one a webhook starts, leaves a row: whoever created, changed
+ * or deleted a routine already knows, and the chat stays for the conversation. A webhook row is
+ * flagged, so its creator can read the key back from it; the key itself never enters the
+ * message. A system message is not unread, and the block has no text, so the model never sees
+ * it. Never throws: the change is already saved, so a failure is only logged.
  */
 export async function postRoutineNotice(
   deps: RoutineNoticeDeps,
@@ -105,12 +106,13 @@ export async function postRoutineNotice(
 }
 
 async function writeRoutineNotice(deps: RoutineNoticeDeps, input: RoutineNoticeInput) {
+  const showsWebhook = await offersWebhookKey(deps.prisma, input);
+  if (input.change !== "ended" && !showsWebhook) return;
   const threadId =
     input.threadId ??
     (await routineHomeThreadId(deps.prisma, { ...input, threadId: null }, input.botId));
   if (!threadId) return;
   const name = input.name.slice(0, 200);
-  const showsWebhook = await offersWebhookKey(deps.prisma, input);
   const blocks = [
     {
       kind: "routine_event" as const,

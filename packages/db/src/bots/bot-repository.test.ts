@@ -546,6 +546,7 @@ describe("createRepos.listSpaceBotsForSpaces", () => {
         status: "running",
         threadStatus: "idle",
         runErrorId: "run-failed",
+        presence: { state: "working" },
         updatedAt: "2026-08-19T12:00:00.000Z",
         conversationMode: "shared",
         access: "space",
@@ -567,7 +568,8 @@ describe("createRepos.listSpaceBotsForSpaces", () => {
     );
     expect(query.select).not.toHaveProperty("description");
     expect(query.select).not.toHaveProperty("instructions");
-    expect(query.select).not.toHaveProperty("computer");
+    // Only what says whether the computer rests.
+    expect(query.select.computer).toEqual({ select: { state: true, kind: true } });
   });
 });
 

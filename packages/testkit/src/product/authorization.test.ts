@@ -573,6 +573,8 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["bots/reviewTemplateShare", { id: "missing-share", decision: "approve" }],
       ["bots/reorder"],
       ["bots/restoreInstructions"],
+      ["bots/changes", { botId: "missing-bot" }],
+      ["bots/suggestName", {}],
       ["bots/setComputer"],
       ["bots/rotateWebhookSecret"],
       ["bots/ensureWebhookSecret", { botId: "missing-bot" }],

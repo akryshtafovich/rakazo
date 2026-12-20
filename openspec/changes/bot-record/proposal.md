@@ -31,7 +31,7 @@ and raw JSON land in the chat.
   present-tense line for a live run; `presence.since` gives its elapsed time.
 - `bots.create` accepts `job`, stored as the instructions; `bots.suggestName` suggests a name;
   the shape stays automatic. A bot created with instructions skips the intro turn that asks
-  what it is for, and its empty first chat no longer asks it either.
+  what it is for.
 - Routine created, updated, enabled, disabled and deleted rows stop posting into the chat (a
   row that shows a webhook key, and "ended", stay). A routine that posts JSON into the chat
   posts it as readable lines instead.
@@ -39,7 +39,8 @@ and raw JSON land in the chat.
 All contract changes are optional fields and new procedures; no existing enum gains a value.
 
 Out of scope: the web and mobile UI that shows these (the next change; web changes here only
-keep it compiling, plus hiding the first-chat question), per-bot approval rules, tool
+keep it compiling), including the web's static "What do you want me on first?" heading, which
+needs the bot's instructions in the chat list to hide, per-bot approval rules, tool
 permissions, the approval card's wording and buttons (built in parallel), whether "Never ask"
 applies instructions without asking, recording computer and sharing changes, undo for a
 picture avatar or turned-off tools, and a model-written summary.

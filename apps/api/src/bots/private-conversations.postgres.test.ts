@@ -3,12 +3,10 @@ import { createRouterClient } from "@orpc/server";
 import { routineJobKey } from "@rakazo/adapter-kit";
 import {
   botsWithEventRoutines,
-  cancelScheduleFromTool,
   loadUserIncomingCalls,
   MAX_ACTIVE_ROUTINES_PER_BOT,
   scheduleCreateError,
   scheduleCreateFields,
-  updateScheduleFromTool,
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { callRequestClientNonce, messageBlockForArtifact } from "@rakazo/core";
@@ -350,48 +348,6 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
       await system.chatGroup.deleteMany({ where: { id: group.id } });
       await system.task.deleteMany({ where: { id: task.id } });
     }
-  });
-
-  it("delivers routine edits and deletions only into their member's private chat", async () => {
-    await setMode(alice, "private");
-    const threadId = (await chatOf(bob))!;
-    const create = () =>
-      as(bob).routines.create({ botId, name: "Daily", prompt: "Read notes", crons: ["0 9 * * *"] });
-    const notices = async () =>
-      (await as(bob).threads.messages({ botId })).messages.flatMap((message) =>
-        message.blocks
-          .filter((block) => block.kind === "routine_event")
-          .map((block) => [block.change, block.name]),
-      );
-    const viaTool = await create();
-    const deps = { prisma: db, events: createThreadEvents(db), jobs };
-    const target = { spaceId, botId, userId: bob, threadId, routineId: viaTool.id };
-    await runAsTenant(actor(bob), () =>
-      updateScheduleFromTool(deps, { ...target, name: "Tool edit", schedule: {} }),
-    );
-    await runAsTenant(actor(bob), () =>
-      cancelScheduleFromTool(deps, { spaceId, botId, routineId: viaTool.id }),
-    );
-    const viaApi = await create();
-    await as(bob).routines.update({ routineId: viaApi.id, name: "API edit" });
-    await as(bob).routines.remove({ routineId: viaApi.id });
-    expect(await notices()).toEqual([
-      ["created", "Daily"],
-      ["updated", "Tool edit"],
-      ["deleted", "Tool edit"],
-      ["created", "Daily"],
-      ["updated", "API edit"],
-      ["deleted", "API edit"],
-    ]);
-
-    const dormant = await create();
-    await setMode(alice, "shared");
-    const sharedEvents = () => system.event.count({ where: { threadId: sharedThreadId } });
-    const before = await sharedEvents();
-    await as(bob).routines.update({ routineId: dormant.id, name: "Private edit" });
-    await as(bob).routines.remove({ routineId: dormant.id });
-    expect(await notices()).toEqual([]);
-    expect(await sharedEvents()).toBe(before);
   });
 
   it("runs a routine from the shared days now in the caller's own chat once the bot is private", async () => {
