@@ -36,9 +36,11 @@ ask and changing a run's status both write.
   so web and mobile undo (which spread `before` into `bots.update` with `expectedSettings`) work
   unchanged. `update_bot` builds one before/after over everything it changed. Turned-off tools
   stay out: turning one back on is a permission the other change owns.
-- **Instructions keep their approval.** The held approval card already shows the diff and lets
-  the owner edit; this change only adds the "Instructions updated" card with `undoVersionId`
-  after the write, which no code set before.
+- **Instructions are proposed, never applied by the run.** Instructions outlast the run, so a
+  prompt injection that rewrote them would stay in effect until someone noticed; undo afterwards
+  is not enough. `prepareOwnBotUpdate` always holds the change with `personAnswers`, which the
+  gate treats as mandatory and keeps at "ask" under "Never ask". The handler refuses any
+  instruction write that did not come through an approved hold.
 - **Summaries are deterministic.** `packages/core/src/messages/tool-work-words.ts` keeps a
   catalog keyed by built-in tool name (looked up from the label). `finalizeRun` stamps `summary`
   on the last steps block beside `durationMs`. Clients use the same module for steps and the

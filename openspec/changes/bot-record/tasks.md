@@ -15,8 +15,9 @@ No UI beyond keeping the web compiling; the Chats redesign reads these fields ne
 
 - [x] 3.1 Migration and Prisma model `bot_changes`; space transfer lists it. Test: the transfer table check.
 - [x] 3.2 `recordBotChange` and `commitBotUpdate({ change })`; bots routes pass `settings`. Test: `bot-record.postgres.test.ts` "records a settings rename and a restore with their source".
-- [x] 3.3 `update_bot` records `chat` changes and posts one `settingsUpdate` card over every changed field; instruction writes post an undoable card and record. Test: `run-tools-fleet.test.ts` "ownSettingsCard"; postgres record test for source.
+- [x] 3.3 `update_bot` records `chat` changes and posts one `settingsUpdate` card over every changed field; approved instruction writes record. Test: `run-tools-fleet.test.ts` "ownSettingsCard"; postgres record test for source.
 - [x] 3.4 `bots.changes` route. Test: same postgres test reads through the repository.
+- [x] 3.5 Instructions from `update_bot` are always held for a person, Never ask included. Test: `executor-readonly-approval.test.ts` "only proposes instructions in a %s run, and sets them once the owner presses Update".
 
 ## 4. Run summaries
 

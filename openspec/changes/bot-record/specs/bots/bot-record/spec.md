@@ -70,10 +70,8 @@ changed the instructions SHALL carry the id of the stored version holding the te
 An `update_bot` call that changes the bot's own name, description, colour, notifications, daily
 check-ins, model, thinking level, voice, read aloud, reply mode, group chat settings or memory
 scope SHALL post one answered "Settings updated" card whose `settingsUpdate` holds every changed
-field before and after, so undo writes `before` back while `after` still holds. Instructions it
-writes, approved by the owner or under "Never ask", SHALL post an answered "Instructions
-updated" card with `instructionUpdate.undoVersionId`. A picture avatar and turned-off tools
-are not in the card.
+field before and after, so undo writes `before` back while `after` still holds. A picture avatar
+and turned-off tools are not in the card.
 
 #### Scenario: Rename undone
 - **WHEN** the bot renames itself from chat
@@ -81,9 +79,17 @@ are not in the card.
 - **WHEN** the owner presses Undo
 - **THEN** the old name is back
 
-#### Scenario: Instructions undone
-- **WHEN** an instruction change from chat is applied
-- **THEN** an "Instructions updated" card carries the version to restore
+### Requirement: Instruction changes from chat are proposals
+An `update_bot` call that changes the bot's own instructions SHALL store nothing. It SHALL hold
+the change on the approval card with its diff, in every approval mode including "Never ask",
+and neither an allow rule nor Auto Review SHALL apply it. The instructions SHALL change only when
+a person approves the card, and that write SHALL be recorded with source `chat`.
+
+#### Scenario: Instructions proposed
+- **WHEN** a run calls `update_bot` with new instructions
+- **THEN** the stored instructions are unchanged and the run waits on the approval card
+- **WHEN** the owner presses Update
+- **THEN** the instructions are the proposed text
 
 ### Requirement: Run work reads in plain words
 A finished run's last steps block SHALL carry `summary`, a past-tense line naming at most two

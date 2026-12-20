@@ -108,6 +108,8 @@ export interface ToolRequest {
   ignoresAllowRules: boolean;
   /** A routine action the owner marked Ask first: a person approves it in Ask and Auto. */
   ownerAsksFirst?: boolean;
+  /** A person approves it in every approval mode, Never ask included; no rule or review does. */
+  personAnswers?: boolean;
   /** This page tool call completes a purchase, which a person approves each time. */
   purchase: PurchaseApproval | undefined;
   /** This page tool call types a saved card into a checkout, which a person approves each time. */
@@ -857,9 +859,9 @@ const OWN_FIELDS = new Set([
 ]);
 
 /**
- * `update_bot` on this bot itself. Under Never ask instructions are written at once; otherwise
- * they go through approval like any other action, and runs someone else started cannot change
- * them, except a run nobody is watching, whose owner answers its card.
+ * `update_bot` on this bot itself. Instructions are only proposed: a person approves the card in
+ * every approval mode, and runs someone else started cannot propose them, except a run nobody is
+ * watching, whose owner answers its card.
  */
 async function prepareOwnBotUpdate(
   ctx: RunContext,
@@ -870,6 +872,7 @@ async function prepareOwnBotUpdate(
   if (nextApprovedTool === "update_bot") {
     // The approved replay runs the stored request.
     request.heldForApproval = typeof request.args.previousInstructions === "string";
+    request.personAnswers = request.heldForApproval;
     return undefined;
   }
   const { previousInstructions: _previous, reason: _reason, ...given } = request.args;
@@ -955,7 +958,6 @@ async function prepareOwnBotUpdate(
   if (redactSecrets(instructions, ctx.secrets) !== instructions)
     return refusal("instructions_contain_credentials", "Instructions cannot contain credentials.");
   request.args = { ...args, instructions };
-  if (unguarded) return undefined;
   // A run someone else started acts with their authority, and its card is theirs to answer. A new
   // bot's first run sets the instructions its creator asked for, and the owner answers the card of
   // a run nobody is watching.
@@ -981,7 +983,10 @@ async function prepareOwnBotUpdate(
     // Provenance the approved replay checks; requests stored before the baseline lack it.
     previousInstructionsFromBaseline: true,
   };
+  // Instructions last beyond this run, so text the run read must never set them: a person
+  // presses Update on the proposal, whatever the approval mode.
   request.heldForApproval = true;
-  if (unattended) request.ignoresAllowRules = true;
+  request.ignoresAllowRules = true;
+  request.personAnswers = true;
   return undefined;
 }

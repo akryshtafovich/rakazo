@@ -24,8 +24,8 @@ and raw JSON land in the chat.
   lists them, newest first; an instructions entry carries the version id `bots.restoreInstructions`
   restores.
 - Every `update_bot` change on the bot itself leaves an undo card: profile and work settings
-  join model and voice in `settingsUpdate`, and instructions written from chat (approved, or
-  under "Never ask") leave an "Instructions updated" card with its undo version.
+  join model and voice in `settingsUpdate`. Instructions from chat are only proposed: they change
+  when a person presses Update on the diff card, in every approval mode.
 - A finished run's last steps block gains `summary`, a past-tense line with counts ("Read 3
   files and searched the web"). The same core functions give each step in plain words and a
   present-tense line for a live run; `presence.since` gives its elapsed time.
@@ -41,8 +41,7 @@ All contract changes are optional fields and new procedures; no existing enum ga
 Out of scope: the web and mobile UI that shows these (the next change; web changes here only
 keep it compiling), including the web's static "What do you want me on first?" heading, which
 needs the bot's instructions in the chat list to hide, per-bot approval rules, tool
-permissions, the approval card's wording and buttons (built in parallel), whether "Never ask"
-applies instructions without asking, recording computer and sharing changes, undo for a
+permissions, the approval card's wording and buttons (built in parallel), recording computer and sharing changes, undo for a
 picture avatar or turned-off tools, and a model-written summary.
 
 ## Capabilities

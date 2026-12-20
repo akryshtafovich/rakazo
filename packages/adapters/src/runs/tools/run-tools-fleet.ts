@@ -123,9 +123,9 @@ async function commitOwnInstructions(
     if (!mayOpenModelStream(live, ctx.workerId, ctx.fence, context.signal.aborted)) {
       throw new Error("Instruction update run is no longer active.");
     }
-    let undoVersionId: string | null;
+    let versionId: string | null;
     try {
-      undoVersionId = await withBotChangeRecord(tx, { ...ownChange(ctx), botId }, () =>
+      versionId = await withBotChangeRecord(tx, { ...ownChange(ctx), botId }, () =>
         writeBotInstructions(tx, {
           botId,
           instructions: input.instructions,
@@ -138,7 +138,7 @@ async function commitOwnInstructions(
       // Re-reading cannot rebase this attempt, so point the model at a fresh run.
       return { error: OWN_INSTRUCTIONS_CHANGED_ERROR };
     }
-    if (!undoVersionId) return null;
+    if (!versionId) return null;
     const bot = await tx.bot.findUniqueOrThrow({
       where: { id: botId },
       select: { name: true, description: true },
@@ -151,31 +151,13 @@ async function commitOwnInstructions(
       type: "bot.updated",
       payload: { botId, name: bot.name, description: bot.description },
     });
-    return { seq: event.seq, undoVersionId };
+    return { seq: event.seq };
   }, THREAD_LOCK_TRANSACTION_OPTIONS);
   if (committed && "error" in committed) return { error: String(committed.error) };
   if (committed && "seq" in committed) {
     await deps.events
       .notify(run.threadId, committed.seq)
       .catch((error) => getLogger().error("instruction update realtime notification", error));
-    // The change stays one tap from undone, in the chat it was made in.
-    await bestEffort(
-      "instructions update card",
-      publishMessage(deps, run, "bot", [
-        {
-          kind: "ask",
-          text: "Instructions updated",
-          status: "answered",
-          instructionUpdate: {
-            botId,
-            before: previousInstructions,
-            after: input.instructions,
-            reason: input.reason,
-            undoVersionId: committed.undoVersionId,
-          },
-        },
-      ]),
-    );
   }
   ctx.state.ownInstructionsBaseline = input.instructions;
   return { ok: true };
@@ -401,7 +383,7 @@ export const fleetTools: ToolHandlers = {
       );
     }
     const {
-      instructions,
+      instructions: _instructions,
       model,
       thinkingLevel,
       readAloud,
@@ -462,6 +444,9 @@ export const fleetTools: ToolHandlers = {
           : settings,
       );
     }
+    // Instructions change only through the held proposal above, once a person approves it.
+    if (argumentGiven(args.instructions))
+      return call.finish({ error: "This instruction change needs the owner's approval." });
     const settings = await prepareOwnBotSettings(
       modelDeps,
       run,
@@ -527,17 +512,6 @@ export const fleetTools: ToolHandlers = {
         },
       ]).catch((error) => getLogger().error("settings update card", error));
     }
-    if (argumentGiven(instructions)) {
-      const set = await commitOwnInstructions(ctx, {
-        instructions: String(instructions),
-        reason: "Set in chat",
-        // The text the model worked from, not a fresh read: a change that landed since the
-        // attempt started conflicts instead of being overwritten, and a checkpoint that
-        // predates the baseline makes the commit itself refuse.
-        previousInstructions: ctx.state.ownInstructionsBaseline,
-      });
-      if ("error" in set) return call.finish(set);
-    }
     return call.finish({
       ok: true,
       ...updated,
@@ -550,7 +524,6 @@ export const fleetTools: ToolHandlers = {
       ...(settings.data.autoSpeak !== undefined ? { readAloud: settings.data.autoSpeak } : {}),
       ...(settings.data.voiceId !== undefined ? { voice: settings.data.voiceId ?? "default" } : {}),
       ...workSettings.patch,
-      ...(argumentGiven(instructions) ? { instructions: "updated" } : {}),
     });
   },
   archive_bot: archiveBot,
