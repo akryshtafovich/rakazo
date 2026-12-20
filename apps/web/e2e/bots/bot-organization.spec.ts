@@ -316,19 +316,9 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   await page.reload();
 
   const sidebar = page.locator("aside").first();
-  const group = sidebar.getByRole("button", { name: /^Group menu(?! copy)/ });
+  const group = sidebar.getByRole("button", { name: /^Group menu/ });
   await group.click({ button: "right" });
-  for (const action of [
-    "Pin",
-    "Move to",
-    "Mark as Unread",
-    "Edit Profile",
-    "Duplicate",
-    "Export chat",
-    "Clear conversation",
-    "Archive",
-    "Delete",
-  ]) {
+  for (const action of ["Pin", "Move to", "Mark as Unread", "Snooze", "Archive", "Delete"]) {
     await expect(page.getByRole("menuitem", { name: action, exact: true })).toBeVisible();
   }
   await captureScreenshot(page, testInfo, "group-context-menu-desktop");
@@ -360,35 +350,9 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   await expect(sidebar.locator('[data-sidebar-group^="section:"]')).toContainText("Group menu");
 
   await group.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Clear conversation", exact: true }).click();
-  await expect(
-    page.getByRole("alertdialog", { name: "Clear Group menu’s conversation?" }),
-  ).toBeVisible();
-  await captureScreenshot(page, testInfo, "group-clear-conversation-confirmation");
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(
-    page.getByRole("alertdialog", { name: "Clear Group menu’s conversation?" }),
-  ).toHaveCount(0);
-
-  await group.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-  const copy = sidebar.getByRole("button", { name: /^Group menu copy/ });
-  await expect(copy).toBeVisible();
-
-  await copy.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("alertdialog", { name: "Delete Group menu copy?" })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Delete Group menu?" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
-
-  await copy.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
-  await expect(sidebar.getByRole("button", { name: /^Group menu copy/ })).toHaveCount(0);
-  await expect(sidebar.getByText("Archived", { exact: true })).toBeVisible();
-  await sidebar.getByRole("button", { name: /^Archived/ }).click();
-  await sidebar.getByText("Group menu copy", { exact: true }).click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
-  await expect(sidebar.getByRole("button", { name: /^Group menu copy/ })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -398,8 +362,14 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await group.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Edit Profile", exact: true }).click();
-  await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "group-settings");
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+  await expect(group).toHaveCount(0);
+  await expect(sidebar.getByText("Archived", { exact: true })).toBeVisible();
+  await sidebar.getByRole("button", { name: /^Archived/ }).click();
+  await sidebar.getByText("Group menu", { exact: true }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
+  await expect(group).toBeVisible();
 });
 
 test("a snoozed bot leaves the list until it is unsnoozed", async ({ page }, testInfo) => {

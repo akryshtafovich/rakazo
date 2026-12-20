@@ -138,6 +138,15 @@ export async function refocus(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 }
 
+/** Opens Connect apps from the account menu at the foot of the chat list. */
+export async function openConnectApps(page: Page) {
+  await page.getByTestId("user-menu-trigger").click();
+  await page
+    .locator('[data-slot="popover-content"]')
+    .getByRole("button", { name: "Connect apps", exact: true })
+    .click();
+}
+
 /** Opens Integrations' add menu and picks one of its custom sources. */
 export async function openIntegrationsAdd(page: Page, item: string) {
   const dialog = page.getByRole("dialog", { name: "Integrations", exact: true });
@@ -254,7 +263,8 @@ export async function createBotFromPicker(
 ) {
   await openNewBot(page);
   const dialog = page.getByTestId("create-bot-dialog");
-  await dialog.getByPlaceholder("Name your Bot").fill(name);
+  await dialog.getByLabel("What should it do?").fill("Help me with my day");
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await page.waitForURL(/\/app\/[^/]+$/);
   await expect(dialog).toBeHidden();

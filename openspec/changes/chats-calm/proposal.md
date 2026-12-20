@@ -49,7 +49,7 @@ and `suggestName`. This change makes the web app (which Electron hosts) use it.
 
 ### New user-facing strings
 
-"Recent", "Working", "Waiting for you", "{0} · its computer is asleep", "Took {0}",
+"Recent", "Working", "Waiting for you", "Its computer is asleep", "Took {0}",
 "Always let {botName} {action}", "Don't send", "Not sent", "Email to {0}",
 "{botName} can now {action} without asking", "Change", "Tell {botName} why, or what to do
 instead", "Just don't send", "Update my instructions?", "Update", "Not now", "Open",
@@ -57,8 +57,10 @@ instead", "Just don't send", "Update my instructions?", "Update", "Not now", "Op
 "Changes", "In chat, {0}", "In settings, {0}", "See message", "Added “{0}”", "Removed “{0}”",
 "Edited the instructions", "Who can use it", "What should it do?", "Morning briefing",
 "Inbox triage", "Pull request reviews", "Topic watch" and one job sentence per chip, "Import a
-bot", "Call {botName}". Each is a label, a status or a button the screen needs; none explains a
-control.
+bot", "Call {botName}". Found while building: "today", "yesterday" (inside "In chat, {0}"),
+"failed" (a failed step), "Did # step(s)" (a run with no summary), "Instructions updated",
+"Could not change what it can do", "Could not undo", "Could not send". Each is a label, a status
+or a button the screen needs; none explains a control.
 
 ## Out of scope
 

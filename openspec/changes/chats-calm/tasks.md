@@ -33,6 +33,6 @@
 
 ## 6. Checks and screenshots
 
-- [ ] 6.1 Static chats fixture under `apps/web/e2e/fixtures/` with list, transcript, approval, settings, abilities and create states; screenshots at 1440x900 in both themes.
-- [ ] 6.2 Declutter pass from the screenshots; record element and colour counts before and after.
-- [ ] 6.3 Vitest on touched files, `npx turbo check --concurrency=2`, biome on changed files, bundle budgets if checked.
+- [x] 6.1 Static chats fixture under `apps/web/e2e/fixtures/` with list, transcript, approval, settings, abilities and create states; screenshots at 1440x900 in both themes.
+- [x] 6.2 Declutter pass from the screenshots; record element and colour counts before and after.
+- [x] 6.3 Vitest on touched files, `npx turbo check --concurrency=2`, biome on changed files, bundle budgets if checked.

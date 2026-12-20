@@ -58,3 +58,13 @@ and `alwaysFor: "bot"` and returns `ability` when it changed one. `bots.abilitie
 - `bots.changes` for abilities and the computer and sharing settings (not recorded today).
 - A plain-language live line per step is English-only from core; translated work words need a
   catalog the apps can translate.
+
+## Declutter result
+
+Conversation screen, counted like the review (rail, list header, list footer, chat header,
+composer): persistent controls 22 → 18 (6, 4, 2→1, 2→3, 5→4); the call moved from the composer
+to the header and the meetings button shows only where recording works. Words in the chrome that
+are not content: "Personal", "Connect apps", "Rakazo · hash", the model name and thinking level,
+then none. Hues in the chrome outside ink and grey: 2 → 1 (the unread dot); bot names over their
+messages keep the bot's colour as before. Screenshots come from `apps/web/e2e/fixtures/chats-calm`
+(`?view=chat|working|approval|always|declined|settings|abilities|create`, `&theme=light`).

@@ -87,7 +87,7 @@ export function FixtureTranscript({
         workingBots={running ? [bots[0]!] : []}
         onLoadOlder={noop}
         onOpenBot={noop}
-        onAnswer={resolved}
+        onAnswer={async () => undefined}
         onReply={noop}
         onMarkUnread={noop}
         onQuote={noop}

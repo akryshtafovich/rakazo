@@ -10,7 +10,9 @@ import {
   captureScreenshot,
   clickAndWaitForRpc,
   completeOnboarding,
+  openConnectApps,
   openIntegrationsAdd,
+  openNewBot,
   rpc,
   signup,
 } from "../helpers/helpers";
@@ -125,9 +127,9 @@ test("imports an OpenClaw folder and another assistant's document as new bots", 
   await page.goto("/app");
   await page.waitForURL(/\/app\/[^/]+$/);
 
-  // The create menu offers it beside New bot, as Settings does.
-  await page.getByTestId("create-menu-trigger").click();
-  await page.getByTestId("bot-create-picker").getByTestId("create-import-agent").click();
+  // New bot offers it beside creating one, as Settings does.
+  await openNewBot(page);
+  await page.getByTestId("create-bot-dialog").getByTestId("create-import-agent").click();
   const importPanel = page.getByTestId("agent-import");
   await expect(importPanel.getByTestId("agent-import-choose")).toBeVisible();
   await importPanel.getByRole("button", { name: "Close", exact: true }).click();
@@ -395,8 +397,8 @@ test("an import and its MCP server stay in their tab's Space when another tab sw
   await page.evaluate((id) => localStorage.setItem("rakazo:space-id", id), home.id);
   await page.goto(`/app/${scout.id}`);
   await expect(page.getByPlaceholder("Message Scout")).toBeVisible();
-  await page.getByTestId("create-menu-trigger").click();
-  await page.getByTestId("bot-create-picker").getByTestId("create-import-agent").click();
+  await openNewBot(page);
+  await page.getByTestId("create-bot-dialog").getByTestId("create-import-agent").click();
   const panel = page.getByTestId("agent-import");
   await origin(panel, "OpenClaw").click();
   const folder = testInfo.outputPath("openclaw-mcp");
@@ -428,7 +430,7 @@ test("an import and its MCP server stay in their tab's Space when another tab sw
   const card = page.getByTestId("mcp-approval-card");
   await card.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByTestId("settled-request").getByText("Connected")).toBeVisible();
-  await page.getByRole("button", { name: "Connect apps", exact: true }).click();
+  await openConnectApps(page);
   await openIntegrationsAdd(page, "Manage MCP servers");
   await page.getByRole("button", { name: "Actions for docs" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
