@@ -82,6 +82,9 @@ export function OutgoingDraftCard({
 
   const Icon = isEmail ? Mail : isPost ? Globe : MessageSquare;
   const label = isReply ? t`${draft.source} reply` : t`${draft.source} draft`;
+  // The card asks the action it waits on; a card without one names the draft.
+  const action = block.ability?.label;
+  const question = action ? t`${action}?` : undefined;
   const title = shown.kind === "email" ? t`Email to ${shown.to}` : label;
 
   if (!open) {
@@ -121,8 +124,9 @@ export function OutgoingDraftCard({
   return (
     <ChatCard data-testid="outgoing-draft-card" size={isEmail ? "lg" : "xl"}>
       <ChatCardHeader
-        icon={<Icon aria-hidden="true" className="size-4 shrink-0" />}
-        label={label}
+        icon={question ? undefined : <Icon aria-hidden="true" className="size-4 shrink-0" />}
+        label={question ?? label}
+        className={question ? "text-heading3 font-semibold text-foreground" : undefined}
         action={
           isPost && draft.replyLink ? (
             <a

@@ -356,6 +356,12 @@ export const Transcript = memo(function Transcript({
   const activity = liveActivityLine(messages);
   const retrying = activity?.modelRetry;
   const activityLine = retrying ? modelRetryLabel() : activity?.text.trim() || undefined;
+  // The run's work line already says it is working, with its timer: never a second line.
+  const liveWorkLine = messages.some(
+    (message) =>
+      message.id.startsWith("progress:") &&
+      message.blocks.some((block) => block.kind === "steps" && block.steps.length > 0),
+  );
   const workingLabel =
     activityLine ?? (workingRoutine ? t`Running ${workingRoutine}…` : t`Thinking…`);
   const [quoteDraft, setQuoteDraft] = useState<{
@@ -870,7 +876,13 @@ export const Transcript = memo(function Transcript({
                         onOpenBot={onOpenBot}
                         onOpenPeerMessages={onOpenPeerMessages}
                         peerExchange={exchanges.lines.get(message.id)}
-                        hideSenderLabel={continuedSenderIds.has(message.id)}
+                        hideSenderLabel={
+                          continuedSenderIds.has(message.id) ||
+                          // A 1:1 chat's header names its bot; peers it brings in keep their names.
+                          (!("groupId" in artifactTarget) &&
+                            message.role === "bot" &&
+                            message.botId === artifactTarget.botId)
+                        }
                         onAnswer={onAnswer}
                         speakerName={
                           peerReceipt
@@ -918,6 +930,7 @@ export const Transcript = memo(function Transcript({
             );
           })}
           {running &&
+          !liveWorkLine &&
           (retrying ||
             !messages.some(
               (message) =>
