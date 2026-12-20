@@ -903,6 +903,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
           refreshBots={refreshBots}
           closeMobileSidebar={() => setMobileSidebarOpen(false)}
           createBot={createBot}
+          openAgentImport={openAgentImport}
           me={bootstrapMe}
           spaces={spaces}
           discardChatAttachments={composer.discardThreadAttachments}

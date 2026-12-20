@@ -97,6 +97,7 @@ export function ShellDialogs({
   refreshBots,
   closeMobileSidebar,
   createBot,
+  openAgentImport,
   me,
   spaces,
   clearOpenThread,
@@ -115,6 +116,7 @@ export function ShellDialogs({
   refreshBots: (includeArchived?: boolean) => Promise<void>;
   closeMobileSidebar: () => void;
   createBot: (input: CreateBotDialogInput, client: RpcClient) => Promise<void>;
+  openAgentImport: () => void;
   /** Gives a new bot the account's avatar set and starts it in the shell's space. */
   me: { botAvatarSet?: BotAvatarSet; spaceId: string } | null | undefined;
   spaces: readonly Space[];
@@ -289,9 +291,9 @@ export function ShellDialogs({
               currentSpaceId={shellSpaceId ?? me?.spaceId ?? null}
               onCancel={() => setCreateBotOpen(false)}
               onCreate={createBot}
-              onTemplates={() => {
+              onImport={() => {
                 setCreateBotOpen(false);
-                paletteActions.find((action) => action.id === "bot-templates")?.onSelect();
+                openAgentImport();
               }}
             />
           </Suspense>

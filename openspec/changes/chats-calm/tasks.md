@@ -29,7 +29,7 @@
 ## 5. Composer and create
 
 - [x] 5.1 Composer without the model picker; call button in the chat header; verify by typecheck and `composer.test.tsx`.
-- [ ] 5.2 Create dialog job-first with chips, suggested name, optional colour, Import; verify in `create-bot-dialog.test.tsx`.
+- [x] 5.2 Create dialog job-first with chips, suggested name, optional colour, Import; verify in `create-bot-dialog.test.tsx`.
 
 ## 6. Checks and screenshots
 
