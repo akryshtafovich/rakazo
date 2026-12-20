@@ -930,7 +930,8 @@ export const Transcript = memo(function Transcript({
             );
           })}
           {running &&
-          !liveWorkLine &&
+          // The point panel, outside this change, keeps its own working line.
+          (pointPanel || !liveWorkLine) &&
           (retrying ||
             !messages.some(
               (message) =>
