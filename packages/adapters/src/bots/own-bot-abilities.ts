@@ -17,6 +17,9 @@ import type { ToolRequest } from "../runs/tools/run-tool-request.js";
 import { refusal } from "../runs/turn/tool-refusal.js";
 import { argumentGiven } from "./update-bot-patch.js";
 
+/** Set on a held request for more abilities, which the gate makes a person answer. */
+export const ABILITIES_HELD_FOR_PERSON = "abilitiesHeldForPerson";
+
 export const AbilityChangesSchema = z
   .array(z.object({ action: AbilityActionId, level: AbilityLevelSchema }).strict())
   .min(1)
@@ -90,7 +93,9 @@ export async function prepareOwnAbilityChanges(
       "abilities_owner_only",
       "Only someone who can edit this bot can give it more abilities, in Settings.",
     );
-  request.args = { abilities: levels(plan.looser) };
+  // Marks the stored request as one only a person's answer releases; the model cannot send it,
+  // since a first call with any field outside update_bot's own is refused.
+  request.args = { abilities: levels(plan.looser), [ABILITIES_HELD_FOR_PERSON]: true };
   request.fleetSummary = abilityRequestSummary(ctx.bot.name, plan.looser);
   request.heldForApproval = true;
   request.ignoresAllowRules = true;
