@@ -1,7 +1,7 @@
-import type { AbilityLevel } from "@rakazo/contracts";
+import type { AbilityLevel, AskAbility } from "@rakazo/contracts";
 import { isBuiltinToolName } from "@rakazo/contracts";
 
-export type AbilityAction = {
+type AbilityAction = {
   /** Stable key stored with a bot's level, `<app>.<action>`. */
   id: string;
   label: string;
@@ -11,7 +11,7 @@ export type AbilityAction = {
   tools: readonly string[];
 };
 
-export type AbilityApp = {
+type AbilityApp = {
   id: string;
   name: string;
   /**
@@ -225,8 +225,16 @@ for (const app of ABILITY_CATALOG) {
 }
 
 /** The action a tool belongs to, matched without case, or undefined when it is in none. */
-export function abilityForTool(toolName: string) {
+function abilityForTool(toolName: string) {
   return byTool.get(toolName.toLowerCase());
+}
+
+/** The ability every tool of a call belongs to, for its approval card; none when they differ. */
+export function askAbility(botId: string, toolNames: readonly string[]): AskAbility | undefined {
+  const found = toolNames.map(abilityForTool);
+  const first = found[0];
+  if (!first || found.some((item) => item?.action.id !== first.action.id)) return undefined;
+  return { botId, actionId: first.action.id, label: first.action.label, appName: first.app.name };
 }
 
 export function abilityAction(actionId: string) {

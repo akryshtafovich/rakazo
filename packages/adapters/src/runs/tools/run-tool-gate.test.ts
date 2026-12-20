@@ -1,4 +1,6 @@
+import type { AbilityLevel } from "@rakazo/contracts";
 import type * as Core from "@rakazo/core";
+import { abilityApprovalRules } from "@rakazo/core";
 import type * as Db from "@rakazo/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalPausedToolResult } from "../../approvals/approval-effect.js";
@@ -47,6 +49,8 @@ function gate(options: {
   neverAsk?: boolean;
   rule?: "always_allow" | "deny";
   asks?: boolean;
+  /** The bot's chosen level for "Fill in forms and sign in". */
+  ability?: AbilityLevel;
 }) {
   const args = { actions: [{ kind: "fill_secret", ref: "e1", secret: "work", field: "Password" }] };
   const executionId = JSON.stringify(["pi-tool", "main", "call-1"]);
@@ -86,6 +90,10 @@ function gate(options: {
       effects: { consumedIds: new Set(), counts: new Map(), occurrences: [] },
     },
     trust: {
+      loadAbilityRules: async () =>
+        options.ability
+          ? abilityApprovalRules(new Map([["web.forms", options.ability]]), { allowChosen: true })
+          : [],
       loadApprovalRules: async () =>
         options.rule
           ? [{ effect: options.rule, matchKind: "tool", matchValue: "browser_act" }]
@@ -135,6 +143,18 @@ describe("gateToolCall: a login that asks first", () => {
     expect(plans).toEqual(["ask", "allow"]);
   });
 
+  it("is refused when the bot's ability is Off, and saying so names the ability", async () => {
+    expect(await gate({ ability: "off", asks: false })).toEqual({
+      result: { error: expect.stringContaining('off for this bot ("Fill in forms and sign in"') },
+    });
+  });
+
+  it("still asks for a login that asks first when the bot's ability is Allow", async () => {
+    plans.length = 0;
+    expect(await gate({ ability: "allow" })).toBe("asks the user");
+    expect(plans).toEqual(["ask"]);
+  });
+
   it("is refused by a rule that blocks the tool", async () => {
     expect(await gate({ rule: "deny" })).toEqual({
       result: { error: expect.stringContaining("is blocked in this space") },
@@ -178,6 +198,7 @@ describe("gateToolCall: typing into a page after outside content, in Auto", () =
       trust: {
         searchResultUrls: new Set<string>(),
         loadTrustedSites: async () => new Set(["example.com"]),
+        loadAbilityRules: async () => [],
         loadApprovalRules: async () => [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
       },
@@ -263,6 +284,7 @@ describe("MCP resume explicit approval", () => {
           effects: { consumedIds: new Set(), counts: new Map(), occurrences: [] },
         },
         trust: {
+          loadAbilityRules: async () => [],
           loadApprovalRules: async () => [
             { effect: "always_allow", matchKind: "tool", matchValue: name },
           ],
@@ -306,4 +328,62 @@ it("pauses a scoped batch when action verification is interrupted", async () => 
     result: approvalPausedToolResult(),
   });
   expect(approval.pausePending).toBe(true);
+});
+
+describe("gateToolCall: a bot asking for more abilities", () => {
+  function ask(preference: { enabled: boolean; skipApprovals: boolean }) {
+    const args = { abilities: [{ action: "gmail.send", level: "allow" }] };
+    const executionId = JSON.stringify(["pi-tool", "main", "call-1"]);
+    const request = {
+      name: "update_bot",
+      args,
+      executionId,
+      connectorCall: { tool: "update_bot", args, executionId, route: undefined },
+      effectRequest: args,
+      replayEffectToolName: "update_bot",
+      fleetSummary: { title: "Let Helper do more?", lines: [], onceOnly: true },
+      heldForApproval: true,
+      settingsChange: false,
+      ignoresAllowRules: true,
+      asksInEveryMode: true,
+    } as unknown as ToolRequest;
+    const ctx = {
+      deps: { prisma: {}, autoReview: {} },
+      run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: "user" },
+      runId: "run-1",
+      bot: { id: "bot-1", name: "Helper" },
+      thread: { id: "thread-1" },
+      context: { signal: new AbortController().signal },
+      source: { ownerStartedRun: true, approvalTrigger: "user" },
+      tools: { connector: new Map(), connectedPlugins: [] },
+      state: {
+        tainted: true,
+        effects: { consumedIds: new Set(), counts: new Map(), occurrences: [] },
+      },
+      trust: {
+        loadAbilityRules: async () => [],
+        // Even a saved Always allow for update_bot does not skip it.
+        loadApprovalRules: async () => [
+          { effect: "always_allow", matchKind: "tool", matchValue: "update_bot" },
+        ],
+        loadAutoReviewPreference: async () => preference,
+      },
+    };
+    return gateToolCall(ctx as never, request, undefined).then(
+      (outcome) => outcome,
+      (error: Error) => error.message,
+    );
+  }
+
+  it("asks a person in Ask, Auto and Never ask alike", async () => {
+    for (const preference of [
+      { enabled: false, skipApprovals: false },
+      { enabled: true, skipApprovals: false },
+      { enabled: false, skipApprovals: true },
+    ]) {
+      plans.length = 0;
+      expect(await ask(preference)).toBe("asks the user");
+      expect(plans).toEqual(["ask"]);
+    }
+  });
 });

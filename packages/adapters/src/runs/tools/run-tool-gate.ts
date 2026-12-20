@@ -3,6 +3,7 @@ import {
   approvalEffectStatusSources,
   approvalModeFromPreference,
   approvalRuleLabel,
+  askAbility,
   batchActions,
   clicksBeforeTyping,
   connectorKindFromToolName,
@@ -371,7 +372,11 @@ export async function gateToolCall(
   const gated = requiresApprovalByDefault || reviewOnly;
   // In Ask and Auto these ask a person every time, whatever started the run.
   const mandatoryInAnyRun =
-    paying || unattendedWatch || explicitApproval || request.ownerAsksFirst === true;
+    paying ||
+    unattendedWatch ||
+    explicitApproval ||
+    request.ownerAsksFirst === true ||
+    request.asksInEveryMode === true;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked
   // for does not skip them; they still go through the approval mode.
   const ignoresAllowRules = routineWrittenAfterOutside || request.ignoresAllowRules;
@@ -403,7 +408,7 @@ export async function gateToolCall(
         }
       : undefined,
     site: fetchSite,
-    rules: await ctx.trust.loadApprovalRules(),
+    rules: [...(await ctx.trust.loadApprovalRules()), ...(await ctx.trust.loadAbilityRules())],
   });
   const approvalResolved =
     unidentifiedAction && resolvedRules.decision === "allow"
@@ -448,8 +453,12 @@ export async function gateToolCall(
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
-        // A suggested rule changes what the owner approves, so it waits for them even in Never ask.
-        mode: name === SUGGEST_APPROVAL_RULE && mode === "never" ? "ask" : mode,
+        // A suggested rule, or more abilities for the bot, changes what the owner approves, so it
+        // waits for them even in Never ask.
+        mode:
+          (name === SUGGEST_APPROVAL_RULE || request.asksInEveryMode) && mode === "never"
+            ? "ask"
+            : mode,
         mandatory: mandatoryInAnyRun,
         steerable:
           mode === "never" &&
@@ -470,7 +479,7 @@ export async function gateToolCall(
       result: refusal(
         "approval_denied",
         approvalResolved.decision === "deny"
-          ? `${name} is blocked in this space${blockingRuleSuffix(approvalResolved)}. Don't try it another way; tell the user it's blocked.`
+          ? `${name} is ${blockedBy(approvalResolved)}. Don't try it another way; tell the user it's blocked.`
           : approvalResolved.source === "stale_connection"
             ? "The MCP connection changed and needs fresh approval. This space is set to Never ask."
             : `${name} needs the owner's approval because it could have been asked for by someone else, and this space never asks. Don't retry; tell the user.`,
@@ -723,6 +732,7 @@ export async function gateToolCall(
     // A standing rule from this card would allow attachments without changing screen permissions.
     onceOnly: asksEveryTime || explicitApproval || attachesScreenshot,
     outgoingDraft: connectorTool?.outgoingDraft,
+    ability: askAbility(ctx.bot.id, approvalToolNames),
     allowOutgoingDraft:
       Boolean(connectorTool?.outgoingDraft || connectorTool?.batch?.outgoingDrafts) &&
       ctx.source.ownerStartedRun &&
@@ -816,8 +826,17 @@ export async function gateToolCall(
   return { call };
 }
 
-function blockingRuleSuffix(resolved: ReturnType<typeof resolveActionApprovalForTools>): string {
-  const labels = decisiveActionApprovalRules(resolved).map((rule) => {
+/** What blocks a call: the bot's ability set Off, or the saved rules of the account or Space. */
+function blockedBy(resolved: ReturnType<typeof resolveActionApprovalForTools>): string {
+  const decisive = decisiveActionApprovalRules(resolved);
+  const off = [...new Set(decisive.flatMap((rule) => (rule.ability ? [rule.ability] : [])))];
+  if (off.length === decisive.length && off.length > 0)
+    return `off for this bot (${off.map((label) => JSON.stringify(label)).join(", ")} is set to Off)`;
+  return `blocked in this space${blockingRuleSuffix(decisive.filter((rule) => !rule.ability))}`;
+}
+
+function blockingRuleSuffix(decisive: ReturnType<typeof decisiveActionApprovalRules>): string {
+  const labels = decisive.map((rule) => {
     const value = rule.matchValue.trim().replace(/\s+/g, " ");
     return JSON.stringify(
       approvalRuleLabel(

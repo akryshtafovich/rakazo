@@ -16,6 +16,7 @@ import {
   observeThreadChanges,
   pushSessionExpiresAt,
   rowSecurityWarning,
+  setBotAbility,
   timeZoneWarning,
   verifyContentKeys,
 } from "@rakazo/db";
@@ -156,6 +157,7 @@ export async function startServerFoundation(input: {
   const events = createThreadEvents(prisma, realtime, {
     analytics,
     runSecretWriter: createRunSecretWriter(secrets),
+    abilityWriter: setBotAbility,
   });
   return {
     prisma,

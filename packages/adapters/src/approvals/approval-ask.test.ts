@@ -17,6 +17,25 @@ describe("truncate", () => {
 });
 
 describe("buildApprovalAskBlock", () => {
+  it("names the ability a card is for, on a draft card too", () => {
+    const ability = {
+      botId: "bot-1",
+      actionId: "gmail.send",
+      label: "Send email",
+      appName: "Gmail",
+    };
+    const args = { recipient_email: "lena@example.test", subject: "Friday", body: "Hi" };
+    for (const allowOutgoingDraft of [false, true]) {
+      const block = buildApprovalAskBlock("effect-1", "GMAIL_SEND_EMAIL", args, [], {
+        ability,
+        outgoingDraft: composioOutgoingDraft("GMAIL_SEND_EMAIL"),
+        allowOutgoingDraft,
+      });
+      expect(block).toMatchObject({ kind: "ask", ability });
+      expect("outgoingDraft" in block).toBe(allowOutgoingDraft);
+    }
+  });
+
   const scopedBatch = {
     items: "calls",
     action: "path",

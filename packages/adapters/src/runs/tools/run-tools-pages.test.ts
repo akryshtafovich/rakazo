@@ -560,6 +560,7 @@ describe("saving a page's pictures", () => {
     Object.assign(run.trust, {
       searchResultUrls: new Set<string>(),
       loadTrustedSites: async () => new Set(trustedSites),
+      loadAbilityRules: async () => [],
       loadApprovalRules: async () => rules,
     });
     return ctx as never;

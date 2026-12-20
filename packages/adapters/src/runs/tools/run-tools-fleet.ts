@@ -22,6 +22,11 @@ import { uncertainEffectResult } from "../../approvals/approval-effect.js";
 import { updateChildBot } from "../../bots/child-bot-settings.js";
 import { archiveSpawnedBot, spawnBot } from "../../bots/child-bots.js";
 import {
+  AbilityChangesSchema,
+  applyOwnAbilityChanges,
+  ownAbilitiesReadout,
+} from "../../bots/own-bot-abilities.js";
+import {
   listDefaultVoices,
   prepareOwnBotSettings,
   readOwnBotSettings,
@@ -341,7 +346,26 @@ export const fleetTools: ToolHandlers = {
         }),
       );
     }
+    let abilities: Record<string, unknown> | undefined;
+    if (argumentGiven(args.abilities)) {
+      const changes = AbilityChangesSchema.safeParse(args.abilities);
+      if (!changes.success) return call.finish({ error: "abilities must be { action, level }." });
+      // Only the card a person approved may let the bot do more; see prepareOwnBotUpdate.
+      const applied = await applyOwnAbilityChanges(
+        deps.prisma,
+        { userId: run.userId, spaceId: run.spaceId },
+        bot.id,
+        changes.data,
+        call.nextApprovedTool === call.name && call.claimedEffect,
+      );
+      if ("error" in applied) return call.finish(applied);
+      ctx.trust.forgetApprovalRules();
+      abilities = applied.abilities;
+      const { abilities: _done, ...others } = args;
+      if (!Object.values(others).some(argumentGiven)) return call.finish({ ok: true, abilities });
+    }
     const {
+      abilities: _abilities,
       instructions,
       model,
       thinkingLevel,
@@ -397,11 +421,15 @@ export const fleetTools: ToolHandlers = {
       if (readOffset > 0 && readOffset >= live.instructions.length)
         return call.finish({ error: "instructions_offset is past the end of your instructions." });
       const settings = await readOwnBotSettings(modelDeps, run, live, readOffset);
-      return call.finish(
-        ignored && settings && typeof settings === "object" && !("error" in settings)
-          ? { ...settings, ignoredFields: ignored }
-          : settings,
-      );
+      if ("error" in settings) return call.finish(settings);
+      return call.finish({
+        ...settings,
+        // Like team chat rules, only a whole read lists them, never a page of instructions.
+        ...("instructionsLength" in settings
+          ? {}
+          : { abilities: await ownAbilitiesReadout(deps.prisma, bot.id) }),
+        ...(ignored ? { ignoredFields: ignored } : {}),
+      });
     }
     const settings = await prepareOwnBotSettings(
       modelDeps,
@@ -480,6 +508,7 @@ export const fleetTools: ToolHandlers = {
       ...(settings.data.voiceId !== undefined ? { voice: settings.data.voiceId ?? "default" } : {}),
       ...workSettings.patch,
       ...(argumentGiven(instructions) ? { instructions: "updated" } : {}),
+      ...(abilities ? { abilities } : {}),
     });
   },
   archive_bot: archiveBot,

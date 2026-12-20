@@ -7,7 +7,7 @@ export type AbilityLevel = z.infer<typeof AbilityLevelSchema>;
 
 export const AbilityActionId = z.string().min(1).max(80);
 
-export const BotAbilityActionSchema = z.object({
+const BotAbilityActionSchema = z.object({
   id: AbilityActionId,
   label: z.string(),
   effect: z.enum(["reads", "changes"]),
@@ -18,9 +18,8 @@ export const BotAbilityActionSchema = z.object({
   /** A Deny in the account or Space rules blocks it whatever the bot's level. */
   blockedByRule: z.boolean().optional(),
 });
-export type BotAbilityAction = z.infer<typeof BotAbilityActionSchema>;
 
-export const BotAbilityAppSchema = z.object({
+const BotAbilityAppSchema = z.object({
   id: z.string(),
   name: z.string(),
   actions: z.array(BotAbilityActionSchema),
@@ -59,3 +58,4 @@ export const AskAbilitySchema = z.object({
   label: z.string(),
   appName: z.string(),
 });
+export type AskAbility = z.infer<typeof AskAbilitySchema>;

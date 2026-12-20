@@ -15,5 +15,5 @@
   "packages/adapters/src/runtime/scripted-runtime.ts": 68,
   "packages/auth/src/index.ts": 291,
   "packages/core/src/node/desktop-runtime.ts": 253,
-  "packages/db/src/threads/events.ts": 151
+  "packages/db/src/threads/events.ts": 147
 }

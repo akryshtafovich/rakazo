@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PrismaClient } from "../database/client.js";
 import { createDb } from "../database/client.js";
 import { runAsSystem, runAsTenant } from "../database/row-security.js";
+import { answerRunInput } from "../threads/thread-ask.js";
 import { botAbilityApprovalRules, readBotAbilities, setBotAbility } from "./bot-abilities.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -15,6 +16,7 @@ describePostgres("bot abilities (PostgreSQL)", () => {
     ownerId: `abilities-owner-${suffix}`,
     memberId: `abilities-member-${suffix}`,
     botId: `abilities-bot-${suffix}`,
+    threadId: `abilities-thread-${suffix}`,
   };
   const owner = { spaceId: ids.spaceId, userId: ids.ownerId };
   const member = { spaceId: ids.spaceId, userId: ids.memberId };
@@ -77,6 +79,9 @@ describePostgres("bot abilities (PostgreSQL)", () => {
           spaceRole: "user",
           disabledBuiltinTools: ["web_search", "web_fetch", "browser_navigate", "browser_snapshot"],
         },
+      });
+      await prisma.thread.create({
+        data: { id: ids.threadId, spaceId: ids.spaceId, userId: ids.ownerId, botId: ids.botId },
       });
       await prisma.connection.create({
         data: {
@@ -186,5 +191,166 @@ describePostgres("bot abilities (PostgreSQL)", () => {
     );
     expect(on.disabledBuiltinTools).not.toContain("web_fetch");
     expect(on.disabledBuiltinTools).toContain("shell");
+  });
+
+  it("lets a bot make itself stricter, never looser without a person's approval", async () => {
+    const set = (level: "off" | "ask" | "allow", mayLoosen: boolean) =>
+      transact(owner, (tx) =>
+        setBotAbility(tx, owner, { botId: ids.botId, actionId: "gmail.delete", level }, mayLoosen),
+      );
+    await expect(set("off", false)).resolves.toMatchObject({ previousLevel: "ask" });
+    await expect(set("ask", false)).rejects.toThrow("needs the owner's approval");
+    expect((await levelOf(owner, "gmail.delete"))?.level).toBe("off");
+    await expect(set("ask", true)).resolves.toMatchObject({ previousLevel: "off" });
+  });
+
+  describe("answering an approval card", () => {
+    let count = 0;
+    /** A run waiting on a Send email card, as the gate leaves it. */
+    const draft = {
+      source: "Gmail",
+      keys: { to: "recipient_email", subject: "subject", body: "body" },
+      values: { kind: "email", to: "lena@example.test", subject: "Friday", body: "Hi" },
+    };
+    async function waitingCard(actions: string[], withDraft = false) {
+      count += 1;
+      const runId = `abilities-run-${suffix}-${count}`;
+      const effectId = `abilities-effect-${suffix}-${count}`;
+      const messageId = `abilities-message-${suffix}-${count}`;
+      await runAsSystem("test fixture", async () => {
+        const task = await prisma.task.create({
+          data: {
+            spaceId: ids.spaceId,
+            botId: ids.botId,
+            threadId: ids.threadId,
+            userId: ids.ownerId,
+            prompt: "Reply to Lena",
+            status: "running",
+          },
+        });
+        await prisma.run.create({
+          data: {
+            id: runId,
+            spaceId: ids.spaceId,
+            botId: ids.botId,
+            threadId: ids.threadId,
+            taskId: task.id,
+            userId: ids.ownerId,
+            status: "waiting_input",
+            trigger: "user",
+          },
+        });
+        await prisma.externalEffect.create({
+          data: {
+            id: effectId,
+            spaceId: ids.spaceId,
+            runId,
+            kind: "GMAIL_SEND_EMAIL",
+            idempotencyKey: `abilities-key-${suffix}-${count}`,
+            status: "intended",
+            request: { recipient_email: "lena@example.test", subject: "Friday", body: "Hi" },
+          },
+        });
+        await prisma.message.create({
+          data: {
+            id: messageId,
+            threadId: ids.threadId,
+            runId,
+            seq: 1000 + count,
+            role: "bot",
+            blocks: [
+              {
+                kind: "ask",
+                text: "Allow Gmail send email?",
+                approvalEffectId: effectId,
+                ability: {
+                  botId: ids.botId,
+                  actionId: "gmail.send",
+                  label: "Send email",
+                  appName: "Gmail",
+                },
+                ...(withDraft ? { outgoingDraft: draft } : {}),
+                status: "pending",
+                actions: actions.map((id) => ({ id, label: id })),
+              },
+            ],
+          },
+        });
+      });
+      const answer = (input: Partial<Parameters<typeof answerRunInput>[1]>) =>
+        runAsTenant(owner, () =>
+          answerRunInput(
+            prisma,
+            {
+              spaceId: ids.spaceId,
+              threadId: ids.threadId,
+              runId,
+              messageId,
+              answeredByUserId: ids.ownerId,
+              answer: "allow",
+              ...input,
+            },
+            undefined,
+            { abilityWriter: setBotAbility },
+          ),
+        );
+      const effect = () =>
+        runAsSystem("read", () =>
+          prisma.externalEffect.findUniqueOrThrow({ where: { id: effectId } }),
+        );
+      return { answer, effect };
+    }
+
+    it("hands a refusal reason to the bot with the denial", async () => {
+      const card = await waitingCard(["allow", "deny"]);
+      await expect(card.answer({ answer: "allow", reason: "Not yet" })).resolves.toBe(false);
+      await expect(card.answer({ answer: "deny", reason: "Wait until Monday" })).resolves.toBe(
+        true,
+      );
+      const effect = await card.effect();
+      expect(effect.status).toBe("denied");
+      expect(effect.result).toMatchObject({ refusalReason: "Wait until Monday" });
+    });
+
+    it("allows the action for this bot on always, and returns what Undo needs", async () => {
+      await transact(owner, (tx) =>
+        setBotAbility(tx, owner, { botId: ids.botId, actionId: "gmail.send", level: "ask" }),
+      );
+      // A card with no "always" action still takes it for the bot, since it names the ability.
+      const card = await waitingCard(["allow", "deny"]);
+      await expect(card.answer({ answer: "always", alwaysFor: "bot" })).resolves.toEqual({
+        ability: { botId: ids.botId, actionId: "gmail.send", level: "allow", previousLevel: "ask" },
+      });
+      expect((await card.effect()).status).toBe("approved");
+      expect((await levelOf(owner, "gmail.send"))?.level).toBe("allow");
+      const accountRules = await runAsSystem("read", () =>
+        prisma.userActionApprovalRule.count({ where: { userId: ids.ownerId } }),
+      );
+      expect(accountRules).toBe(0);
+    });
+
+    it("sends the draft as the person edited it", async () => {
+      const card = await waitingCard(["allow", "deny"], true);
+      const edited = { ...draft.values, kind: "email" as const, body: "Hi Lena, 14:00 works." };
+      await expect(card.answer({ answer: "allow", edited })).resolves.toBe(true);
+      const effect = await card.effect();
+      expect(effect.status).toBe("approved");
+      expect(effect.request).toMatchObject({ body: "Hi Lena, 14:00 works.", subject: "Friday" });
+    });
+
+    it("keeps the account-wide always for older apps", async () => {
+      const card = await waitingCard(["allow", "always", "deny"]);
+      await expect(card.answer({ answer: "always" })).resolves.toBe(true);
+      const rules = await runAsSystem("read", () =>
+        prisma.userActionApprovalRule.findMany({ where: { userId: ids.ownerId } }),
+      );
+      expect(rules).toEqual([
+        expect.objectContaining({
+          effect: "always_allow",
+          matchKind: "tool",
+          matchValue: "GMAIL_SEND_EMAIL",
+        }),
+      ]);
+    });
   });
 });

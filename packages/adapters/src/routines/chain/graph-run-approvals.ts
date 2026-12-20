@@ -80,5 +80,5 @@ export async function answerHeldRoutineAction(
     answer: held.yes ? "allow" : "deny",
   });
   if (answered) await wakeRun(deps.jobs, held.runId);
-  return answered;
+  return Boolean(answered);
 }

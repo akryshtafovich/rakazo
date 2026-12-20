@@ -8,6 +8,7 @@ import {
   abilityLevel,
   ClientError,
   isBuiltinAbility,
+  loosensAbility,
   resolveActionApprovalDetail,
 } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "../database/client.js";
@@ -32,7 +33,7 @@ const editSelect = {
 } as const;
 
 /** The levels chosen for a bot, by action id. Unknown actions and levels are skipped. */
-export async function chosenAbilityLevels(
+async function chosenAbilityLevels(
   db: Pick<PrismaClient, "botAbilityRule">,
   botId: string,
 ): Promise<Map<string, AbilityLevel>> {
@@ -45,8 +46,26 @@ export async function chosenAbilityLevels(
   return levels;
 }
 
+/** Every catalog action's current level for a bot, chosen or default. */
+export async function botAbilityLevels(
+  db: Pick<PrismaClient, "bot" | "botAbilityRule">,
+  botId: string,
+): Promise<Map<string, AbilityLevel>> {
+  const [bot, chosen] = await Promise.all([
+    db.bot.findUniqueOrThrow({ where: { id: botId }, select: { disabledBuiltinTools: true } }),
+    chosenAbilityLevels(db, botId),
+  ]);
+  const disabled = disabledBuiltinToolSet(bot.disabledBuiltinTools);
+  return new Map(
+    ABILITY_CATALOG.flatMap((app) => app.actions).map((action) => [
+      action.id,
+      abilityLevel(action, chosen.get(action.id), disabled).level,
+    ]),
+  );
+}
+
 /** Whether `actor` may change this bot's settings, as Settings checks it. */
-async function mayEditBot(
+export async function mayEditBot(
   db: Db,
   actor: Scope,
   bot: Parameters<typeof assertCanChangeBot>[2],
@@ -136,12 +155,15 @@ export async function readBotAbilities(
 /**
  * Sets one action's level for a bot, for someone who may edit it. A built-in action's Off is the
  * bot's disabled built-ins, which older releases and the tool list read; leaving Off turns them
- * back on. Runs in the caller's transaction when given one.
+ * back on. The row lock makes the check against the current level and the write one step. Runs in
+ * the caller's transaction when given one.
  */
 export async function setBotAbility(
   db: Db,
   actor: Scope,
   input: { botId: string; actionId: string; level: AbilityLevel },
+  /** False for a bot changing itself without a person's approval: only stricter applies. */
+  mayLoosen = true,
 ): Promise<BotAbilityChange> {
   const found = abilityAction(input.actionId);
   if (!found) throw new ClientError("BAD_REQUEST", "Unknown ability.");
@@ -159,6 +181,11 @@ export async function setBotAbility(
   const disabled = disabledBuiltinToolSet(bot.disabledBuiltinTools);
   const chosen = AbilityLevelSchema.safeParse(row?.level).data;
   const previousLevel = abilityLevel(action, chosen, disabled).level;
+  if (!mayLoosen && loosensAbility(previousLevel, input.level))
+    throw new ClientError(
+      "FORBIDDEN",
+      "Letting you do more needs the owner's approval. Ask with update_bot and abilities only.",
+    );
   if (isBuiltinAbility(action)) {
     const next = new Set(disabled);
     for (const tool of action.tools) {

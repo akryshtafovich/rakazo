@@ -204,6 +204,9 @@ export function threadsRoutes(ctx: RouterContext) {
         username: input.username,
         remember: input.remember,
         dismiss: input.dismiss,
+        reason: input.reason,
+        edited: input.edited,
+        alwaysFor: input.alwaysFor,
       })
       .catch((error: unknown) => {
         if (error instanceof AnswerTooLongError)
@@ -223,7 +226,10 @@ export function threadsRoutes(ctx: RouterContext) {
       });
     }
     await wakeRun(deps.jobs, input.runId);
-    return { ok: true as const };
+    return {
+      ok: true as const,
+      ...(typeof answered === "object" ? { ability: answered.ability } : {}),
+    };
   };
   return {
     threads: {

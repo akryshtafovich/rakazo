@@ -28,6 +28,7 @@ import {
 import type { ComputerMode, PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
   appendEventInTransaction,
+  botAbilityApprovalRules,
   createThreadMessageInTransaction,
   isPrivateBot,
   JsonColumnMismatchError,
@@ -602,10 +603,13 @@ async function readTool(
       ctx.connectedConnections?.map((row) => row.externalId),
     ),
     readOnly: declaredRead(resolved.tool),
-    rules: (await listApprovalRules(deps.prisma, {
-      userId: routine.userId,
-      spaceId: routine.spaceId,
-    })) as ActionApprovalRule[],
+    rules: [
+      ...((await listApprovalRules(deps.prisma, {
+        userId: routine.userId,
+        spaceId: routine.spaceId,
+      })) as ActionApprovalRule[]),
+      ...(await botAbilityApprovalRules(deps.prisma, routine)),
+    ],
   });
   if (refusal) throw new RoutineWatchError(refusal);
   let data: unknown;

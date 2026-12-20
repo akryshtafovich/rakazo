@@ -19,6 +19,7 @@ import {
 } from "../../approvals/approval-effect.js";
 import { prepareAgentConnectionResponse } from "../../bots/agent-connections.js";
 import { childSettingsGiven, prepareChildBotUpdate } from "../../bots/child-bot-settings.js";
+import { prepareOwnAbilityChanges } from "../../bots/own-bot-abilities.js";
 import { listDefaultVoices } from "../../bots/own-bot-settings.js";
 import {
   argumentGiven,
@@ -108,6 +109,8 @@ export interface ToolRequest {
   ignoresAllowRules: boolean;
   /** A routine action the owner marked Ask first: a person approves it in Ask and Auto. */
   ownerAsksFirst?: boolean;
+  /** Lets the bot do more: a person approves it in every approval mode, Never ask included. */
+  asksInEveryMode?: boolean;
   /** This page tool call completes a purchase, which a person approves each time. */
   purchase: PurchaseApproval | undefined;
   /** This page tool call types a saved card into a checkout, which a person approves each time. */
@@ -842,6 +845,8 @@ const OWNER_SETTINGS = ["model", "thinkingLevel", "voice", "readAloud", ...BOT_S
  */
 const OWN_FIELDS = new Set([
   ...OWNER_SETTINGS,
+  // Only ever stricter at once; anything looser waits on the owner's card.
+  "abilities",
   "name",
   "description",
   "instructions",
@@ -869,7 +874,9 @@ async function prepareOwnBotUpdate(
   const { executionId, nextApprovedTool } = request;
   if (nextApprovedTool === "update_bot") {
     // The approved replay runs the stored request.
-    request.heldForApproval = typeof request.args.previousInstructions === "string";
+    const abilities = argumentGiven(request.args.abilities);
+    request.heldForApproval = typeof request.args.previousInstructions === "string" || abilities;
+    if (abilities) request.asksInEveryMode = true;
     return undefined;
   }
   const { previousInstructions: _previous, reason: _reason, ...given } = request.args;
@@ -922,6 +929,11 @@ async function prepareOwnBotUpdate(
       "team_chat_rules_contain_credentials",
       "teamChatRules cannot contain credentials.",
     );
+  if (argumentGiven(args.abilities)) {
+    const prepared = await prepareOwnAbilityChanges(ctx, request, args);
+    if (prepared) return prepared === "held" ? undefined : prepared;
+    if (!Object.values(request.args).some(argumentGiven)) return undefined;
+  }
   // Shared memory widens what this bot reads, so only the owner grants it.
   if (args.memoryScope === "shared")
     return refusal("owner_only_settings", "Only the owner can share your memory, in Settings.");
