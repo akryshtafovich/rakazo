@@ -22,6 +22,7 @@ import {
   ModelLockedError,
   readSpacePolicy,
   storedMessageBlocks,
+  withBotChangeRecord,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import type { FleetCardSummary } from "../approvals/approval-ask.js";
@@ -98,6 +99,11 @@ export type FleetRun = {
   threadId: string;
   runId: string;
 };
+
+/** A change a bot makes to another bot it manages, recorded as made in chat. */
+export function fleetChange(run: FleetRun) {
+  return { source: "chat" as const, threadId: run.threadId, runId: run.runId, userId: run.userId };
+}
 
 export type FleetDeps = {
   prisma: PrismaClient;
@@ -429,6 +435,7 @@ export async function setChildInstructions(
       botId: child.id,
       emitBotUpdated: true,
       actor: actorOf(run),
+      change: fleetChange(run),
       data: { instructions },
       expectedInstructions: current.instructions,
       reason: `Updated by ${singleLine(caller?.name ?? "a bot")}`,
@@ -509,6 +516,7 @@ export async function setChildBotModel(
       botId: child.id,
       emitBotUpdated: true,
       actor: actorOf(run),
+      change: fleetChange(run),
       expectedSettings: {
         modelProvider: child.modelProvider,
         modelId: child.modelId,
@@ -719,18 +727,33 @@ export async function updateOwnBotFromTool(
         "Provide at least one of name, description, notifyOnFinish, color, artifact_id, or use_attached_image.",
     };
   }
-  const updated = await deps.prisma.bot.update({
-    where: { id: bot.id },
-    data: patch,
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      color: true,
-      notifyOnFinish: true,
-      dailyCheckIns: true,
-    },
-  });
+  const updated = await deps.prisma.$transaction((tx) =>
+    withBotChangeRecord(
+      tx,
+      {
+        source: "chat",
+        spaceId: run.spaceId,
+        botId: bot.id,
+        messageId: run.sourceMessageId,
+        threadId,
+        runId: run.id,
+        userId: run.userId,
+      },
+      () =>
+        tx.bot.update({
+          where: { id: bot.id },
+          data: patch,
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            color: true,
+            notifyOnFinish: true,
+            dailyCheckIns: true,
+          },
+        }),
+    ),
+  );
   try {
     await deps.events.append({
       spaceId: run.spaceId,

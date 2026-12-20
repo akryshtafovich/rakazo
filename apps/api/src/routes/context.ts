@@ -40,6 +40,7 @@ import {
   providerCatalogCache,
   providerLiveCatalogsForSpace,
   runsOnHostedCredits,
+  sandboxKindCapabilities,
   savedCatalogSelections,
   scriptedCatalogEntry,
   spaceCanRunCatalogModel,
@@ -133,6 +134,7 @@ export function createRouterContext(deps: RouterDeps) {
   const repos = createRepos(deps.prisma, {
     phoneCallsEnabled: deps.env?.phoneCallsEnabled,
     phoneCallRingSeconds: deps.env?.phoneCallRingSeconds,
+    runsOnUserMachine: (kind) => sandboxKindCapabilities(kind).runsOnUserMachine,
   });
   const onboardingDeps = {
     prisma: deps.prisma,

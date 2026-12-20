@@ -371,7 +371,11 @@ export async function gateToolCall(
   const gated = requiresApprovalByDefault || reviewOnly;
   // In Ask and Auto these ask a person every time, whatever started the run.
   const mandatoryInAnyRun =
-    paying || unattendedWatch || explicitApproval || request.ownerAsksFirst === true;
+    paying ||
+    unattendedWatch ||
+    explicitApproval ||
+    request.ownerAsksFirst === true ||
+    request.personAnswers === true;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked
   // for does not skip them; they still go through the approval mode.
   const ignoresAllowRules = routineWrittenAfterOutside || request.ignoresAllowRules;
@@ -449,7 +453,10 @@ export async function gateToolCall(
     : planActionGate({
         resolved: approvalResolved,
         // A suggested rule changes what the owner approves, so it waits for them even in Never ask.
-        mode: name === SUGGEST_APPROVAL_RULE && mode === "never" ? "ask" : mode,
+        mode:
+          (name === SUGGEST_APPROVAL_RULE || request.personAnswers) && mode === "never"
+            ? "ask"
+            : mode,
         mandatory: mandatoryInAnyRun,
         steerable:
           mode === "never" &&

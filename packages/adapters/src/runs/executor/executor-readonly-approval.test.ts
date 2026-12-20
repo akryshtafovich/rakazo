@@ -549,7 +549,7 @@ function fixture({
       findUnique: vi.fn(async () => null),
       updateMany: vi.fn(async () => ({ count: 0 })),
     },
-    chatGroup: { findMany: vi.fn(async () => []) },
+    chatGroup: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
     botEmailAddress: { findUnique: vi.fn(async () => (inbox ? { name: "assistant" } : null)) },
     botSection: { findMany: vi.fn(async () => []) },
     vaultCredential: { findMany: vi.fn(async () => []) },
@@ -2205,81 +2205,40 @@ describe("own instructions through update_bot", () => {
     reviewMock.mockResolvedValue({ decision: "pass", reason: "Asked for", model: "mock" });
   });
   it.each(["user", "created", "routine"])(
-    "sets instructions without a card once Auto Review passes them in a %s run",
+    "only proposes instructions in a %s run, and sets them once the owner presses Update",
     async (trigger) => {
       const f = emptyBot({ trigger, autoReview: true });
       await f.run();
-      expect(reviewMock).toHaveBeenCalledWith(
-        expect.objectContaining({ toolName: "update_bot" }),
-        expect.anything(),
-      );
-      expect(f.pauseRunForInput).not.toHaveBeenCalled();
-      expect(f.results).toEqual([updated]);
+      // Neither Auto Review nor a rule decides instructions: text the run read may have written them.
+      expect(reviewMock).not.toHaveBeenCalled();
+      expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+      expect(f.instructionState.instructions).toBe("");
+      f.effects[0]!.status = "approved";
+      await f.run();
       expect(f.instructionState.instructions).toBe(first);
       expect(f.instructionState.instructionHistory).toHaveLength(1);
     },
   );
-  it("judges a new bot's first instructions on its intro run's own prompt", async () => {
-    const f = emptyBot({ trigger: "created", autoReview: true, prompt: "You were just created." });
-    await f.run();
-    expect(reviewMock.mock.calls[0]?.[0]).toMatchObject({ userTask: "You were just created." });
-  });
-  it("sets them after outside content entered the run, once Auto Review passes them", async () => {
-    const f = emptyBot({ autoReview: true });
-    f.claimedOutsideSteering(true);
-    await f.run();
-    expect(f.pauseRunForInput).not.toHaveBeenCalled();
-    expect(f.instructionState.instructions).toBe(first);
-  });
-  it("replaces existing instructions, keeping the old text in history", async () => {
+  it("replaces existing instructions once approved, keeping the old text in history", async () => {
     const f = fixture({ name: "update_bot", builtin: true, autoReview: true });
     f.setCalls([{ args: { instructions: first }, executionId: "call-1" }]);
     await f.run();
-    // A short text is reviewed whole, beside the text it replaces.
-    expect(reviewMock.mock.calls[0]?.[0].args).toEqual({
-      ...held,
-      previousInstructionsFromBaseline: true,
-    });
-    expect(f.results).toEqual([updated]);
+    expect(f.effects[0]).toMatchObject({ status: "intended", request: held });
+    f.effects[0]!.status = "approved";
+    await f.run();
     expect(f.instructionState.instructions).toBe(first);
     expect(f.instructionState.instructionHistory).toEqual([
       expect.objectContaining({ instructions: "Draft only", reason: "Set in chat" }),
     ]);
     expect(f.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 20_000 });
   });
-  it("shows Auto Review only the changed lines of long instructions", async () => {
-    const f = fixture({ name: "update_bot", builtin: true, autoReview: true });
-    const kept = Array.from({ length: 40 }, (_, i) => `Rule ${i + 1}: keep drafts short.`);
-    f.instructionState.instructions = kept.join("\n");
-    const next = [...kept, "Ask before sending."].join("\n");
-    f.setCalls([{ args: { instructions: next }, executionId: "call-1" }]);
-    await f.run();
-    expect(reviewMock.mock.calls[0]?.[0].args).toEqual({
-      reason: "Set in chat",
-      instructions: {
-        changes:
-          "… 38 unchanged lines\n  Rule 39: keep drafts short.\n  Rule 40: keep drafts short.\n+ Ask before sending.",
-      },
-    });
-    expect(f.instructionState.instructions).toBe(next);
-  });
-  it("sets them after a profile edit earlier in the run", async () => {
-    const f = emptyBot({ autoReview: true });
-    f.setCalls([
-      { args: { description: "Drafts replies" }, executionId: "call-1" },
-      { args: { instructions: first }, executionId: "call-2" },
-    ]);
-    await f.run();
-    expect(f.results.at(-1)).toEqual(updated);
-    expect(f.instructionState.instructions).toBe(first);
-  });
-  it("follows an always-allow rule for update_bot", async () => {
+  it("asks even when an always-allow rule covers update_bot", async () => {
     const f = emptyBot({
       rules: [{ effect: "always_allow", matchKind: "tool", matchValue: "update_bot" }],
     });
     await f.run();
-    expect(f.pauseRunForInput).not.toHaveBeenCalled();
-    expect(f.instructionState.instructions).toBe(first);
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(f.instructionState.instructions).toBe("");
   });
   type ApplyRow = Parameters<typeof fixture>[0] & { outside?: boolean };
   it.each([
@@ -2290,14 +2249,14 @@ describe("own instructions through update_bot", () => {
       { skipApprovals: true, outside: true, trigger: "bot_message" },
     ],
   ] satisfies [string, ApplyRow][])(
-    "applies a change directly under %s",
+    "applies nothing until a person answers under %s",
     async (_case, { outside, ...options }: ApplyRow) => {
       const f = fixture({ name: "update_bot", builtin: true, ...options });
       if (outside) f.claimedOutsideSteering(true);
       f.setCalls([{ args: { instructions: first }, executionId: "call-1" }]);
       await f.run();
-      expect(f.pauseRunForInput).not.toHaveBeenCalled();
-      expect(f.instructionState.instructions).toBe(first);
+      expect(f.instructionState.instructions).toBe("Draft only");
+      expect(f.instructionState.instructionHistory).toHaveLength(0);
     },
   );
   it("asks the owner when the space asks before actions", async () => {
@@ -2337,38 +2296,6 @@ describe("own instructions through update_bot", () => {
     });
     expect(f.instructionState.instructionHistory).toHaveLength(0);
   });
-  it("refuses to overwrite instructions changed after the attempt started", async () => {
-    const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
-    f.setCalls([{ args: { instructions: first }, executionId: "call-1" }]);
-    f.overwriteInstructionsAfterAttemptStart("Imported profile");
-    await f.run();
-    expect(f.results).toEqual([
-      {
-        error: expect.stringContaining(
-          "Instructions changed since this run started, so your instructions were not saved",
-        ),
-      },
-    ]);
-    expect(f.instructionState.instructions).toBe("Imported profile");
-    expect(f.instructionState.instructionHistory).toHaveLength(0);
-  });
-  it("refuses a rewrite after re-reading the changed instructions in the same run", async () => {
-    const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
-    f.setCalls([
-      { args: { instructions: first }, executionId: "call-1" },
-      { args: {}, executionId: "call-2" },
-      { args: { instructions: "Rewritten from the import" }, executionId: "call-3" },
-    ]);
-    f.overwriteInstructionsAfterAttemptStart("Imported profile");
-    await f.run();
-    expect(f.results[0]).toMatchObject({ error: expect.stringContaining("Instructions changed") });
-    expect(f.results[1]).toMatchObject({ instructions: "Imported profile" });
-    expect(f.results[2]).toMatchObject({
-      error: expect.stringContaining("send their request again"),
-    });
-    expect(f.instructionState.instructions).toBe("Imported profile");
-    expect(f.instructionState.instructionHistory).toHaveLength(0);
-  });
   it("does not rebase a write on a read no model generation has seen yet", async () => {
     const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
     f.setCalls([
@@ -2378,9 +2305,9 @@ describe("own instructions through update_bot", () => {
     f.overwriteInstructionsAfterAttemptStart("Imported profile");
     await f.run();
     expect(f.results[0]).toMatchObject({ instructions: "Imported profile" });
-    expect(f.results[1]).toEqual({ error: expect.stringContaining("Instructions changed") });
+    // The proposal keeps the text the model worked from, so approving it conflicts.
+    expect(f.effects.at(-1)).toMatchObject({ request: { previousInstructions: "Draft only" } });
     expect(f.instructionState.instructions).toBe("Imported profile");
-    expect(f.instructionState.instructionHistory).toHaveLength(0);
   });
   it("does not rebase the parent's write on a helper's settings read", async () => {
     const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
@@ -2391,9 +2318,9 @@ describe("own instructions through update_bot", () => {
     f.overwriteInstructionsAfterAttemptStart("Imported profile");
     await f.run();
     expect(f.results[0]).toMatchObject({ instructions: "Imported profile" });
-    expect(f.results[1]).toEqual({ error: expect.stringContaining("Instructions changed") });
+    // The proposal keeps the text the model worked from, so approving it conflicts.
+    expect(f.effects.at(-1)).toMatchObject({ request: { previousInstructions: "Draft only" } });
     expect(f.instructionState.instructions).toBe("Imported profile");
-    expect(f.instructionState.instructionHistory).toHaveLength(0);
   });
   it("reads long instructions in pages the model can follow to the end", async () => {
     const long = "Keep receipts for every claim. ".repeat(650);
@@ -2447,20 +2374,6 @@ describe("own instructions through update_bot", () => {
       { error: "instructions_offset is past the end of your instructions." },
     ]);
     expect(f.instructionState.instructions).toBe(long);
-  });
-  it("applies a second instruction change later in the same run", async () => {
-    const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
-    f.setCalls([
-      { args: { instructions: "First rewrite" }, executionId: "call-1" },
-      { args: { instructions: "Second rewrite" }, executionId: "call-2" },
-    ]);
-    await f.run();
-    expect(f.results).toEqual([
-      { ok: true, instructions: "updated" },
-      { ok: true, instructions: "updated" },
-    ]);
-    expect(f.instructionState.instructions).toBe("Second rewrite");
-    expect(f.instructionState.instructionHistory).toHaveLength(2);
   });
   it("refuses at approval a proposal an import made stale after the attempt started", async () => {
     const f = fixture({ name: "update_bot", builtin: true, trigger: "routine" });
@@ -2568,6 +2481,8 @@ describe("own instructions through update_bot", () => {
     ] as never);
     f.setCalls([{ args: { instructions: "Updated by the current owner" }, executionId: "call-1" }]);
     await f.run();
+    f.effects.at(-1)!.status = "approved";
+    await f.run();
 
     expect(f.instructionState.instructions).toBe("Updated by the current owner");
   });
@@ -2597,6 +2512,8 @@ describe("own instructions through update_bot", () => {
       existingSharedMemory: "A previously saved finding",
     });
     f.setCalls([{ args: { instructions: "Updated by the current owner" }, executionId: "call-1" }]);
+    await f.run();
+    f.effects.at(-1)!.status = "approved";
     await f.run();
 
     expect(f.instructionState.instructions).toBe("Updated by the current owner");
@@ -2729,15 +2646,15 @@ describe("own instructions through update_bot", () => {
     expect(f.instructionState.instructions).toBe(first);
     expect(f.results.at(-1)).toEqual({ ok: true, saved: ["name", "instructions"] });
   });
-  it("applies other fields and instructions from one call when the owner skips approvals", async () => {
+  it("saves other fields at once under Never ask and still holds the instructions", async () => {
     const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
     f.setCalls([{ args: { name: "Scout", instructions: first }, executionId: "call-1" }]);
     await f.run();
-    expect(f.pauseRunForInput).not.toHaveBeenCalled();
-    expect(f.instructionState.instructions).toBe(first);
-    expect(f.results).toEqual([
-      expect.objectContaining({ ok: true, name: "Scout", saved: ["name", "instructions"] }),
-    ]);
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(f.instructionState.instructions).toBe("Draft only");
+    expect(f.prisma.bot.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ name: "Scout" }) }),
+    );
   });
   it("saves the other fields when the instructions are refused", async () => {
     const f = fixture({ name: "update_bot", builtin: true, trigger: "routine" });
@@ -2763,17 +2680,11 @@ describe("own instructions through update_bot", () => {
       },
     ]);
     await f.run();
-    expect(f.results).toEqual([
+    f.effects.at(-1)!.status = "approved";
+    await f.run();
+    expect(f.results.slice(-1)).toEqual([
       expect.objectContaining({ ok: true, saved: ["name", "instructions"] }),
     ]);
-  });
-  it("does not report a repeated current value as saved", async () => {
-    const f = fixture({ name: "update_bot", builtin: true, skipApprovals: true });
-    Object.assign(f.liveBot, { name: "Assistant" });
-    f.setCalls([{ args: { name: "Assistant", instructions: first }, executionId: "call-1" }]);
-    await f.run();
-    expect(f.results).toEqual([expect.objectContaining({ ok: true, saved: ["instructions"] })]);
-    expect(f.instructionState.instructions).toBe(first);
   });
   it("ignores a previous text the model sends", async () => {
     const f = fixture({ name: "update_bot", builtin: true, autoReview: true });
@@ -2784,7 +2695,10 @@ describe("own instructions through update_bot", () => {
       },
     ]);
     await f.run();
-    expect(f.results).toEqual([updated]);
+    expect(f.effects.at(-1)).toMatchObject({ request: held });
+    f.effects.at(-1)!.status = "approved";
+    await f.run();
+    expect(f.results.at(-1)).toEqual(updated);
     expect(f.instructionState.instructionHistory).toEqual([
       expect.objectContaining({ instructions: "Draft only", reason: "Set in chat" }),
     ]);

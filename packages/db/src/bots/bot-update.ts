@@ -5,6 +5,8 @@ import type { Bot, Prisma, PrismaClient } from "../database/client.js";
 import { currentDbContext, runAsSystemInTransaction } from "../database/row-security.js";
 import { refuseLockedModelChange } from "../spaces/space-policy.js";
 import { appendEventInTransaction, THREAD_LOCK_TRANSACTION_OPTIONS } from "../threads/events.js";
+import type { BotChangeSource } from "./bot-changes.js";
+import { withBotChangeRecord } from "./bot-changes.js";
 import { writeBotInstructions } from "./bot-instructions.js";
 import { assertBotIdleForModeSwitch, assertCanChangeLockedBot } from "./member-threads.js";
 
@@ -40,8 +42,18 @@ export async function commitBotUpdate(
         | "avatarSet"
         | "avatarSetPinned"
         | "color"
+        | "name"
+        | "description"
+        | "notifyOnFinish"
+        | "dailyCheckIns"
+        | "replyMode"
+        | "teamChatAmbientEnabled"
+        | "teamChatRules"
+        | "memoryScope"
       >
     >;
+    /** Records what the write changed, and where it came from. */
+    change?: BotChangeSource;
     /**
      * Write only while the owner's default avatar set still equals this value, read
      * under FOR SHARE before the thread lock. A newer save of the default either
@@ -103,12 +115,17 @@ export async function commitBotUpdate(
         data: options.data,
         select: { id: true, name: true, description: true },
       });
-    const { actor } = options;
-    if (!actor && !setsModel) return write(options.prisma);
+    const { actor, change } = options;
+    if (!actor && !setsModel && !change) return write(options.prisma);
     return options.prisma.$transaction(async (tx) => {
       if (actor) await assertCanChangeLockedBot(tx, actor, options.botId);
       if (setsModel) await refuseLockedModel(tx);
-      return write(tx);
+      if (!change) return write(tx);
+      return withBotChangeRecord(
+        tx,
+        { ...change, spaceId: options.spaceId, botId: options.botId },
+        () => write(tx),
+      );
     });
   }
 
@@ -155,20 +172,29 @@ export async function commitBotUpdate(
       afterModeSwitch = await options.onModeSwitch?.(tx);
     }
     await refuseLockedModel(tx);
-    if (typeof instructions === "string" || options.instructionRestore) {
-      await writeBotInstructions(tx, {
-        botId: options.botId,
-        instructions,
-        reason: options.instructionRestore ? "Restore" : (options.reason ?? "Manual edit"),
-        expectedInstructions: options.expectedInstructions,
-        ...options.instructionRestore,
+    const write = async () => {
+      if (typeof instructions === "string" || options.instructionRestore) {
+        await writeBotInstructions(tx, {
+          botId: options.botId,
+          instructions,
+          reason: options.instructionRestore ? "Restore" : (options.reason ?? "Manual edit"),
+          expectedInstructions: options.expectedInstructions,
+          ...options.instructionRestore,
+        });
+      }
+      return tx.bot.update({
+        where,
+        data,
+        select: { id: true, name: true, description: true, userId: true },
       });
-    }
-    const { userId: ownerId, ...updated } = await tx.bot.update({
-      where,
-      data,
-      select: { id: true, name: true, description: true, userId: true },
-    });
+    };
+    const { userId: ownerId, ...updated } = options.change
+      ? await withBotChangeRecord(
+          tx,
+          { ...options.change, spaceId: options.spaceId, botId: options.botId },
+          write,
+        )
+      : await write();
     // A shared bot's chat reaches only its owner's chat app, so members' links end with their
     // private chats.
     if (data.conversationMode === "shared") {
