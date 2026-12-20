@@ -117,15 +117,20 @@ Condition's Yes before its No, and save the positions.
 - **THEN** Start is on top, the two steps side by side under it, and the third under both
 
 ### Requirement: A routine without usable positions opens tidied
-A routine whose positions were never saved, or whose saved positions put a step that a line enters
-less than one step's height below the step the line leaves (a layout from the old left-to-right
-canvas), SHALL open tidied. The tidied positions SHALL be saved only once the owner moves a step or
-tidies up.
+A routine whose positions were never saved, or whose saved positions come from the old
+left-to-right canvas (it has a line, and every line enters a step that starts right of where the
+step it leaves ends), SHALL open tidied. Any other saved positions are the owner's and SHALL be kept.
+The tidied positions SHALL be saved only once the owner moves a step or tidies up.
 
 #### Scenario: A left-to-right layout opens tidied
 - **GIVEN** a saved layout with Start at the left and the step it leads to beside it at the same height
 - **WHEN** the owner opens the routine
 - **THEN** the steps show tidied top to bottom, and nothing is saved until the owner moves or tidies
+
+#### Scenario: The owner's own placement is kept
+- **GIVEN** a saved layout where the owner placed one step beside or above the step leading to it
+- **WHEN** the owner opens the routine
+- **THEN** the steps show where the owner put them
 
 ### Requirement: The header says whether it runs and what is not live
 The header SHALL show the routine's name, an on/off switch with "On, next run <day and time>" in

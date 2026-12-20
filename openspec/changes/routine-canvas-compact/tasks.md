@@ -34,5 +34,5 @@ Builds on `routine-canvas` and `routine-run-facts`. Follow the `ui-design` skill
 
 ## 6. Fixes after the live check
 
-- [x] 6.1 A saved layout where a line's target is not at least one step's height below its source opens tidied, unsaved until the owner moves or tidies. Test: `canvas-layout.test.ts` stale-layout case.
+- [x] 6.1 A saved layout from the old left-to-right canvas (every line enters a step starting right of its source's right edge) opens tidied, unsaved until the owner moves or tidies; any other saved layout is kept. Test: `canvas-layout.test.ts` old-layout case.
 - [x] 6.2 An Ask me reads as its question when set, else "Shows you the result of <step>". Test: `step-summary.test.ts` ask case.

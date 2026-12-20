@@ -77,9 +77,15 @@ it("tidies the server's made-up positions but keeps saved ones", () => {
   expect(needsTidy(graph, tidyLayout(graph))).toBe(false);
 });
 
-it("tidies a saved layout whose line enters a step not below the one it leaves", () => {
-  const graph: RoutineGraph = { nodes: [start, bot("a")], edges: [line("start", "a")] };
-  expect(needsTidy(graph, { start: { x: 0, y: 0 }, a: { x: 320, y: 0 } })).toBe(true);
-  expect(needsTidy(graph, { start: { x: 0, y: 0 }, a: { x: 320, y: 40 } })).toBe(true);
-  expect(needsTidy(graph, { start: { x: 0, y: 0 }, a: { x: 320, y: 56 } })).toBe(false);
+it("tidies a layout from the old left-to-right canvas but keeps the owner's own", () => {
+  const graph: RoutineGraph = {
+    nodes: [start, bot("a"), bot("b")],
+    edges: [line("start", "a"), line("a", "b")],
+  };
+  const old = { start: { x: 0, y: 0 }, a: { x: 320, y: 0 }, b: { x: 640, y: 40 } };
+  expect(needsTidy(graph, old)).toBe(true);
+  // The owner put b beside a, and a above Start: their placement, kept.
+  const own = { start: { x: 0, y: 112 }, a: { x: 0, y: 0 }, b: { x: 304, y: 0 } };
+  expect(needsTidy(graph, own)).toBe(false);
+  expect(needsTidy(graph, { ...old, b: { x: 320, y: 112 } })).toBe(false);
 });

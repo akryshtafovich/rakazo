@@ -99,18 +99,20 @@ export function insertBetween(
 
 /**
  * Whether to show a graph tidied: its positions were never saved (the server made them up), or
- * a line enters a step that is not below the one it leaves.
+ * they come from the old left-to-right canvas, where every line runs rightward.
  */
 export function needsTidy(graph: RoutineGraph, layout: RoutineGraphLayout): boolean {
   const made = routineGraphLayout(graph);
   const neverPlaced = graph.nodes.every(
     (node) => layout[node.id]?.x === made[node.id]?.x && layout[node.id]?.y === made[node.id]?.y,
   );
-  // Saved on the old left-to-right canvas: lines now leave from the bottom and enter at the top.
-  const sideways = graph.edges.some((edge) => {
-    const from = layout[edge.from];
-    const to = layout[edge.to];
-    return from && to && to.y < from.y + NODE_HEIGHT;
-  });
+  // Saved on the old left-to-right canvas, where every line ran rightward; lines now run downward.
+  const sideways =
+    graph.edges.length > 0 &&
+    graph.edges.every((edge) => {
+      const from = layout[edge.from];
+      const to = layout[edge.to];
+      return from && to && to.x >= from.x + NODE_WIDTH;
+    });
   return neverPlaced || sideways;
 }
