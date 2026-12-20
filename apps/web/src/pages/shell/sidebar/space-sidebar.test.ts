@@ -4,6 +4,7 @@ import {
   countUnreadChats,
   sidebarGroupsForSpaces,
   unifiedSidebarGroups,
+  withNeedsYouFirst,
 } from "./space-sidebar";
 
 function chat(id: string, name: string) {
@@ -106,7 +107,7 @@ describe("sidebarGroupsForSpaces", () => {
     ]);
   });
 
-  it("shows pinned chats as untitled tiles and names the list after them by its Space", () => {
+  it("shows pinned chats as untitled tiles and leaves a lone Space unnamed", () => {
     const input = space("space-1", "Personal", {
       canRename: true,
       bots: [{ ...chat("pin", "Pinned bot"), pinned: true }, chat("loose", "Loose bot")],
@@ -117,7 +118,7 @@ describe("sidebarGroupsForSpaces", () => {
       ),
     ).toEqual([
       [null, true, false],
-      ["Personal", false, true],
+      [null, false, false],
     ]);
   });
 
@@ -157,13 +158,13 @@ describe("sidebarGroupsForSpaces", () => {
     ]);
   });
 
-  it("names the only space on the header that holds its settings", () => {
+  it("leaves the only space unnamed, its settings in the account menu", () => {
     const [group] = sidebarGroupsForSpaces([space("space-1", "Personal", { canRename: true })], "");
 
     expect(group).toMatchObject({
-      title: "Personal",
+      title: null,
       spaceName: "Personal",
-      canOpenSpaceSettings: true,
+      canOpenSpaceSettings: false,
       showLock: false,
     });
     expect(group?.bots).toHaveLength(1);
@@ -318,4 +319,39 @@ it("combines pins, orders other chats by activity and preserves guest warnings",
   expect(sections[1]).toMatchObject({ tiles: true, hasGuests: true, spaceId: "only-pins" });
   expect(sections[2]?.bots.map((item) => item.id)).toEqual(["latest", "b", "a"]);
   expect(sections.some((section) => section.spaceId === "c" && section.hasGuests)).toBe(true);
+});
+
+describe("withNeedsYouFirst", () => {
+  const labels = { needsYou: "Needs you", recent: "Recent" };
+  const at = (id: string, updatedAt: string, needsYou?: { since: string }) => ({
+    ...chat(id, id),
+    updatedAt,
+    needsYou,
+  });
+
+  it("lists waiting bots first, the longest waiting first, and the rest newest first", () => {
+    const listed = space("space-1", "Personal", {
+      bots: [
+        at("old", "2026-12-01T09:00:00Z"),
+        at("juno", "2026-12-01T09:50:00Z", { since: "2026-12-01T09:42:00Z" }),
+        at("new", "2026-12-01T09:30:00Z"),
+        at("atlas", "2026-12-01T09:45:00Z", { since: "2026-12-01T09:40:00Z" }),
+      ],
+    });
+    const groups = withNeedsYouFirst(sidebarGroupsForSpaces([listed], ""), labels);
+    expect(groups.map((group) => [group.title, group.bots.map((item) => item.chat.id)])).toEqual([
+      ["Needs you", ["atlas", "juno"]],
+      ["Recent", ["new", "old"]],
+    ]);
+  });
+
+  it("adds no heading while nobody waits", () => {
+    const listed = space("space-1", "Personal", {
+      bots: [at("a", "2026-12-01T09:00:00Z"), at("b", "2026-12-01T10:00:00Z")],
+    });
+    const groups = withNeedsYouFirst(sidebarGroupsForSpaces([listed], ""), labels);
+    expect(groups.map((group) => [group.title, group.bots.map((item) => item.chat.id)])).toEqual([
+      [null, ["b", "a"]],
+    ]);
+  });
 });

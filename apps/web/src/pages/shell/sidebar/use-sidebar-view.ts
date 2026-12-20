@@ -9,7 +9,12 @@ import {
   writeBotsSidebarCollapsed,
 } from "../../../lib/preferences/bots-sidebar-pref";
 import type { SnoozedChat } from "./snoozed-chats";
-import { countUnreadChats, sidebarGroupsForSpaces, unifiedSidebarGroups } from "./space-sidebar";
+import {
+  countUnreadChats,
+  sidebarGroupsForSpaces,
+  unifiedSidebarGroups,
+  withNeedsYouFirst,
+} from "./space-sidebar";
 import { useDesktopRecentBots } from "./use-desktop-recent-bots";
 
 /**
@@ -100,11 +105,10 @@ export function useSidebarView({
       { pinned: t`Pinned`, unassigned: t`Unassigned` },
       now,
     );
-    if (!inbox.labels.size) return sections;
-    return unifiedSidebarGroups<Space["bots"][number], Space["groups"][number]>(
-      sections,
-      inbox.spaces,
-    );
+    const listed = inbox.labels.size
+      ? unifiedSidebarGroups<Space["bots"][number], Space["groups"][number]>(sections, inbox.spaces)
+      : sections;
+    return withNeedsYouFirst(listed, { needsYou: t`Needs you`, recent: t`Recent` });
   }, [inbox, searchQuery, mini, t, now]);
   // The Dock badge ignores the roster search box: a filter must not hide unread chats.
   const unreadChatCount = useMemo(

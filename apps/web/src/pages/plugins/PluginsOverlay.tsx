@@ -7,7 +7,6 @@ import type {
   McpSourcePreset,
 } from "@rakazo/contracts";
 import { MCP_OAUTH_CLIENT_REQUIRED, mcpServerConnection } from "@rakazo/contracts";
-import type { connectedAppMarks } from "@rakazo/core";
 import {
   addedMcpEndpoints,
   CONNECTION_CATALOG_PAGE_SIZE,
@@ -67,13 +66,11 @@ type OverlayView = "browse" | "manage" | "github" | "source" | "browseMcp" | "do
 const CHIP_COUNT = 6;
 
 export function PluginsOverlay({
-  onConnectedAppsChange,
   onClose,
   onOpenMcp,
   onOpenMessaging,
   activeBotId,
 }: {
-  onConnectedAppsChange?: (apps: ReturnType<typeof connectedAppMarks>) => void;
   onClose: () => void;
   onOpenMcp?: () => void;
   onOpenMessaging?: () => void;
@@ -112,7 +109,6 @@ export function PluginsOverlay({
     activeBotId,
     detailKey,
     closeDetail,
-    onConnectedAppsChange,
   });
   const {
     mcpServers,

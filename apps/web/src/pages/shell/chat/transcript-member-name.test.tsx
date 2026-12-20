@@ -88,7 +88,6 @@ function renderTranscript(messages: ThreadMessage[], roster: Roster) {
     artifactTarget: roster.members ? { groupId: "group" } : { botId: G1 },
     meId: "viewer",
     transcript: foldPeerReplies(messages, { includePeerReceipts: true }),
-    showToolActivity: false,
     olderCursor: null,
     unreadAfterSeq: null,
     loadingOlder: false,

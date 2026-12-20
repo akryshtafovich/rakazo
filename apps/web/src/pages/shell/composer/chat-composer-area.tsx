@@ -16,7 +16,6 @@ import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import type { BotPanelView, Panel } from "../right-panel-state";
 import type { SettingsSection } from "../shell-overlay-url";
 import { Composer } from "./composer";
-import { ComposerModelPicker } from "./composer-model-picker";
 import type { useComposerActions } from "./use-composer-actions";
 
 type ComposerProps = ComponentProps<typeof Composer>;
@@ -34,10 +33,7 @@ export function ChatComposerArea({
   recordingSkill,
   running,
   enterToSend,
-  modelPicker,
-  onBotSaved,
   phoneCallsEnabled,
-  voiceCall,
   dictationTranscribe,
   artifactTarget,
   mentionTargets,
@@ -59,14 +55,7 @@ export function ChatComposerArea({
   recordingSkill: boolean;
   running: boolean;
   enterToSend: boolean;
-  /** The model picker's keyboard state, or null when the composer shows no model. */
-  modelPicker: Omit<
-    ComponentProps<typeof ComposerModelPicker>,
-    "bot" | "disabled" | "onSaved" | "onConnect" | "onConnectProvider"
-  > | null;
-  onBotSaved: (bot: Bot) => void;
   phoneCallsEnabled: boolean;
-  voiceCall: ComposerProps["voiceCall"];
   dictationTranscribe: boolean | undefined;
   artifactTarget: ArtifactTarget;
   mentionTargets: ComposerProps["mentionTargets"];
@@ -115,18 +104,6 @@ export function ChatComposerArea({
         draftKey={point ? "" : draftKey}
         {...pointProps}
         enterToSend={enterToSend}
-        modelPicker={
-          modelPicker && active && !inGroup && !point ? (
-            <ComposerModelPicker
-              bot={active}
-              disabled={recordingSkill}
-              {...modelPicker}
-              onConnect={() => openSettings("models")}
-              onConnectProvider={(provider) => openSettings("models", null, provider)}
-              onSaved={onBotSaved}
-            />
-          ) : undefined
-        }
         activeName={inGroup ? (activeGroup?.name ?? activeSnapshot?.groupName) : active?.name}
         behind={
           active && !point && isFirstChat(activeSnapshot) ? <ComposerLean bot={active} /> : null
@@ -164,7 +141,6 @@ export function ChatComposerArea({
         onSend={composer.sendMessage}
         onStop={composer.stopRun}
         phoneCallsEnabled={phoneCallsEnabled}
-        voiceCall={point ? undefined : voiceCall}
         dictationTranscribe={dictationTranscribe}
         artifactTarget={artifactTarget}
         replyTarget={replyTarget}

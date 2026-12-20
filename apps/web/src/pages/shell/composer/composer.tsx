@@ -103,7 +103,6 @@ const ComposerBody = memo(function Composer({
   onSend,
   onStop,
   phoneCallsEnabled,
-  voiceCall,
   dictationTranscribe,
   replyTarget,
   replyQuotes,
@@ -119,7 +118,6 @@ const ComposerBody = memo(function Composer({
   point,
   leading,
   enterToSend,
-  modelPicker,
   docked = false,
 }: {
   activeName?: string;
@@ -153,7 +151,6 @@ const ComposerBody = memo(function Composer({
   ) => Promise<boolean>;
   onStop: () => Promise<void>;
   phoneCallsEnabled?: boolean;
-  voiceCall?: ComponentProps<typeof ComposerActions>["voiceCall"];
   /** Hold-to-talk falls back to the voice provider's transcription; undefined while unknown. */
   dictationTranscribe?: boolean;
   artifactTarget: ArtifactTarget;
@@ -172,7 +169,6 @@ const ComposerBody = memo(function Composer({
   leading?: ReactNode;
   enterToSend: boolean;
   /** The chat's model, shown beside Send when the person turned that on. */
-  modelPicker?: ReactNode;
   /** Floating over an open page instead of sitting under the chat. */
   docked?: boolean;
 }) {
@@ -369,7 +365,7 @@ const ComposerBody = memo(function Composer({
     composerFieldRef,
     expanded,
   } = useComposerLayout(draft, selectedSkill !== null);
-  const grid = composerGrid(expanded, docked, Boolean(modelPicker));
+  const grid = composerGrid(expanded, docked);
   // Cmd/Ctrl+D in the message field dictates hands-free, like a keyboard press on the mic button,
   // and sends once pressed again. The field hides while recording, so the key is heard window-wide.
   const dictateKey = useRef({ talk, available: false });
@@ -953,11 +949,9 @@ const ComposerBody = memo(function Composer({
           talk={talk}
           running={running}
           showTalk={Boolean(phoneCallsEnabled) && (point && !draft.trim() ? "voice" : true)}
-          voiceCall={!disabled && !canSend && !imeComposing ? voiceCall : undefined}
           talkDisabled={disabled || onCall}
           sendDisabled={sending || !canSend || disabled}
           sending={sending}
-          modelPicker={modelPicker}
           onSend={() => void send()}
           onStop={() => void onStop()}
         />

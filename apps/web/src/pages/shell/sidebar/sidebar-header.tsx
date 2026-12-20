@@ -1,14 +1,17 @@
-import { useLingui } from "@lingui/react/macro";
-import type { Bot } from "@rakazo/contracts";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
-import { Bell, PanelLeft, PanelLeftClose, Plus, Search } from "lucide-react";
-import type { ComponentProps } from "react";
+import { Trans, useLingui } from "@lingui/react/macro";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@rakazo/ui-web";
+import { Bell, PanelLeft, PanelLeftClose, Plus, Search, Users } from "lucide-react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
 import { useMemberLimits } from "../../../lib/spaces/space-policy";
 import { useAppRail } from "../app-rail";
-import { BotCreatePicker } from "../bots/bot-picker";
 import type { Panel } from "../right-panel-state";
 
 // A size class, since the Button sizes any svg without one to 16px.
@@ -25,13 +28,8 @@ export function SidebarHeader({
   searchOpen = false,
   onSearch,
   setBotsSidebarCollapsedPref,
-  bots,
   setMobileSidebarOpen,
   setPanel,
-  navigate,
-  openNewSection,
-  setNewSpaceOpen,
-  openAgentImport,
   setCreateBotOpen,
 }: {
   mini?: boolean;
@@ -42,13 +40,8 @@ export function SidebarHeader({
   searchOpen?: boolean;
   onSearch?: () => void;
   setBotsSidebarCollapsedPref: (collapsed: boolean) => void;
-  bots: Bot[];
   setMobileSidebarOpen: (open: boolean) => void;
   setPanel: (panel: Panel) => void;
-  navigate: (path: string) => void;
-  openNewSection: () => void;
-  setNewSpaceOpen: (open: boolean) => void;
-  openAgentImport: () => void;
   setCreateBotOpen: (open: boolean) => void;
 }) {
   const { t } = useLingui();
@@ -136,9 +129,9 @@ export function SidebarHeader({
             </Button>
           </IconTooltip>
         )}
-        <Popover open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
+        <DropdownMenu open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
           <IconTooltip label={t`Create`} side={labelSide}>
-            <PopoverTrigger
+            <DropdownMenuTrigger
               render={
                 <Button variant="ghost" size="icon-lg" className={`app-no-drag ${railTile}`} />
               }
@@ -146,58 +139,47 @@ export function SidebarHeader({
               data-testid="create-menu-trigger"
             >
               <Plus className={ICON} strokeWidth={STROKE} aria-hidden="true" />
-            </PopoverTrigger>
+            </DropdownMenuTrigger>
           </IconTooltip>
-          {/* Unmount with the state change so the panel it opens never coexists with the menu. */}
           {createMenuOpen ? (
-            <PopoverContent
-              align="end"
-              className="app-no-drag w-auto gap-0 overflow-hidden p-0 data-closed:animate-none"
-            >
-              <PolicyBotCreatePicker
-                bots={bots}
-                onCreateBot={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  setCreateBotOpen(true);
-                }}
-                onImportAgent={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  openAgentImport();
-                }}
-                onOpenBot={(id) => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  navigate(`/app/${id}`);
-                }}
-                onCreateGroup={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  setPanel("create-group");
-                }}
-                onCreateSection={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  openNewSection();
-                }}
-                onCreateSpace={() => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  setNewSpaceOpen(true);
-                }}
-              />
-            </PopoverContent>
+            <CreateMenu
+              onCreateBot={() => {
+                setCreateMenuOpen(false);
+                setMobileSidebarOpen(false);
+                setCreateBotOpen(true);
+              }}
+              onCreateGroup={() => {
+                setCreateMenuOpen(false);
+                setMobileSidebarOpen(false);
+                setPanel("create-group");
+              }}
+            />
           ) : null}
-        </Popover>
+        </DropdownMenu>
       </div>
     </div>
   );
 }
 
 /** Mounted with the menu, so the Space's policy is read only once it opens. */
-function PolicyBotCreatePicker(
-  props: Omit<ComponentProps<typeof BotCreatePicker>, "createLocked">,
-) {
-  return <BotCreatePicker {...props} createLocked={useMemberLimits().botsLocked} />;
+function CreateMenu({
+  onCreateBot,
+  onCreateGroup,
+}: {
+  onCreateBot: () => void;
+  onCreateGroup: () => void;
+}) {
+  const { botsLocked } = useMemberLimits();
+  return (
+    <DropdownMenuContent align="end" className="app-no-drag w-52">
+      <DropdownMenuItem data-testid="create-new-bot" disabled={botsLocked} onClick={onCreateBot}>
+        <Plus aria-hidden="true" />
+        <Trans>New bot</Trans>
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid="create-new-group" onClick={onCreateGroup}>
+        <Users aria-hidden="true" />
+        <Trans>New group chat</Trans>
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
 }

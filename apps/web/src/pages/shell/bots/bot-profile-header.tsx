@@ -4,10 +4,10 @@ import { isIllustratedSet, parseBotAvatarValue } from "@rakazo/contracts";
 import { isRunWorking } from "@rakazo/core";
 import { BotAvatar, ClayAvatar, ClayHands, useBotAvatarActivity } from "@rakazo/ui-web";
 import type { CSSProperties, ReactNode } from "react";
-import { useBotWords } from "../../../components/clay/chat-words";
+import { botStatusWord } from "../../../components/clay/chat-words";
 
 type ProfileTab = "settings" | "options";
-type Look = Pick<Bot, "id" | "color" | "avatarSet" | "status">;
+type Look = Pick<Bot, "id" | "color" | "avatarSet" | "status" | "presence">;
 
 /** The character is drawn once at this size and scaled, so it glides between the two tabs. */
 const BODY = 330;
@@ -49,7 +49,8 @@ export function BotProfileHeader({
 }) {
   const { t } = useLingui();
   const { resting, state } = useStance(bot, asleep);
-  const words = useBotWords(bot, false);
+  const word = botStatusWord(bot);
+  const words = asleep || bot.presence?.computerAsleep ? t`${word} · its computer is asleep` : word;
   const picture = hasPicture(bot);
   const inSettings = tab === "options";
   const calm = resting || !isRunWorking(bot.status);
@@ -111,7 +112,7 @@ export function BotProfileHeader({
           data-testid="bot-profile-state"
           className="mt-1 max-w-52 truncate text-body text-muted-foreground"
         >
-          {resting ? <Trans>Asleep</Trans> : words}
+          {words}
         </p>
       </div>
       <nav aria-label={t`Bot panel`} className="absolute start-3 bottom-3 z-4 flex gap-1">

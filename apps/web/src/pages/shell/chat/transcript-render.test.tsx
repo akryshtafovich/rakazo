@@ -100,7 +100,6 @@ function Host({
         markerOf: new Map(),
         mergedInto: new Map(),
       }}
-      showToolActivity={false}
       olderCursor={null}
       unreadAfterSeq={null}
       loadingOlder={false}

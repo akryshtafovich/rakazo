@@ -92,7 +92,6 @@ export const Transcript = memo(function Transcript({
   artifactTarget,
   transcript,
   meId,
-  showToolActivity,
   olderCursor,
   unreadAfterSeq,
   loadingOlder,
@@ -139,7 +138,6 @@ export const Transcript = memo(function Transcript({
   artifactTarget: ArtifactTarget;
   transcript: FoldedTranscript<ThreadMessage>;
   meId?: string;
-  showToolActivity: boolean;
   olderCursor: number | null;
   /** The seq read up to when this chat opened; null when nothing was unread. */
   unreadAfterSeq: number | null;
@@ -329,7 +327,7 @@ export const Transcript = memo(function Transcript({
   }, [separateAnswers]);
   // A reply made only of quotes has no blocks of its own to show.
   const shown = (message: ThreadMessage) =>
-    messageHasVisibleBlocks(message.blocks, showToolActivity) || Boolean(message.replyQuotes);
+    messageHasVisibleBlocks(message.blocks) || Boolean(message.replyQuotes);
   const visibleReceipts = reactionView.visibleMessages.filter(shown);
   const exchanges = peerExchangeLines({ ...transcript, messages: visibleReceipts });
   const shownMessages = visibleReceipts.filter(
@@ -906,7 +904,6 @@ export const Transcript = memo(function Transcript({
                         onOpenAgentImport={onOpenAgentImport}
                         onOpenApprovalSettings={onOpenApprovalSettings}
                         rpc={rpc}
-                        showToolActivity={showToolActivity}
                         onReply={onReply}
                         onMarkUnread={onMarkUnread}
                         onReact={onReact}

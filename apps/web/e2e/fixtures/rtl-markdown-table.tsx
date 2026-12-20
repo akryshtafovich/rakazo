@@ -52,7 +52,7 @@ applyResolvedAppearance("light");
 createRoot(document.getElementById("root")!).render(
   <I18nProvider i18n={i18n}>
     <QueryClientProvider client={queryClient}>
-      <FixtureTranscript messages={messages} running={false} showToolActivity />
+      <FixtureTranscript messages={messages} running={false} />
     </QueryClientProvider>
   </I18nProvider>,
 );

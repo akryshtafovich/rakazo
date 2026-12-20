@@ -24,7 +24,6 @@ import {
 import {
   Check,
   Copy,
-  Hash,
   ImageOff,
   MessageSquareDot,
   MoreHorizontal,
@@ -145,12 +144,6 @@ function MessageActions({
     });
   }
 
-  function copyMessageId() {
-    void copy(message.id).then((ok) => {
-      if (ok) setCopiedText(message.id);
-    });
-  }
-
   const iconButtonClass =
     "grid h-11 w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground [@media(hover:hover)_and_(pointer:fine)]:h-7 [@media(hover:hover)_and_(pointer:fine)]:w-7";
 
@@ -250,12 +243,6 @@ function MessageActions({
                   <Copy size={14} strokeWidth={1.7} />
                   <Trans>Copy</Trans>
                 </DropdownMenuItem>
-                {canMarkMessageUnread(message) ? (
-                  <DropdownMenuItem onClick={copyMessageId}>
-                    <Hash size={14} strokeWidth={1.7} />
-                    <Trans>Copy id</Trans>
-                  </DropdownMenuItem>
-                ) : null}
                 {speech && !speech.speaking ? (
                   <DropdownMenuItem
                     disabled={speech.disabled}

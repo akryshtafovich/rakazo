@@ -84,7 +84,6 @@ createRoot(document.getElementById("root")!).render(
         messages={messages}
         answerableAskIds={new Set([askMessageId, "message-3"])}
         running={false}
-        showToolActivity
       />
     </QueryClientProvider>
   </I18nProvider>,

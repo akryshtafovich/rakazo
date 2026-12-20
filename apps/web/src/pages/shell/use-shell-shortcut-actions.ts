@@ -38,7 +38,7 @@ export function useShellShortcutActions({
   sidebarCollapsed,
   setSidebarCollapsed,
   openSidebarSearch,
-  modelShortcuts,
+  openModel,
   refreshThread,
 }: {
   /** The chat the route names. */
@@ -64,10 +64,8 @@ export function useShellShortcutActions({
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
   openSidebarSearch: () => void;
-  modelShortcuts: {
-    open: boolean;
-    run: (shortcut: "model-picker" | "thinking-level") => boolean;
-  };
+  /** Opens the open bot's model setting; false when there is no bot to open it for. */
+  openModel: () => boolean;
   refreshThread: (botId: string) => Promise<unknown>;
 }) {
   const inGroup = Boolean(groupId);
@@ -139,13 +137,6 @@ export function useShellShortcutActions({
         focusSidebarSearch();
         return true;
       }
-      // The open model list is a dialog too, but its own chords still close it or step its thinking.
-      if (
-        (shortcut.type === "model-picker" || shortcut.type === "thinking-level") &&
-        modelShortcuts.open
-      ) {
-        return modelShortcuts.run(shortcut.type);
-      }
       // The command menu picks its own Cmd/Ctrl+1–9 from what it lists.
       if (hasOpenDialog(document, true)) return false;
       switch (shortcut.type) {
@@ -164,8 +155,7 @@ export function useShellShortcutActions({
         case "focus-composer":
           return focusComposer();
         case "model-picker":
-        case "thinking-level":
-          return modelShortcuts.run(shortcut.type);
+          return openModel();
         case "quote-selection":
           if (mobileSidebarOpen || (isMobileSidebar && panel)) return false;
           return quoteShortcutRef.current?.() ?? false;

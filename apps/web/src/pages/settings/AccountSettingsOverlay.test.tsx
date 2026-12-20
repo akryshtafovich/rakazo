@@ -137,7 +137,6 @@ vi.mock("../../lib/locale/i18n", () => ({
 }));
 
 import { authClient } from "../../lib/auth/auth";
-import { TOOL_ACTIVITY_STORAGE_KEY } from "../../lib/chat/tool-activity-preference";
 import {
   COMPOSER_ENTER_TO_SEND_STORAGE_KEY,
   composerEnterToSendPreference,
@@ -186,42 +185,6 @@ it.each([undefined, null, "device", "different"])(
     }
   },
 );
-
-it("flips the stored tool activity preference from the settings toggle", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () => {
-      root.render(<GeneralSettingsPanels name="Jamie" />);
-    });
-
-    const toggle = container.querySelector<HTMLButtonElement>(
-      '[data-testid="tool-activity-toggle"]',
-    );
-    if (!toggle) throw new Error("Missing tool activity toggle");
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-
-    await act(async () => {
-      toggle.click();
-    });
-
-    expect(localStorage.getItem(TOOL_ACTIVITY_STORAGE_KEY)).toBe("on");
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-
-    await act(async () => {
-      toggle.click();
-    });
-
-    expect(localStorage.getItem(TOOL_ACTIVITY_STORAGE_KEY)).toBe("off");
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-  } finally {
-    await act(async () => root.unmount());
-    container.remove();
-    vi.unstubAllGlobals();
-  }
-});
 
 it("turns loading web images on and off from the settings toggle", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

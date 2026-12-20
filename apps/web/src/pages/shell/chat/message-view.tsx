@@ -35,23 +35,14 @@ import { McpAppCard } from "../../../components/messages/McpAppCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
 import {
-  LIVE_TOOL_STEP_WINDOW,
-  StandaloneThinkingActivity,
   StandaloneToolActivity,
-  ThinkingDisclosure,
   ToolActivityDisclosure,
   ToolOnlyNarration,
-  ToolSteps,
 } from "../../../components/messages/ToolActivityDisclosure";
 import { ToolQuestionCard } from "../../../components/messages/ToolQuestionCard";
 import { PageBlockCard } from "../../../components/pages/PageBlockCard";
 import { SkillDraftCard } from "../../../components/teach/SkillDraftCard";
-import {
-  isToolOnlyNarration,
-  renderableMessageBlocks,
-  shouldRenderToolCard,
-  toolStepCount,
-} from "../../../lib/chat/tool-activity-view";
+import { isToolOnlyNarration, renderableMessageBlocks } from "../../../lib/chat/tool-activity-view";
 import { offerComposerText } from "../../../lib/composer/composer-draft";
 import { messageProviderLabel } from "../../../lib/integrations/messaging";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
@@ -118,7 +109,6 @@ export const MessageView = memo(function MessageView({
   onOpenAgentImport,
   onOpenApprovalSettings,
   rpc,
-  showToolActivity,
   onReply,
   onMarkUnread,
   markedUnread = false,
@@ -182,7 +172,6 @@ export const MessageView = memo(function MessageView({
   onOpenAgentImport?: () => void;
   onOpenApprovalSettings?: () => void;
   rpc: ReturnType<typeof createSpaceRpc>;
-  showToolActivity: boolean;
   onReply: (message: ThreadMessage) => void;
   onMarkUnread: (message: ThreadMessage) => void;
   markedUnread?: boolean;
@@ -227,7 +216,7 @@ export const MessageView = memo(function MessageView({
       ))}
     </div>
   ) : null;
-  const visibleNarrationBlocks = renderableMessageBlocks(blocks, showToolActivity);
+  const visibleNarrationBlocks = renderableMessageBlocks(blocks);
   const renderMention = useCallback(
     (id: string) => {
       const block = mentions?.find((bot) => bot.botId === id);
@@ -352,12 +341,16 @@ export const MessageView = memo(function MessageView({
   );
   if (isNarration) {
     if (visibleNarrationBlocks.length === 0) return null;
-    if (isToolOnlyNarration(message.blocks, showToolActivity)) {
+    if (isToolOnlyNarration(message.blocks)) {
       return (
         <>
           {messageContext}
           <div className="relative">
-            <ToolOnlyNarration blocks={visibleNarrationBlocks} live={isLive} />
+            <ToolOnlyNarration
+              blocks={visibleNarrationBlocks}
+              live={isLive}
+              startedAt={message.createdAt}
+            />
             {hoverActions}
           </div>
         </>
@@ -374,29 +367,14 @@ export const MessageView = memo(function MessageView({
               dir="auto"
             >
               {visibleNarrationBlocks.map((block, i) => {
-                if (block.kind === "thinking") {
-                  return (
-                    <ThinkingDisclosure
-                      key={i}
-                      text={block.text}
-                      live={isLive && i === visibleNarrationBlocks.length - 1}
-                    />
-                  );
-                }
                 if (block.kind === "steps") {
                   return (
                     <ToolActivityDisclosure
                       key={i}
                       live={isLive}
-                      stepCount={toolStepCount(block.steps)}
-                      durationMs={block.durationMs}
-                    >
-                      <ToolSteps
-                        steps={block.steps}
-                        currentIndex={isLive ? block.steps.length - 1 : undefined}
-                        limit={isLive ? LIVE_TOOL_STEP_WINDOW : undefined}
-                      />
-                    </ToolActivityDisclosure>
+                      block={block}
+                      startedAt={message.createdAt}
+                    />
                   );
                 }
                 if (block.kind === "text" || block.kind === "progress") {
@@ -435,26 +413,13 @@ export const MessageView = memo(function MessageView({
         )}
       >
         {blocks.map((block, i) => {
-          if (block.kind === "thinking" && shouldRenderToolCard(block, showToolActivity)) {
-            const trailingOnlyActivity = blocks
-              .slice(i + 1)
-              .every((later) => later.kind === "progress" && later.activity === true);
-            return (
-              <StandaloneThinkingActivity
-                key={i}
-                text={block.text}
-                live={isLive && trailingOnlyActivity}
-              />
-            );
-          }
-          if (block.kind === "steps" && shouldRenderToolCard(block, showToolActivity)) {
+          if (block.kind === "steps") {
             return (
               <StandaloneToolActivity
                 key={i}
                 live={isLive}
-                steps={block.steps}
-                stepCount={toolStepCount(block.steps)}
-                durationMs={block.durationMs}
+                block={block}
+                startedAt={message.createdAt}
               />
             );
           }

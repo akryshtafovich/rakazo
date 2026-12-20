@@ -3,14 +3,12 @@ import type { Bot, Group, ThreadSnapshot } from "@rakazo/contracts";
 import { MEETING_CALENDAR_RETURN_PARAM } from "@rakazo/contracts";
 import { meetingDestination, shownBotThreadId } from "@rakazo/core";
 import { BotAvatar, Button, GroupAvatar } from "@rakazo/ui-web";
-import { Gift, Menu, Video } from "lucide-react";
-import { Suspense, useEffect, useState } from "react";
+import { Menu, Phone, Video } from "lucide-react";
+import { Suspense, useEffect } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { useBilling } from "../../../components/billing/SubscriptionGate";
-import { useBotWords } from "../../../components/clay/chat-words";
+import { botStatusWord } from "../../../components/clay/chat-words";
 import { lazyOverlay } from "../../../components/ErrorBoundary";
 import { IconTooltip } from "../../../components/IconTooltip";
-import { InviteDialog } from "../../../components/spaces/InviteDialog";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
 import { usePreloadRecoveryState } from "../../../lib/platform/preload-recovery";
@@ -21,7 +19,7 @@ const MeetingsDialog = lazyOverlay(() =>
   import("../meetings/meetings-dialog").then((module) => module.default),
 );
 
-/** The bar over the transcript: navigation, who the chat is with and how they are, meetings and invite. */
+/** The bar over the transcript: navigation, who the chat is with and how they are, meetings and calling. */
 export function ChatHeader({
   inGroup,
   active,
@@ -30,6 +28,7 @@ export function ChatHeader({
   meetingsEnabled,
   failed = false,
   panelOpen,
+  voiceCall,
   onOpenNavigation,
   onTogglePanel,
 }: {
@@ -41,13 +40,13 @@ export function ChatHeader({
   /** The bot's last run failed and the person has not put the error away. */
   failed?: boolean;
   panelOpen: boolean;
+  /** Calling the open bot, when calls are on. */
+  voiceCall?: { open: () => void; active: boolean };
   onOpenNavigation: () => void;
   onTogglePanel: () => void;
 }) {
   const { t } = useLingui();
-  const referral = useBilling().status?.referral;
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const words = useBotWords(inGroup ? undefined : active, failed);
+  const words = !inGroup && active ? botStatusWord(active, failed) : undefined;
   const members = activeSnapshot?.members ?? activeGroup?.members ?? [];
   const macChrome = windowChromeKind(desktopBridge()) === "darwin";
   return (
@@ -121,23 +120,21 @@ export function ChatHeader({
             )}
           />
         ) : null}
-        {referral && !inGroup && active ? (
-          <IconTooltip label={t`Invite a friend`}>
+        {voiceCall && !inGroup && active ? (
+          <IconTooltip label={voiceCall.active ? t`Open call` : t`Call ${active.name}`}>
             <Button
               variant="ghost"
               size="icon-lg"
-              aria-label={t`Invite a friend`}
-              onClick={() => setInviteOpen(true)}
+              data-testid="call-button"
+              aria-label={voiceCall.active ? t`Open call` : t`Call ${active.name}`}
+              onClick={voiceCall.open}
               className="app-no-drag"
             >
-              <Gift strokeWidth={1.75} className="size-4" />
+              <Phone strokeWidth={1.75} className="size-4" />
             </Button>
           </IconTooltip>
         ) : null}
       </div>
-      {referral ? (
-        <InviteDialog referral={referral} open={inviteOpen} onOpenChange={setInviteOpen} />
-      ) : null}
     </div>
   );
 }

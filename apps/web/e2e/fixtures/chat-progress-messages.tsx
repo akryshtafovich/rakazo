@@ -53,7 +53,6 @@ void bootstrapI18n("en").then(() => {
       <FixtureTranscript
         messages={snapshot.messages}
         running={snapshot.run?.status === "running"}
-        showToolActivity={false}
       />
     </I18nProvider>,
   );

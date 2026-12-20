@@ -1,18 +1,40 @@
 import { t } from "@lingui/core/macro";
-import { useSyncExternalStore } from "react";
-import { webLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
-import { compactRosterStatusLabel } from "../../lib/chat/roster-status";
+import type { Bot } from "@rakazo/contracts";
 
-/** What a bot is doing in words, for the place its face is drawn. */
-export function useBotWords(bot: { id: string; status: string } | undefined, failed: boolean) {
-  const activity = useSyncExternalStore(webLogoAvatarActivity.subscribe, () =>
-    bot ? webLogoAvatarActivity.getActivity(bot.id, bot.status) : "idle",
-  );
-  if (!bot) return undefined;
-  if (failed) return compactRosterStatusLabel("failed");
-  if (activity === "computer") return t`On its computer`;
-  if (activity === "thinking") return t`Thinking…`;
-  // A failure the person put away is no longer the bot's state.
-  const status = bot.status === "failed" ? null : compactRosterStatusLabel(bot.status);
-  return status ?? t`Ready`;
+type Presence = NonNullable<Bot["presence"]>;
+type StatusBot = Pick<Bot, "status"> & { presence?: Bot["presence"] };
+
+/** A server without `presence` still says the raw run status; this reads it the same way. */
+function stateFromStatus(status: string): Presence["state"] {
+  switch (status) {
+    case "queued":
+    case "leased":
+    case "running":
+      return "working";
+    case "waiting_input":
+    case "waiting_takeover":
+      return "waiting";
+    default:
+      return "ready";
+  }
+}
+
+/** The bot's state: the server's `presence`, or the run status from an older server. */
+export function botState(bot: StatusBot, failed = false): Presence["state"] {
+  if (failed) return "failed";
+  return bot.presence?.state ?? stateFromStatus(bot.status);
+}
+
+/** The one word every surface shows for a bot's state. */
+export function botStatusWord(bot: StatusBot, failed = false): string {
+  switch (botState(bot, failed)) {
+    case "working":
+      return t`Working`;
+    case "waiting":
+      return t`Waiting for you`;
+    case "failed":
+      return t`Could not finish`;
+    default:
+      return t`Ready`;
+  }
 }

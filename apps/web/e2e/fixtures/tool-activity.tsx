@@ -2,7 +2,6 @@ import { I18nProvider } from "@lingui/react";
 import type { MessageBlock, ThreadMessage } from "@rakazo/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
-import { toolActivityPreference } from "../../src/lib/chat/tool-activity-preference";
 import { bootstrapI18n, i18n } from "../../src/lib/locale/i18n";
 import { queryClient } from "../../src/lib/query/query";
 import { rpc } from "../../src/lib/query/rpc";
@@ -71,10 +70,7 @@ const messages: ThreadMessage[] = [
 ];
 
 function ThreadFixture() {
-  const showToolActivity = toolActivityPreference.use();
-  return (
-    <FixtureTranscript messages={messages} running={live} showToolActivity={showToolActivity} />
-  );
+  return <FixtureTranscript messages={messages} running={live} />;
 }
 
 function SettingsFixture() {

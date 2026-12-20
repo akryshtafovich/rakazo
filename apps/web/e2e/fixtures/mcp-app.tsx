@@ -89,7 +89,7 @@ void bootstrapI18n("en").then(() => {
   createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider i18n={i18n}>
-        <FixtureTranscript messages={messages} running={false} showToolActivity={false} />
+        <FixtureTranscript messages={messages} running={false} />
         <Offered />
       </I18nProvider>
     </QueryClientProvider>,
