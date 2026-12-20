@@ -2,13 +2,13 @@ import { useLingui } from "@lingui/react/macro";
 import type {
   Bot,
   ComputerStatus,
-  LoginFieldInput,
   Me,
   MessageReaction,
   ThreadMessage,
   ThreadSnapshot,
 } from "@rakazo/contracts";
 import {
+  APPROVAL_REASON_MAX_LENGTH,
   attachmentMaxBytes,
   attachmentMaxCount,
   attachmentSizeLabel,
@@ -34,6 +34,7 @@ import {
 import { bestEffort } from "@rakazo/logging/best-effort";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pendingDecline } from "../../../lib/chat/pending-decline";
 import { readSeenRunErrorIds, rememberSeenRunErrorId } from "../../../lib/chat/run-error-storage";
 import {
   chatWasDeleted,
@@ -61,7 +62,7 @@ import { selectedSpaceId } from "../../../lib/query/rpc";
 import { clearActiveThreadRuns, threadRunError } from "../../../lib/query/thread-events";
 import { errorText } from "../../../lib/query/user-error";
 import { takeFocusPrompt } from "../bots/create-bot-in-space";
-import type { PendingAttachment } from "../chat/chat-shared";
+import type { CardAnswerOptions, PendingAttachment } from "../chat/chat-shared";
 import type { usePointAsk } from "../point-ask/use-point-ask";
 import type { useShellNavigation } from "../use-shell-navigation";
 
@@ -365,26 +366,25 @@ export function useComposerActions({
   }, [activeId, attachmentKey, clearReply, groupId, inGroup]);
 
   const answerMessage = useCallback(
-    async (
-      message: ThreadMessage,
-      text: string,
-      fields?: LoginFieldInput[],
-      dismiss?: boolean,
-      remember?: false,
-    ) => {
+    async (message: ThreadMessage, text: string, options: CardAnswerOptions = {}) => {
       const botId = activeBotId.current;
       const groupId = activeGroupId.current;
-      if (!botId && !groupId) return;
+      if (!botId && !groupId) return undefined;
       clearReadBoundary();
-      await rpc.threads.answer({
+      const { fields, remember, dismiss, reason, edited, alwaysFor } = options;
+      const result = await rpc.threads.answer({
         ...(groupId ? { groupId } : { botId: botId! }),
         runId: message.runId ?? "",
         messageId: message.id,
         answer: text,
         ...(fields ? { fields } : {}),
         ...(remember === false ? { remember } : {}),
-        ...(dismiss ? { dismiss: true as const } : {}),
+        ...(dismiss ? { dismiss } : {}),
+        ...(reason ? { reason } : {}),
+        ...(edited ? { edited } : {}),
+        ...(alwaysFor ? { alwaysFor } : {}),
       });
+      pendingDecline.clear(message.id);
       // The answer is saved; live events can reconcile a failed refresh.
       try {
         if (groupId && activeGroupId.current === groupId) {
@@ -393,6 +393,7 @@ export function useComposerActions({
           await refreshThreadRef.current(botId);
         }
       } catch {}
+      return result;
     },
     [],
   );
@@ -516,6 +517,37 @@ export function useComposerActions({
         pendingAttachments,
         initialGroupTarget ?? botAttachmentKey(initialBotTarget),
       );
+      // After Don't send on an approval, the next plain message is why, sent as the refusal.
+      const decline = pendingDecline.get();
+      if (
+        decline &&
+        decline.threadKey === originThreadKey &&
+        draft.trim() &&
+        attachments.length === 0 &&
+        quotesAtSend.length === 0 &&
+        !pointPicks
+      ) {
+        sendingRef.current = true;
+        setSending(true);
+        setSendError(null);
+        try {
+          await rpc.threads.answer({
+            ...decline.target,
+            runId: decline.runId,
+            messageId: decline.messageId,
+            answer: "deny",
+            reason: draft.trim().slice(0, APPROVAL_REASON_MAX_LENGTH),
+          });
+          pendingDecline.clear(decline.messageId);
+          return true;
+        } catch (error) {
+          setSendError(errorText(error, t`Could not send`));
+          return false;
+        } finally {
+          sendingRef.current = false;
+          setSending(false);
+        }
+      }
       const plan = resolveComposerSendPlan({
         text: draft,
         mentions,

@@ -15,16 +15,16 @@
 
 ## 3. Approvals
 
-- [ ] 3.1 Email approval card with To, Subject, message, Edit in place sending `edited`, Send, Always for the bot, Don't send; verify in an `ApprovalDraftCard` test.
-- [ ] 3.2 "Always let <bot> <action>" on other approval cards with `ability`, folded line with Undo and Change; verify in `AskCard.test.tsx`.
-- [ ] 3.3 Decline reason through the composer; verify in a store test that Send answers `deny` with `reason`.
-- [ ] 3.4 Instruction card Update / Edit / Not now and folded "Instructions updated · Undo · Open"; verify in `AskCard.test.tsx`.
+- [x] 3.1 Email approval card with To, Subject, message, Edit in place sending `edited`, Send, Always for the bot, Don't send; verify in `OutgoingDraftCard.test.tsx`.
+- [x] 3.2 "Always let <bot> <action>" on other approval cards with `ability`, folded line with Undo and Change; verify in `AskCard.test.tsx`.
+- [x] 3.3 Decline reason through the composer; verify in `use-composer-actions.test.tsx` that Send answers `deny` with `reason`.
+- [x] 3.4 Instruction card Update / Edit / Not now and folded "Instructions updated · Undo · Open"; verify in `AskCard.test.tsx`.
 
 ## 4. Bot settings
 
-- [ ] 4.1 "What <bot> can do" page with radio groups replacing the tools dropdown; verify in an abilities page test (choose Allow calls `setAbility`).
-- [ ] 4.2 Settings order: instructions, four rows, tiles without the standing sentence; verify on the fixture screenshot.
-- [ ] 4.3 Instructions "Changes" list with source, See message and Restore; verify in `instruction-settings.test.tsx`.
+- [x] 4.1 "What <bot> can do" page with radio groups replacing the tools dropdown; verify in `bot-panel.test.tsx` (choose Allow calls `setAbility`).
+- [x] 4.2 Settings order: instructions, four rows, tiles without the standing sentence; verify on the fixture screenshot.
+- [x] 4.3 Instructions "Changes" list with source, See message and Restore; verify in `instruction-settings.test.tsx`.
 
 ## 5. Composer and create
 

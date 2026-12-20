@@ -80,6 +80,7 @@ const COMPOSER_TEXT = "rk-scroll whitespace-pre-wrap break-words px-0.5 py-0.5 t
 const ComposerBody = memo(function Composer({
   artifactTarget,
   activeName,
+  placeholder,
   behind,
   running,
   disabled,
@@ -121,6 +122,8 @@ const ComposerBody = memo(function Composer({
   docked = false,
 }: {
   activeName?: string;
+  /** Replaces "Message <name>", as when the composer is asking why an approval was turned down. */
+  placeholder?: string;
   /** Stands behind the bar, held by its top edge: the bot of a first chat. */
   behind?: ReactNode;
   running: boolean;
@@ -914,9 +917,11 @@ const ComposerBody = memo(function Composer({
               disabled={disabled}
               placeholder={
                 showComposerPlaceholder
-                  ? activeName
-                    ? t`Message ${activeName}`
-                    : t`Message…`
+                  ? placeholder
+                    ? placeholder
+                    : activeName
+                      ? t`Message ${activeName}`
+                      : t`Message…`
                   : undefined
               }
               aria-label={activeName ? t`Message ${activeName}` : t`Message`}

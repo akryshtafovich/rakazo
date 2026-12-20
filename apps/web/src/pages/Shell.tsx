@@ -23,6 +23,7 @@ import { createSpaceRpc, selectedSpaceId } from "../lib/query/rpc";
 import { SpaceRpcProvider } from "../lib/query/space-rpc";
 import { InboundOriginProvider } from "../lib/routines/inbound-url";
 import { useRailSpaceSwitch } from "./shell/app-rail";
+import type { BotSettingPage } from "./shell/bots/bot-settings-sheet";
 import type { CreateBotDialogInput } from "./shell/bots/create-bot-dialog";
 import { createBotInSpace } from "./shell/bots/create-bot-in-space";
 import { NewBotPrompt } from "./shell/bots/new-bot-prompt";
@@ -162,6 +163,9 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
   const botsSidebarDensity = botsSidebarDensityPreference.use();
   const rightPanel = useRightPanel({ searchParams, setSearchParams });
   const { panel, setPanel, modelFocusRequest, setModelFocusRequest } = rightPanel;
+  const [settingsPageRequest, setSettingsPageRequest] = useState<{
+    page: BotSettingPage;
+  } | null>(null);
   const [peerConversation, setPeerConversation] = usePreloadRecoveryState<{
     peerBotId: string;
     peerBotName: string;
@@ -823,6 +827,12 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
             onOpenImportSetup={openImportSetup}
             onOpenAgentImport={openAgentImport}
             onOpenApprovalSettings={openApprovalSettings}
+            onOpenBotPage={(botId, page) => {
+              const settingsPage = page === "abilities" ? "abilities" : "instructions";
+              if (active?.id === botId && !inGroup) setPanel("options");
+              else openChatSettings("bot", botId, "options");
+              setSettingsPageRequest({ page: settingsPage });
+            }}
             rpc={rpc}
           />
         )}
@@ -876,6 +886,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         openBot={openBot}
         onConnectModelProvider={(provider) => openSettings("models", null, provider)}
         modelFocusRequest={modelFocusRequest}
+        settingsPageRequest={settingsPageRequest}
         onClearBot={(bot) => dialogs.setClearTarget({ kind: "bot", chat: bot })}
       />
 

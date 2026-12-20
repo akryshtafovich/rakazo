@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const api = vi.hoisted(() => ({
   update: vi.fn(),
   get: vi.fn(),
   list: vi.fn(),
+  changes: vi.fn(),
 }));
 vi.mock("../../../lib/query/rpc", () => {
   const rpc = { bots: api };
@@ -22,20 +24,17 @@ vi.mock("../../../lib/query/rpc", () => {
 import { useSpaceQueries } from "../../../lib/query/query";
 import { InstructionSettings } from "./instruction-settings";
 
-const detail = {
-  id: "fixture",
-  instructions: "Current",
-  instructionHistory: [
-    {
-      id: "version",
-      instructions: "Earlier",
-      createdAt: "2026-10-01T00:00:00Z",
-      reason: "Manual edit",
-    },
-  ],
-} as Bot;
-
-const { instructionHistory: _history, ...bot } = detail;
+const detail = { id: "fixture", instructions: "Current" } as Bot;
+const bot = detail;
+const fromChat = {
+  id: "change-1",
+  changes: [{ field: "instructions", before: "Current", after: "Current\nSign off as Juno." }],
+  source: "chat" as const,
+  messageId: "message-1",
+  threadId: "thread-1",
+  versionId: "version",
+  createdAt: "2026-10-01T09:44:00Z",
+};
 
 /** Another screen that lists the space's bots. */
 function Roster() {
@@ -51,17 +50,20 @@ beforeEach(async () => {
   for (const call of Object.values(api)) call.mockReset();
   api.list.mockResolvedValue([bot]);
   api.get.mockResolvedValue(detail);
+  api.changes.mockResolvedValue([fromChat]);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () =>
     root.render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <Roster />
-        <InstructionSettings bot={bot} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <Roster />
+          <InstructionSettings bot={bot} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     ),
   );
 });
@@ -84,23 +86,18 @@ async function edit(value: string) {
 const leave = () =>
   act(async () => field().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
 
-it("loads history through the single-bot read and restores with the current baseline", async () => {
-  expect(api.get).toHaveBeenCalledExactlyOnceWith({ botId: bot.id }, expect.anything());
-  api.restoreInstructions.mockResolvedValue({ ...detail, instructions: "Earlier" });
-  expect(document.body.textContent).not.toContain("Manual edit");
-  const trigger = await vi.waitFor(() => {
-    const button = host.querySelector<HTMLButtonElement>('[aria-label="Instruction history"]');
-    expect(button).not.toBeNull();
-    return button!;
+it("lists a change from chat with its message and restores it against the current text", async () => {
+  const list = await vi.waitFor(() => {
+    const changes = host.querySelector('[data-testid="instruction-changes"]');
+    expect(changes).not.toBeNull();
+    return changes!;
   });
-  await act(async () => trigger.click());
-  const version = [...document.body.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("Manual edit"),
-  )!;
-  await act(async () => version.click());
-  expect(document.body.querySelector("pre")?.textContent).toBe("Earlier");
+  expect(list.textContent).toContain("Added “Sign off as Juno.”");
+  expect(list.textContent).toMatch(/In chat, .*See message/);
+  expect(list.querySelector("a")?.getAttribute("href")).toBe("/app/fixture?m=message-1");
+  api.restoreInstructions.mockResolvedValue({ ...detail, instructions: "Earlier" });
   await act(async () =>
-    [...document.body.querySelectorAll("button")]
+    [...list.querySelectorAll("button")]
       .find((button) => button.textContent === "Restore")!
       .click(),
   );
@@ -110,37 +107,6 @@ it("loads history through the single-bot read and restores with the current base
     expectedInstructions: "Current",
   });
   expect(host.querySelector("textarea")?.value).toBe("Earlier");
-});
-
-it("names the history dialog after its trigger", async () => {
-  const trigger = await vi.waitFor(() => {
-    const button = host.querySelector<HTMLButtonElement>('[aria-label="Instruction history"]');
-    expect(button).not.toBeNull();
-    return button!;
-  });
-  await act(async () => trigger.click());
-  const dialog = document.body.querySelector('[role="dialog"]')!;
-  expect(dialog.getAttribute("aria-label")).toBe("Instruction history");
-});
-
-it("dates the history in the app language, not the system one", async () => {
-  i18n.loadAndActivate({ locale: "fr", messages: {} });
-  await act(async () =>
-    root.render(
-      <QueryClientProvider client={new QueryClient()}>
-        <InstructionSettings bot={{ ...bot }} />
-      </QueryClientProvider>,
-    ),
-  );
-  const trigger = await vi.waitFor(() => {
-    const button = host.querySelector<HTMLButtonElement>('[aria-label="Instruction history"]');
-    expect(button).not.toBeNull();
-    return button!;
-  });
-  await act(async () => trigger.click());
-  const created = new Date("2026-10-01T00:00:00Z");
-  expect(document.body.textContent).toContain(created.toLocaleString("fr"));
-  expect(created.toLocaleString("fr")).not.toBe(created.toLocaleString("en"));
 });
 
 it("holds the field while an edit saves, then reads the bots again", async () => {

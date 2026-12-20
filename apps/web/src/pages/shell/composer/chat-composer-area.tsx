@@ -11,6 +11,7 @@ import type { ComponentProps } from "react";
 import { useEffect } from "react";
 import { isFirstChat } from "../../../components/clay/chat-stage";
 import { ComposerLean } from "../../../components/clay/first-chat";
+import { usePendingDecline } from "../../../lib/chat/pending-decline";
 import { forwardComposerOffers } from "../../../lib/composer/composer-draft";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import type { BotPanelView, Panel } from "../right-panel-state";
@@ -71,6 +72,9 @@ export function ChatComposerArea({
   setModelFocusRequest: (request: number) => void;
 }) {
   const { t } = useLingui();
+  const decline = usePendingDecline(
+    "groupId" in artifactTarget ? artifactTarget.groupId : artifactTarget.botId,
+  );
   const chatKey = inGroup ? `group:${groupId}` : `bot:${active?.id}`;
   // A bot that moves this person between its shared and private chats leaves each its own draft.
   const point = composer.pointAsk;
@@ -101,6 +105,7 @@ export function ChatComposerArea({
       ) : null}
       <Composer
         key={draftKey}
+        placeholder={decline ? t`Tell ${decline.botName} why, or what to do instead` : undefined}
         draftKey={point ? "" : draftKey}
         {...pointProps}
         enterToSend={enterToSend}

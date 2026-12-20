@@ -4,7 +4,6 @@ import { useTimeout } from "@rakazo/chat-ui/hooks";
 import type {
   BotAvatarSet,
   ComputerReleaseReason,
-  LoginFieldInput,
   MessageReaction,
   ThreadMessage,
 } from "@rakazo/contracts";
@@ -65,6 +64,7 @@ import type { ImportSetupTarget } from "../bots/import-setup-card";
 import { PointPanelContext } from "../point-ask/point-panel-context";
 import { isEditableTarget } from "../shell-shortcuts";
 import { TimeSeparator, UnreadDivider } from "./chat-context";
+import type { AnswerCard } from "./chat-shared";
 import type { GalleryImage } from "./image-gallery";
 import { galleryImageKey, ImageGalleryProvider } from "./image-gallery";
 import { MessageReactionChips } from "./message-reaction-chips";
@@ -128,6 +128,7 @@ export const Transcript = memo(function Transcript({
   onOpenImportSetup,
   onOpenAgentImport,
   onOpenApprovalSettings,
+  onOpenBotPage,
   rpc,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -155,13 +156,7 @@ export const Transcript = memo(function Transcript({
   onCallBack?: () => void;
   onLoadOlder: () => void | Promise<void>;
   onOpenBot: (botId: string) => void;
-  onAnswer: (
-    message: ThreadMessage,
-    text: string,
-    fields?: LoginFieldInput[],
-    dismiss?: boolean,
-    remember?: false,
-  ) => Promise<void>;
+  onAnswer: AnswerCard;
   onReply: (message: ThreadMessage) => void;
   onMarkUnread: (message: ThreadMessage) => void;
   markedUnreadMessageId?: string;
@@ -190,6 +185,7 @@ export const Transcript = memo(function Transcript({
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
   onOpenAgentImport?: () => void;
   onOpenApprovalSettings?: () => void;
+  onOpenBotPage?: (botId: string, page: "abilities" | "instructions") => void;
   rpc: ReturnType<typeof createSpaceRpc>;
 }) {
   const { t } = useLingui();
@@ -903,6 +899,7 @@ export const Transcript = memo(function Transcript({
                         onOpenImportSetup={onOpenImportSetup}
                         onOpenAgentImport={onOpenAgentImport}
                         onOpenApprovalSettings={onOpenApprovalSettings}
+                        onOpenBotPage={onOpenBotPage}
                         rpc={rpc}
                         onReply={onReply}
                         onMarkUnread={onMarkUnread}

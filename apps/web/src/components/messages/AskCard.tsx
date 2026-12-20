@@ -2,7 +2,12 @@ import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { majorityDirection } from "@rakazo/chat-ui/text-direction";
 import { ChatMarkdown } from "@rakazo/chat-ui/web";
-import type { AskReceipt, LoginFieldInput, ThreadMessage } from "@rakazo/contracts";
+import type {
+  AskReceipt,
+  BotAbilityChange,
+  LoginFieldInput,
+  ThreadMessage,
+} from "@rakazo/contracts";
 import {
   AGENT_IMPORT_ASK_ACTION_ID,
   ALLOW_ANY_SITE_ANSWER,
@@ -42,7 +47,9 @@ import { useState } from "react";
 import type { RpcClient } from "../../lib/query/rpc";
 import { rpc as selectedSpaceRpc } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
+import type { CardAnswerOptions } from "../../pages/shell/chat/chat-shared";
 import { BuiCard } from "../ai/primitives";
+import { AbilityGrantLine, alwaysLetLabel } from "./AbilityGrantLine";
 import { ChatCard } from "./ChatCard";
 import { ChatCardStatus } from "./ChatCardStatus";
 import { OptionRow } from "./OptionRow";
@@ -169,6 +176,15 @@ export type AskCardProps = {
   onOpenAgentImport?: () => void;
   /** Opens the approval settings, offered in an approval card's menu. */
   onOpenApprovalSettings?: () => void;
+  /** The bot asking, for "Always let <bot> …" and its folded line. */
+  botName?: string;
+  /** Answers with a refusal reason, an edited draft or "always" for this bot. */
+  onAnswerWith?: (
+    text: string,
+    options: CardAnswerOptions,
+  ) => Promise<{ ability?: BotAbilityChange } | undefined>;
+  /** Opens a page of the asking bot's settings. */
+  onOpenBotPage?: (page: "abilities" | "instructions") => void;
 };
 
 /** A question, approval or protected-input request from the bot. */
@@ -188,6 +204,9 @@ function PromptAskCard({
   rpc = selectedSpaceRpc,
   onOpenAgentImport,
   onOpenApprovalSettings,
+  botName,
+  onAnswerWith,
+  onOpenBotPage,
 }: AskCardProps) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
@@ -197,6 +216,7 @@ function PromptAskCard({
   const [acceptedAnswer, setAcceptedAnswer] = useState<string>();
   const [undone, setUndone] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [granted, setGranted] = useState<BotAbilityChange>();
   const [error, setError] = useState<string | null>(null);
   const submitting = pendingAction !== null;
   const answered = block.status === "answered" || acceptedAnswer !== undefined;
@@ -255,7 +275,27 @@ function PromptAskCard({
     }
   }
 
+  async function submitAlwaysForBot() {
+    if (submitting || !onAnswerWith) return;
+    setPendingAction("always");
+    setError(null);
+    try {
+      const result = await onAnswerWith("always", { alwaysFor: "bot" });
+      if (result?.ability) setGranted(result.ability);
+      setAcceptedAnswer("always");
+    } catch (err) {
+      setError(errorText(err, t`Could not submit this answer`));
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
   const { instructionUpdate, settingsUpdate, routineUpdate } = block;
+  // "Always" on a card that names the bot's ability allows it for this bot, not the account.
+  const alwaysForBot =
+    block.ability && botName && onAnswerWith && approvalActions?.some((a) => a.id === "always")
+      ? { ability: block.ability, botName }
+      : undefined;
   const menuAnswers = approvalMenuAnswers(block);
   const standing = menuAnswers.map((id) => ({
     id,
@@ -297,6 +337,8 @@ function PromptAskCard({
           {undo.label}
           <Button
             variant="link"
+            size="xs"
+            className="h-auto px-0"
             disabled={undone || submitting}
             onClick={async () => {
               setPendingAction("undo");
@@ -313,6 +355,16 @@ function PromptAskCard({
           >
             {undone ? <Trans>Restored</Trans> : <Trans>Undo</Trans>}
           </Button>
+          {instructionUpdate && onOpenBotPage ? (
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto px-0"
+              onClick={() => onOpenBotPage("instructions")}
+            >
+              <Trans>Open</Trans>
+            </Button>
+          ) : null}
           {error ? (
             <span role="alert" className="text-destructive">
               {error}
@@ -324,6 +376,15 @@ function PromptAskCard({
 
   const detailDirection =
     block.detailFormat === "code" ? "ltr" : majorityDirection(block.detail ?? "");
+  if (alwaysForBot && answered && displayedAnswer === "always" && !block.expired)
+    return (
+      <AbilityGrantLine
+        botName={alwaysForBot.botName}
+        ability={alwaysForBot.ability}
+        previousLevel={granted?.previousLevel}
+        onChange={onOpenBotPage ? () => onOpenBotPage("abilities") : undefined}
+      />
+    );
   if (isSettledApprovalBlock(block, answered)) {
     const accepted = isApprovalAccepted(block, displayedAnswer);
     const statusLabel = block.expired
@@ -426,7 +487,7 @@ function PromptAskCard({
           )}
         >
           {block.instructionUpdate ? (
-            <Trans>Update instructions?</Trans>
+            <Trans>Update my instructions?</Trans>
           ) : (
             <ChatMarkdown>{block.text}</ChatMarkdown>
           )}
@@ -525,7 +586,7 @@ function PromptAskCard({
             onChange={(event) => setAnswer(event.target.value)}
           />
           <Button type="submit" disabled={submitting}>
-            <Trans>Apply</Trans>
+            <Trans>Update</Trans>
           </Button>
           <Button type="button" variant="outline" onClick={() => setEditing(false)}>
             <Trans>Cancel</Trans>
@@ -652,7 +713,7 @@ function PromptAskCard({
             : block.instructionUpdate
               ? displayedAnswer === "deny"
                 ? t`Dismissed`
-                : t`Allowed once`
+                : t`Instructions updated`
               : formatAnsweredState(
                   displayedAnswer,
                   Boolean(approvalActions),
@@ -689,7 +750,9 @@ function PromptAskCard({
               onClick={() =>
                 action.id === "edit" && block.instructionUpdate
                   ? setEditing(true)
-                  : void submitAnswer(action.id)
+                  : action.id === "always" && alwaysForBot
+                    ? void submitAlwaysForBot()
+                    : void submitAnswer(action.id)
               }
             >
               {pendingAction === action.id ? (
@@ -698,10 +761,12 @@ function PromptAskCard({
                 action.label
               ) : block.instructionUpdate ? (
                 action.id === "allow" ? (
-                  t`Apply`
+                  t`Update`
                 ) : (
-                  t`Dismiss`
+                  t`Not now`
                 )
+              ) : action.id === "always" && alwaysForBot ? (
+                alwaysLetLabel(alwaysForBot.botName, alwaysForBot.ability)
               ) : (
                 (routineUpdate && routineApprovalActionLabel(action.id)) ||
                 approvalActionLabel(action.id, action.label, action.outcome, block.site)

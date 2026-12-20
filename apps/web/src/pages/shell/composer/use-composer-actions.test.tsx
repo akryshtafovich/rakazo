@@ -6,6 +6,7 @@ import { THREAD_MESSAGE_TEXT_MAX_LENGTH } from "@rakazo/contracts";
 import { deferred, flush as flushTimer } from "@rakazo/core/test-async";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pendingDecline } from "../../../lib/chat/pending-decline";
 import {
   clearComposerDrafts,
   composerHoldsUnsavedWork,
@@ -42,6 +43,7 @@ type Rpc = {
     send: ReturnType<typeof vi.fn>;
     sendWithRoutines: ReturnType<typeof vi.fn>;
     retry: ReturnType<typeof vi.fn>;
+    answer?: ReturnType<typeof vi.fn>;
   };
 };
 
@@ -280,6 +282,38 @@ it("keeps unsent attachments when switching chats and back", () => {
     create.mockRestore();
     revoke.mockRestore();
   }
+});
+
+it("sends the next message after Don't send as the refusal reason, in that chat only", async () => {
+  rpc.threads.answer = vi.fn(async () => ({ ok: true }));
+  rpc.threads.send.mockResolvedValue({ runId: "run-2", taskId: "task-2" });
+  pendingDecline.set({
+    threadKey: "bot-1",
+    target: { botId: "bot-1" },
+    runId: "run-1",
+    messageId: "ask-1",
+    botName: "Juno",
+  });
+  let accepted = false;
+  await act(async () => {
+    accepted = await latest.sendMessage("Wait until Monday", [], "nonce-1");
+  });
+  expect(accepted).toBe(true);
+  expect(rpc.threads.answer).toHaveBeenCalledWith({
+    botId: "bot-1",
+    runId: "run-1",
+    messageId: "ask-1",
+    answer: "deny",
+    reason: "Wait until Monday",
+  });
+  expect(rpc.threads.send).not.toHaveBeenCalled();
+  expect(pendingDecline.get()).toBeNull();
+
+  await act(async () => {
+    await latest.sendMessage("Next one", [], "nonce-2");
+  });
+  expect(rpc.threads.answer).toHaveBeenCalledTimes(1);
+  expect(rpc.threads.send).toHaveBeenCalledTimes(1);
 });
 
 it("does not send another chat's attachments from the open chat", async () => {

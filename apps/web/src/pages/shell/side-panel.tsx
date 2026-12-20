@@ -11,6 +11,7 @@ import { lazyComponent } from "../../lib/platform/preload-recovery";
 import type { createSpaceRpc } from "../../lib/query/rpc";
 import type { RoutineEditor as RoutineEditorComponent } from "../routines/RoutineEditor";
 import type { RoutineList } from "../routines/RoutineList";
+import type { BotSettingPage } from "./bots/bot-settings-sheet";
 import type { useComputerState } from "./computers/use-computer";
 import { PanelHeader } from "./panel-header";
 import { ResizableSidePanel } from "./resizable-side-panel";
@@ -55,6 +56,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
   openBot,
   onConnectModelProvider,
   modelFocusRequest,
+  settingsPageRequest,
   onClearBot,
   discardChatAttachments,
   onCoversChat,
@@ -79,6 +81,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
   openBot: (botId: string) => void;
   onConnectModelProvider?: (provider: string) => void;
   modelFocusRequest: number;
+  settingsPageRequest?: { page: BotSettingPage } | null;
   onClearBot: (bot: Bot) => void;
   /** Drops a deleted chat's pending attachments with their previews. */
   discardChatAttachments: (threadKey: string) => void;
@@ -223,6 +226,7 @@ export const ShellSidePanel = memo(function ShellSidePanel({
                   onOpenFiles={navigate}
                   routines={routineList}
                   focusModel={modelFocusRequest}
+                  pageRequest={settingsPageRequest}
                   onSave={async ({ computerMode, ...patch }) => {
                     if (computerMode !== undefined && computerMode !== active.computerMode) {
                       await rpc.bots.setComputer({

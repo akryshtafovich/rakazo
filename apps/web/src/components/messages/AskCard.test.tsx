@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const favicon = vi.hoisted(() => ({ icon: null as string | null, asked: [] as string[] }));
 vi.mock("@rakazo/chat-ui/web", () => ({
@@ -38,7 +38,7 @@ vi.mock("../../lib/query/rpc", () => ({
 vi.mock("../vault/use-vault-contacts", () => ({ useVaultContacts: () => [] }));
 
 import { ChoiceCard } from "../../pages/shell/chat/message-cards";
-import type { AskBlock } from "./AskCard";
+import type { AskBlock, AskCardProps } from "./AskCard";
 import { AskCard } from "./AskCard";
 
 let root: Root;
@@ -1302,4 +1302,90 @@ it("decodes Markdown escapes in settled approval titles", async () => {
   expect(container.querySelector('[data-testid="settled-approval"]')?.textContent).toContain(
     "Use Foo_Bar*app on your computer",
   );
+});
+
+describe("an approval that names the bot's ability", () => {
+  const card: AskBlock = {
+    kind: "ask",
+    text: "Post to #launch?",
+    approvalEffectId: "effect-1",
+    status: "pending",
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "always", label: "Always allow" },
+      { id: "deny", label: "Deny" },
+    ],
+    ability: { botId: "bot-1", actionId: "slack.post", label: "Post messages", appName: "Slack" },
+  };
+
+  async function drawWith(block: AskBlock, onAnswerWith?: AskCardProps["onAnswerWith"]) {
+    const onOpenBotPage = vi.fn();
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AskCard
+            block={block}
+            canAnswer
+            canDismiss
+            botName="Juno"
+            onAnswer={async () => undefined}
+            onAnswerWith={onAnswerWith}
+            onDismiss={async () => undefined}
+            onOpenBotPage={onOpenBotPage}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+    return onOpenBotPage;
+  }
+
+  it("offers Always for this bot and folds to a line with Undo and Change", async () => {
+    const onAnswerWith = vi.fn(async () => ({
+      ability: {
+        botId: "bot-1",
+        actionId: "slack.post",
+        level: "allow" as const,
+        previousLevel: "off" as const,
+      },
+    }));
+    const onOpenBotPage = await drawWith(card, onAnswerWith);
+    await act(async () => button("Always let Juno post messages")!.click());
+    expect(onAnswerWith).toHaveBeenCalledWith("always", { alwaysFor: "bot" });
+    expect(container.textContent).toContain("Juno can now post messages without asking");
+    await act(async () => button("Change")!.click());
+    expect(onOpenBotPage).toHaveBeenCalledWith("abilities");
+  });
+
+  it("keeps the account-wide label when the card names no ability", async () => {
+    await drawWith({ ...card, ability: undefined }, vi.fn());
+    expect(container.textContent).not.toContain("Always let");
+  });
+});
+
+it("asks to update the bot's own instructions with Update, Edit and Not now", async () => {
+  const onAnswer = vi.fn(async () => undefined);
+  await render(
+    {
+      kind: "ask",
+      text: "Update instructions?",
+      approvalEffectId: "effect-1",
+      status: "pending",
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "deny", label: "Deny" },
+      ],
+      instructionUpdate: {
+        botId: "bot-1",
+        before: "Be brief.",
+        after: "Be brief. Sign as Juno.",
+        reason: "Asked in chat",
+      },
+    },
+    undefined,
+    onAnswer,
+  );
+  expect(container.textContent).toContain("Update my instructions?");
+  expect(["Update", "Edit", "Not now"].every((name) => button(name))).toBe(true);
+  await act(async () => button("Not now")!.click());
+  expect(onAnswer).toHaveBeenCalledWith("deny");
 });

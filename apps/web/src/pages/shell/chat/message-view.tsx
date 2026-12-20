@@ -4,7 +4,6 @@ import { ChatMarkdown, LinkifiedText, withBlockMentions } from "@rakazo/chat-ui/
 import type {
   BotAvatarSet,
   ComputerReleaseReason,
-  LoginFieldInput,
   MessageBlock,
   MessageReaction,
   ThreadMessage,
@@ -42,6 +41,11 @@ import {
 import { ToolQuestionCard } from "../../../components/messages/ToolQuestionCard";
 import { PageBlockCard } from "../../../components/pages/PageBlockCard";
 import { SkillDraftCard } from "../../../components/teach/SkillDraftCard";
+import {
+  focusComposerField,
+  pendingDecline,
+  usePendingDecline,
+} from "../../../lib/chat/pending-decline";
 import { isToolOnlyNarration, renderableMessageBlocks } from "../../../lib/chat/tool-activity-view";
 import { offerComposerText } from "../../../lib/composer/composer-draft";
 import { messageProviderLabel } from "../../../lib/integrations/messaging";
@@ -55,6 +59,7 @@ import { ImportSetupCard } from "../bots/import-setup-card";
 import { PointSourceCard } from "../point-ask/point-ask-lazy";
 import { PointPanelContext } from "../point-ask/point-panel-context";
 import { QuoteWells, ReplyLine } from "./chat-context";
+import type { AnswerCard } from "./chat-shared";
 import { FALLBACK_BOT_COLOR, previewMessageText } from "./chat-shared";
 import type { GalleryImage } from "./image-gallery";
 import { MessageImageRow } from "./image-gallery";
@@ -108,6 +113,7 @@ export const MessageView = memo(function MessageView({
   onOpenImportSetup,
   onOpenAgentImport,
   onOpenApprovalSettings,
+  onOpenBotPage,
   rpc,
   onReply,
   onMarkUnread,
@@ -133,13 +139,7 @@ export const MessageView = memo(function MessageView({
   pages?: readonly PageBlock[];
   /** Whether a later card in the chat shows the same page. */
   isPageSuperseded?: (messageId: string, block: PageBlock) => boolean;
-  onAnswer: (
-    message: ThreadMessage,
-    text: string,
-    fields?: LoginFieldInput[],
-    dismiss?: boolean,
-    remember?: false,
-  ) => Promise<void>;
+  onAnswer: AnswerCard;
   onOpenBot: (botId: string) => void;
   onOpenPeerMessages: (peer: { peerBotId: string; peerBotName: string }) => void;
   /** The adjacent receipts represented by this peer line. */
@@ -171,6 +171,8 @@ export const MessageView = memo(function MessageView({
   /** Opens the agent import, for the option a first bot's opening question offers. */
   onOpenAgentImport?: () => void;
   onOpenApprovalSettings?: () => void;
+  /** Opens a page of a bot's settings, from an approval's Change or Open. */
+  onOpenBotPage?: (botId: string, page: "abilities" | "instructions") => void;
   rpc: ReturnType<typeof createSpaceRpc>;
   onReply: (message: ThreadMessage) => void;
   onMarkUnread: (message: ThreadMessage) => void;
@@ -189,6 +191,9 @@ export const MessageView = memo(function MessageView({
         block.kind === "thinking",
     );
   const isLive = message.id.startsWith("progress:");
+  const decline = usePendingDecline(threadKeyOf(artifactTarget));
+  const askBotName = (block: { ability?: { botId: string } }) =>
+    memberName?.(block.ability?.botId ?? message.botId);
   const quoteMessageId = message.id.includes(":") ? undefined : message.id;
 
   const pointPanel = use(PointPanelContext);
@@ -812,9 +817,29 @@ export const MessageView = memo(function MessageView({
                   {block.outgoingDraft ? (
                     <OutgoingDraftCard
                       block={block}
-                      message={message}
-                      target={artifactTarget}
-                      canAnswer={canAnswer}
+                      canAnswer={canAnswer && Boolean(message.runId)}
+                      botName={askBotName(block)}
+                      declining={decline?.messageId === message.id}
+                      onAnswer={(text, options) => onAnswer(message, text, options)}
+                      onDecline={
+                        message.runId
+                          ? () => {
+                              pendingDecline.set({
+                                threadKey: threadKeyOf(artifactTarget),
+                                target: artifactTarget,
+                                runId: message.runId!,
+                                messageId: message.id,
+                                botName: askBotName(block) ?? t`the bot`,
+                              });
+                              focusComposerField();
+                            }
+                          : undefined
+                      }
+                      onOpenAbilities={
+                        block.ability && onOpenBotPage
+                          ? () => onOpenBotPage(block.ability!.botId, "abilities")
+                          : undefined
+                      }
                     />
                   ) : (
                     <AskCard
@@ -822,13 +847,29 @@ export const MessageView = memo(function MessageView({
                       answerIsSeparate={separateAnswers?.has(block)}
                       canAnswer={canAnswer}
                       canDismiss={canDismiss}
-                      onAnswer={(text, fields, remember) =>
-                        onAnswer(message, text, fields, undefined, remember)
-                      }
-                      onDismiss={() => onAnswer(message, "", undefined, true)}
+                      onAnswer={async (text, fields, remember) => {
+                        await onAnswer(message, text, { fields, remember });
+                      }}
+                      onAnswerWith={(text, options) => onAnswer(message, text, options)}
+                      onDismiss={async () => {
+                        await onAnswer(message, "", { dismiss: true });
+                      }}
                       rpc={rpc}
                       onOpenAgentImport={onOpenAgentImport}
                       onOpenApprovalSettings={onOpenApprovalSettings}
+                      botName={askBotName(block)}
+                      onOpenBotPage={
+                        onOpenBotPage
+                          ? (page) =>
+                              onOpenBotPage(
+                                block.ability?.botId ??
+                                  block.instructionUpdate?.botId ??
+                                  message.botId ??
+                                  "",
+                                page,
+                              )
+                          : undefined
+                      }
                     />
                   )}
                 </RequestSlip>
@@ -916,4 +957,8 @@ function BotMention({
       {name}
     </button>
   );
+}
+
+function threadKeyOf(target: ArtifactTarget): string {
+  return "groupId" in target ? target.groupId : target.botId;
 }

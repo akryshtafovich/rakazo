@@ -23,6 +23,33 @@ vi.mock("../../../lib/query/rpc", () => {
       browserEgress: vi.fn(async () => ({ available: false, setting: null })),
       clearBrowserEgress: vi.fn(async () => null),
       restoreInstructions: vi.fn(),
+      changes: vi.fn(async () => []),
+      abilities: vi.fn(async () => ({
+        botId: "bot-1",
+        canEdit: true,
+        apps: [
+          {
+            id: "gmail",
+            name: "Gmail",
+            actions: [
+              {
+                id: "gmail.send",
+                label: "Send email",
+                effect: "changes",
+                level: "ask",
+                defaultLevel: "ask",
+                chosen: false,
+              },
+            ],
+          },
+        ],
+      })),
+      setAbility: vi.fn(async () => ({
+        botId: "bot-1",
+        actionId: "gmail.send",
+        level: "allow",
+        previousLevel: "ask",
+      })),
       // Saved instructions mark the roster stale; nothing here reads it.
       list: vi.fn(async () => []),
       // This server receives no email, so the panel offers no address.
@@ -397,18 +424,30 @@ it("shows the profile, with the settings a step in and back", async () => {
   expect(settings.hidden).toBe(true);
 });
 
-it("opens a setting on its own page and comes back to the settings", async () => {
+it("opens what the bot can do on its own page and sets an action's level there", async () => {
   await render();
   await openSettings();
-  const tools = () =>
-    container.querySelector('[data-testid="bot-settings-tools"]')!.closest<HTMLElement>("[hidden]");
-  expect(tools()).not.toBeNull();
-  await openSettingPage("tools");
-  expect(tools()).toBeNull();
+  await act(flush);
+  expect(container.querySelector('[data-testid="bot-setting-abilities"]')?.textContent).toContain(
+    "Gmail",
+  );
+  await openSettingPage("abilities");
+  const group = container.querySelector<HTMLElement>(
+    '[role="radiogroup"][aria-label="Send email"]',
+  )!;
+  const allow = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")].find(
+    (input) => input.value === "allow",
+  )!;
+  await act(async () => allow.click());
+  expect(rpc.bots.setAbility).toHaveBeenCalledWith({
+    botId: bot().id,
+    actionId: "gmail.send",
+    level: "allow",
+  });
+  expect(allow.checked).toBe(true);
   await act(async () =>
     container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click(),
   );
-  expect(tools()).not.toBeNull();
   expect(settingsScreen().hidden).toBe(false);
 });
 
@@ -773,13 +812,12 @@ describe("BotSettings description saves", () => {
 });
 
 describe("BotSettings for someone who can only use the bot", () => {
-  it("locks the picture, description and tools like the other settings", async () => {
-    await render("Billing", { canEdit: false, disabledBuiltinTools: ["remember"] });
+  it("locks the picture and description like the other settings", async () => {
+    await render("Billing", { canEdit: false });
     const locked = (selector: string) =>
       container.querySelector<HTMLButtonElement | HTMLTextAreaElement>(selector)?.disabled;
     expect(locked('[aria-label="Avatar color"]')).toBe(true);
     expect(descriptionField().disabled).toBe(true);
-    expect(locked('[aria-label="Enable Remember"]')).toBe(true);
   });
 });
 
