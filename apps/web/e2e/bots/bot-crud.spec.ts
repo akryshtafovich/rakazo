@@ -176,8 +176,10 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(notifications).toHaveCount(0);
   await expect(modelRow).toHaveCount(0);
   await openBotSettings(page);
+  await settings.getByRole("button", { name: "More", exact: true }).click();
   for (const name of ["Export", "Clear conversation"])
-    await expect(settings.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(notifications).toBeVisible();
   await expect(openWork).toHaveCount(0);
   await expect(modelRow).toBeVisible();

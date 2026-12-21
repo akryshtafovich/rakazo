@@ -2,9 +2,16 @@ import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ListedBot } from "@rakazo/contracts";
 import { isEmptyBotMemory } from "@rakazo/contracts/bot-memory";
-import { Button, FieldLabel } from "@rakazo/ui-web";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  FieldLabel,
+} from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Ellipsis } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId } from "react";
 import { useSpaceQueries } from "../../../lib/query/query";
@@ -131,7 +138,7 @@ export function SettingPageRow({
   );
 }
 
-/** What can be done with the whole bot or its chat, last in the settings. */
+/** What can be done with the whole bot or its chat: rare, so behind one button beside Close. */
 export function BotActions({
   onExport,
   onShare,
@@ -141,22 +148,38 @@ export function BotActions({
   onShare?: () => void;
   onClear?: () => void;
 }) {
+  const { t } = useLingui();
   return (
-    <div data-testid="bot-actions" className="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" className="-ms-2.5" onClick={onExport}>
-        <Trans>Export</Trans>
-      </Button>
-      {onShare ? (
-        <Button variant="ghost" onClick={onShare}>
-          <Trans>Share as template</Trans>
-        </Button>
-      ) : null}
-      {onClear ? (
-        <Button variant="destructive-secondary" className="ms-auto" onClick={onClear}>
-          <Trans>Clear conversation</Trans>
-        </Button>
-      ) : null}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            data-testid="bot-actions"
+            variant="floating"
+            size="icon-lg"
+            aria-label={t`More`}
+            title={t`More`}
+          />
+        }
+      >
+        <Ellipsis className="size-4.5" strokeWidth={1.75} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={onExport}>
+          <Trans>Export</Trans>
+        </DropdownMenuItem>
+        {onShare ? (
+          <DropdownMenuItem onClick={onShare}>
+            <Trans>Share as template</Trans>
+          </DropdownMenuItem>
+        ) : null}
+        {onClear ? (
+          <DropdownMenuItem variant="destructive" onClick={onClear}>
+            <Trans>Clear conversation</Trans>
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
