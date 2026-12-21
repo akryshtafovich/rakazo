@@ -178,8 +178,10 @@ async function runWithModel(
         return { count: 1 };
       }),
     },
+    botAbilityRule: { findMany: vi.fn(async () => []) },
     chatGroup: {
       findMany: vi.fn(async () => []),
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(async () => ({
         name: "Planning",
         members: [{ bot: { id: run.botId, name: "Boris", description: "" } }],

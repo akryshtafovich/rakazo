@@ -215,8 +215,10 @@ async function runTurn(
         return { count: 1 };
       }),
     },
+    botAbilityRule: { findMany: vi.fn(async () => []) },
     chatGroup: {
       findMany: vi.fn(async () => []),
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(async () => ({
         name: "Team",
         members: [

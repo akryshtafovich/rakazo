@@ -97,14 +97,18 @@ export async function botAbilityApprovalRules(
   db: Db,
   run: { botId: string; userId: string; spaceId: string },
 ): Promise<ActionApprovalRule[]> {
-  const [bot, chosen] = await Promise.all([
-    db.bot.findFirst({ where: { id: run.botId, spaceId: run.spaceId }, select: editSelect }),
-    chosenAbilities(db, run.botId),
-  ]);
+  const chosen = await chosenAbilities(db, run.botId);
   const own = [...chosen]
     .filter(([, choice]) => choice.level === "allow" && choice.by === run.userId)
     .map(([action]) => action);
-  const allowChosen = new Set(own.length && bot && (await mayEditBot(db, run, bot)) ? own : []);
+  // The bot is read only to check an Allow this user chose; most runs have none.
+  const bot = own.length
+    ? await db.bot.findFirst({
+        where: { id: run.botId, spaceId: run.spaceId },
+        select: editSelect,
+      })
+    : null;
+  const allowChosen = new Set(bot && (await mayEditBot(db, run, bot)) ? own : []);
   const levels = new Map([...chosen].map(([action, { level }]) => [action, level]));
   return abilityApprovalRules(levels, { allowChosen });
 }

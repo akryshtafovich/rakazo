@@ -65,7 +65,8 @@ export function ToolSteps({
             >
               {toolStepWords(step)}
               {failed ? (
-                <span className="ms-2 text-muted-foreground">
+                <span className="ms-1 text-muted-foreground">
+                  {" "}
                   <Trans>failed</Trans>
                 </span>
               ) : null}

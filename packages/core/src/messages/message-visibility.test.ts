@@ -512,3 +512,17 @@ describe("user-visible messages", () => {
     ).toEqual(["ask", "computer", "approval", "connect", "user"]);
   });
 });
+
+describe("retired routine notices", () => {
+  it("leaves out old created/deleted rows but keeps ended and webhook rows", () => {
+    const rows = [
+      message("created", "r", [{ kind: "routine_event", change: "created", name: "Digest" }]),
+      message("deleted", "r", [{ kind: "routine_event", change: "deleted", name: "Digest" }]),
+      message("ended", "r", [{ kind: "routine_event", change: "ended", name: "Digest" }]),
+      message("hook", "r", [
+        { kind: "routine_event", change: "created", name: "Hook", webhook: true },
+      ]),
+    ];
+    expect(foldPeerReplies(rows).messages.map((row) => row.id)).toEqual(["ended", "hook"]);
+  });
+});

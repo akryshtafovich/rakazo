@@ -52,7 +52,9 @@ const PRODUCT_PROMPT_TRIGGERS = new Set(["created", "call_end"]);
 export async function reviewToolCall(
   ctx: RunContext,
   review: ToolReview,
-): Promise<{ reason: string | undefined; decision: "ask" | "allow" } | undefined> {
+): Promise<
+  { reason: string | undefined; decision: "ask" | "allow"; failed?: boolean } | undefined
+> {
   const { deps, run, runId, bot, thread, context } = ctx;
   const { name, args, connectorKind, newSiteUrl, gated, applied } = review;
   const { injectedReview, checker, reviewSettings, memberChecker } = review;
@@ -191,6 +193,7 @@ export async function reviewToolCall(
     if (context.signal.aborted) return;
     const verdict = {
       reason: judge.reason,
+      failed: judge.decision === "error",
       decision: applyJudgeDecision({ decision: judge.decision, consequential: gated }),
     };
     if (applied) {
@@ -212,6 +215,7 @@ export async function reviewToolCall(
     const reviewReason = "Checker could not authenticate.";
     const verdict = {
       reason: reviewReason,
+      failed: true,
       decision: applyJudgeDecision({ decision: "error", consequential: gated }),
     };
     const reviewModel = checker
