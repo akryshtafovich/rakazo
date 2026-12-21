@@ -308,7 +308,8 @@ async function startSend(
       return { kind: "again" };
     }
     await finish("Posted in your chat");
-    return { kind: "posted", ...posted };
+    if (posted.echo) return { kind: "again" };
+    return { kind: "posted", threadId: posted.threadId, seq: posted.seq };
   }
   if (step.to === "notify") {
     await finish("Notified you");
