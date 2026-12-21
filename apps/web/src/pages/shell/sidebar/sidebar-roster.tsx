@@ -22,16 +22,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@rakazo/ui-web";
-import {
-  ChevronDown,
-  CircleAlert,
-  Globe,
-  Lock,
-  Pencil,
-  Settings,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { ChevronDown, CircleAlert, Globe, Pencil, Settings, Trash2 } from "lucide-react";
 import { botState, botStatusWord } from "../../../components/clay/chat-words";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { useChatPreload } from "../../../lib/chat/preload-chats";
@@ -43,6 +34,7 @@ import { useSpaceRpc } from "../../../lib/query/space-rpc";
 import type { ChatMenuState } from "../chat/chat-context-menu";
 import { ChatMenu } from "../chat/chat-context-menu";
 import { useRedrawAtMidnight } from "../chat/use-redraw-at-midnight";
+import { SidebarSpace } from "./sidebar-space";
 import type { sidebarGroupsForSpaces } from "./space-sidebar";
 import type { useSidebarView } from "./use-sidebar-view";
 
@@ -74,6 +66,7 @@ export function SidebarRoster({
   chatMenu,
   activeSnapshot,
   mini = false,
+  searching = false,
 }: {
   inbox: ReturnType<typeof useSidebarView>["inbox"];
   setFilter: (value: string | null) => void;
@@ -86,8 +79,17 @@ export function SidebarRoster({
   spaces: Space[];
   rosterDropKey: string | null;
   setRosterDropKey: (key: string | null) => void;
-  rosterDropAction: (target: RosterDropTarget, sameList: boolean) => RosterDropAction | null;
-  applyRosterDrop: (target: RosterDropTarget, sameList: boolean, botIds: string[]) => void;
+  rosterDropAction: (
+    target: RosterDropTarget,
+    sameList: boolean,
+    targetSpaceId?: string,
+  ) => RosterDropAction | null;
+  applyRosterDrop: (
+    target: RosterDropTarget,
+    sameList: boolean,
+    botIds: string[],
+    targetSpaceId?: string,
+  ) => void;
   openSpaceChat: (spaceId: string, path: string) => void;
   openSpaceSettings: (spaceId: string) => void;
   setRenameSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
@@ -104,6 +106,7 @@ export function SidebarRoster({
   chatMenu: ChatMenuState;
   activeSnapshot: ThreadSnapshot | null;
   mini?: boolean;
+  searching?: boolean;
 }) {
   useRedrawAtMidnight();
   const { t } = useLingui();
@@ -131,30 +134,24 @@ export function SidebarRoster({
     rpc,
     targets: preloadTargets,
   });
-  return (
+  const renderGroups = (groups: typeof sidebarGroups) => (
     <>
-      {!mini && inbox.options.length > 1 ? (
-        <OptionSelect
-          size="sm"
-          aria-label={t`Filter by organization`}
-          className="w-full"
-          options={picker.options}
-          value={picker.current.value}
-          onValueChange={(value) => setFilter(picker.organizationId(value))}
-        />
-      ) : null}
-      {sidebarGroups.map((group, groupIndex) => {
-        const collapsed = Boolean(group.title) && collapsedSidebarSections.has(group.key);
-        const groupBotIds = inbox.labels.size
-          ? []
-          : group.bots.flatMap((item) => (item.kind === "bot" ? [item.chat.id] : []));
-        const settingsLabel = group.canOpenSpaceSettings
-          ? t`Settings for ${group.spaceName}`
-          : null;
+      {groups.map((group, groupIndex) => {
+        const title = group.showLock ? group.subtitle : group.title;
+        const collapsed = !searching && Boolean(title) && collapsedSidebarSections.has(group.key);
+        const canReorderGroup = !inbox.labels.size || group.key !== "recent";
+        const spaceGroupBotIds = (spaceId: string) =>
+          canReorderGroup
+            ? group.bots.flatMap((entry) =>
+                entry.kind === "bot" && entry.chat.spaceId === spaceId ? [entry.chat.id] : [],
+              )
+            : [];
+        const settingsLabel =
+          !group.showLock && group.canOpenSpaceSettings ? t`Settings for ${group.spaceName}` : null;
         const chatCount = collapsed ? group.bots.length : 0;
         const tiles = group.tiles && !mini;
         const headerDropTarget: RosterDropTarget | null =
-          group.spaceId === bootstrapMe?.spaceId &&
+          canReorderGroup &&
           !group.emptySpaceId &&
           (group.sectionId || group.key.endsWith("unassigned"))
             ? { kind: "section", sectionId: group.sectionId }
@@ -171,23 +168,27 @@ export function SidebarRoster({
             key={group.key}
             open={mini || !collapsed}
             onOpenChange={() => {
-              if (!mini) toggleSidebarSection(group.key);
+              if (!mini && !searching) toggleSidebarSection(group.key);
             }}
             data-sidebar-group={group.key}
             className={`flex flex-col gap-0.5 ${mini && groupIndex > 0 ? "mt-2 border-t border-sidebar-border pt-2" : ""}`}
           >
-            {!mini && group.title && "plainHeading" in group ? (
+            {!mini && title && "plainHeading" in group ? (
               <SectionHeading as="h2" variant="label" className="mt-2 px-2.5 py-1.5">
-                {group.title}
+                {title}
               </SectionHeading>
-            ) : !mini && group.title ? (
+            ) : !mini && title ? (
               // biome-ignore lint/a11y/useSemanticElements: groups sidebar controls, not form fields; Move to remains the keyboard alternative.
               <div
                 role="group"
                 data-roster-drop={rosterDropKey === headerDropKey ? "true" : undefined}
                 className={`group/header mt-2 grid rounded-lg ${rosterDropKey === headerDropKey ? "bg-sidebar-accent" : ""}`}
                 onDragOver={(event) => {
-                  if (!headerDropTarget || !rosterDropAction(headerDropTarget, false)) return;
+                  if (
+                    !headerDropTarget ||
+                    !rosterDropAction(headerDropTarget, false, group.spaceId)
+                  )
+                    return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   if (rosterDropKey !== headerDropKey) setRosterDropKey(headerDropKey);
@@ -198,18 +199,18 @@ export function SidebarRoster({
                 onDrop={(event) => {
                   if (!headerDropTarget) return;
                   event.preventDefault();
-                  applyRosterDrop(headerDropTarget, false, groupBotIds);
+                  applyRosterDrop(
+                    headerDropTarget,
+                    false,
+                    spaceGroupBotIds(group.spaceId),
+                    group.spaceId,
+                  );
                 }}
               >
                 <ContextMenu disabled={!section}>
                   <ContextMenuTrigger
-                    render={group.emptySpaceId ? <button type="button" /> : <CollapsibleTrigger />}
+                    render={<CollapsibleTrigger />}
                     className="col-start-1 row-start-1 flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-start text-body-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-                    onClick={() => {
-                      if (group.emptySpaceId) {
-                        openSpaceChat(group.emptySpaceId, "/onboarding");
-                      }
-                    }}
                     onContextMenu={section ? (event) => event.currentTarget.focus() : undefined}
                     aria-description={
                       chatCount > 0
@@ -217,49 +218,31 @@ export function SidebarRoster({
                         : undefined
                     }
                     aria-label={
-                      (group.emptySpaceId
-                        ? t`Open ${headerName(group)}`
-                        : collapsed
-                          ? t`Expand ${headerName(group)}`
-                          : t`Collapse ${headerName(group)}`) +
-                      // The button's own name is what is read, so the globe's meaning joins it.
-                      (group.hasGuests ? `, ${t`Shared with guests`}` : "")
+                      (collapsed ? t`Expand ${title}` : t`Collapse ${title}`) +
+                      (!group.showLock && group.hasGuests ? `, ${t`Shared with guests`}` : "")
                     }
                   >
                     <span
                       className={`flex min-w-0 items-center gap-1.5 truncate ${settingsLabel ? "pe-7" : ""}`}
                     >
                       {/* People from outside the organization are marked even in a lone Space. */}
-                      {group.hasGuests ? (
+                      {!group.showLock && group.hasGuests ? (
                         <Globe size={11} strokeWidth={2} aria-hidden="true" />
-                      ) : group.showLock ? (
-                        group.shared ? (
-                          <Users size={11} strokeWidth={2} aria-hidden="true" />
-                        ) : (
-                          <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                        )
                       ) : null}
-                      <span className="truncate">{group.title}</span>
-                      {group.subtitle ? (
-                        <span className="ms-0.5 truncate text-muted-foreground">
-                          {group.subtitle}
+                      <span className="truncate">{title}</span>
+                    </span>
+                    <span aria-hidden="true" className="grid shrink-0 place-items-center">
+                      {chatCount > 0 ? (
+                        <span className="col-start-1 row-start-1 hidden tabular-nums group-hover/header:invisible group-has-focus-visible/header:invisible [@media(hover:hover)_and_(pointer:fine)]:block">
+                          {chatCount}
                         </span>
                       ) : null}
+                      <ChevronDown
+                        size={14}
+                        strokeWidth={1.8}
+                        className={`col-start-1 row-start-1 group-hover/header:visible group-has-focus-visible/header:visible motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:invisible ${collapsed ? "-rotate-90 rtl:rotate-90" : ""}`}
+                      />
                     </span>
-                    {group.emptySpaceId ? null : (
-                      <span aria-hidden="true" className="grid shrink-0 place-items-center">
-                        {chatCount > 0 ? (
-                          <span className="col-start-1 row-start-1 hidden tabular-nums group-hover/header:invisible group-has-focus-visible/header:invisible [@media(hover:hover)_and_(pointer:fine)]:block">
-                            {chatCount}
-                          </span>
-                        ) : null}
-                        <ChevronDown
-                          size={14}
-                          strokeWidth={1.8}
-                          className={`col-start-1 row-start-1 group-hover/header:visible group-has-focus-visible/header:visible motion-safe:transition-transform [@media(hover:hover)_and_(pointer:fine)]:invisible ${collapsed ? "-rotate-90 rtl:rotate-90" : ""}`}
-                        />
-                      </span>
-                    )}
                   </ContextMenuTrigger>
                   {section ? (
                     <ContextMenuContent
@@ -287,7 +270,7 @@ export function SidebarRoster({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      className={`col-start-1 row-start-1 self-center justify-self-end text-muted-foreground group-hover/header:pointer-events-auto group-hover/header:opacity-100 group-has-focus-visible/header:pointer-events-auto group-has-focus-visible/header:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 ${group.emptySpaceId ? "me-1" : "me-7"}`}
+                      className={`col-start-1 row-start-1 self-center justify-self-end text-muted-foreground group-hover/header:pointer-events-auto group-hover/header:opacity-100 group-has-focus-visible/header:pointer-events-auto group-has-focus-visible/header:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0 me-7`}
                       aria-label={settingsLabel}
                       onClick={() => openSpaceSettings(group.spaceId)}
                     >
@@ -299,9 +282,11 @@ export function SidebarRoster({
             ) : null}
             <CollapsibleContent>
               <ul
-                aria-label={group.title ?? undefined}
+                aria-label={title ?? undefined}
                 className={
-                  tiles ? "grid grid-cols-3 gap-x-1 gap-y-2 pt-1 pb-2" : "flex flex-col gap-0.5"
+                  tiles
+                    ? "flex flex-wrap justify-center gap-x-1 gap-y-2 pt-1 pb-2"
+                    : "flex flex-col gap-0.5"
                 }
               >
                 {group.bots.map((item) => {
@@ -341,19 +326,20 @@ export function SidebarRoster({
                         item.chat.members.map((member) => member.name).join(", "));
                   const rosterLine = compact ? compactStatusLabel : previewLine;
                   const rowDropTarget: RosterDropTarget | null =
-                    inbox.labels.size || item.chat.spaceId !== bootstrapMe?.spaceId
-                      ? null
-                      : item.kind === "bot"
+                    item.kind === "bot"
+                      ? canReorderGroup
                         ? { kind: "bot", chat: item.chat }
-                        : {
-                            kind: "group",
-                            chat: {
-                              id: item.chat.id,
-                              memberIds: item.chat.members.map((member) => member.botId),
-                            },
-                          };
+                        : null
+                      : {
+                          kind: "group",
+                          chat: {
+                            id: item.chat.id,
+                            memberIds: item.chat.members.map((member) => member.botId),
+                          },
+                        };
+                  const rowBotIds = spaceGroupBotIds(item.chat.spaceId);
                   const rowSameList =
-                    Boolean(draggedBotId) && groupBotIds.includes(draggedBotId ?? "");
+                    Boolean(draggedBotId) && rowBotIds.includes(draggedBotId ?? "");
                   const rowDropKey = `row:${item.kind}:${item.chat.id}`;
                   const groupMembers =
                     item.kind === "group" && item.chat.id === activeSnapshot?.groupId
@@ -377,7 +363,7 @@ export function SidebarRoster({
                   const chatTrigger = (
                     <ContextMenuTrigger
                       render={<button type="button" />}
-                      draggable={!inbox.labels.size && item.kind === "bot"}
+                      draggable={item.kind === "bot" && canReorderGroup}
                       data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
                       data-roster-unread={item.chat.unread ? "true" : undefined}
                       data-roster-error={
@@ -412,7 +398,7 @@ export function SidebarRoster({
                         if (
                           !rowDropTarget ||
                           rowSameList ||
-                          !rosterDropAction(rowDropTarget, false)
+                          !rosterDropAction(rowDropTarget, false, item.chat.spaceId)
                         )
                           return;
                         event.preventDefault();
@@ -425,7 +411,7 @@ export function SidebarRoster({
                       onDrop={(event) => {
                         if (!rowDropTarget || rowSameList) return;
                         event.preventDefault();
-                        applyRosterDrop(rowDropTarget, false, groupBotIds);
+                        applyRosterDrop(rowDropTarget, false, rowBotIds, item.chat.spaceId);
                       }}
                       onDragEnd={() => {
                         setDraggedBotId(null);
@@ -643,16 +629,12 @@ export function SidebarRoster({
                   return (
                     <li
                       key={`${item.kind}:${item.chat.id}`}
-                      className="group/row relative"
+                      className={`group/row relative ${tiles ? "min-w-0 max-w-24 flex-[1_1_4rem]" : ""}`}
                       style={{
                         opacity: item.kind === "bot" && draggedBotId === item.chat.id ? 0.55 : 1,
                       }}
                     >
-                      <ChatMenu
-                        target={{ kind: item.kind, id: item.chat.id }}
-                        state={chatMenu}
-                        disabled={item.chat.spaceId !== bootstrapMe?.spaceId}
-                      >
+                      <ChatMenu target={{ kind: item.kind, id: item.chat.id }} state={chatMenu}>
                         {mini ? (
                           <Tooltip>
                             <TooltipTrigger render={chatTrigger} />
@@ -713,11 +695,55 @@ export function SidebarRoster({
       })}
     </>
   );
-}
+  const combined = (group: (typeof sidebarGroups)[number]) =>
+    inbox.labels.size > 0 && (group.key === "recent" || group.key === "pinned");
+  const grouped = !mini && sidebarGroups.some((group) => group.showLock && !combined(group));
 
-/** A space section header's name as one phrase, for accessible labels. */
-function headerName(group: { title?: string | null; subtitle?: string }): string {
-  return group.subtitle ? `${group.title}, ${group.subtitle}` : (group.title ?? "");
+  const spaceGroups = new Map<string, typeof sidebarGroups>();
+  for (const group of sidebarGroups) {
+    if (!grouped || combined(group)) continue;
+    const groups = spaceGroups.get(group.spaceId);
+    if (groups) groups.push(group);
+    else spaceGroups.set(group.spaceId, [group]);
+  }
+  return (
+    <>
+      {!mini && inbox.options.length > 1 ? (
+        <OptionSelect
+          size="sm"
+          aria-label={t`Filter by organization`}
+          className="w-full"
+          options={picker.options}
+          value={picker.current.value}
+          onValueChange={(value) => setFilter(picker.organizationId(value))}
+        />
+      ) : null}
+      {renderGroups(grouped ? sidebarGroups.filter(combined) : sidebarGroups)}
+      {[...spaceGroups].map(([spaceId, groups]) => {
+        const first = groups[0]!;
+        const key = `space:${spaceId}`;
+        const collapsed = !searching && collapsedSidebarSections.has(key);
+        return (
+          <SidebarSpace
+            key={spaceId}
+            spaceId={spaceId}
+            name={first.spaceName}
+            hasGuests={groups.some((group) => group.hasGuests)}
+            shared={first.shared}
+            empty={Boolean(first.emptySpaceId)}
+            collapsed={collapsed}
+            onToggle={() => {
+              if (!searching) toggleSidebarSection(key);
+            }}
+            onOpen={() => openSpaceChat(spaceId, "/onboarding")}
+            onSettings={() => openSpaceSettings(spaceId)}
+          >
+            {renderGroups(groups)}
+          </SidebarSpace>
+        );
+      })}
+    </>
+  );
 }
 
 export function formatRosterTime(isoDate?: string | null, now = new Date()): string {

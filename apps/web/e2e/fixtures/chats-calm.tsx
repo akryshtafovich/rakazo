@@ -414,6 +414,7 @@ function Conversation() {
           onRunErrorPresented={noop}
           onDismissError={noop}
           sending={false}
+          stopping={false}
           fileInputRef={createRef()}
           onAttachmentPick={() => true}
           onRemoveAttachment={noop}

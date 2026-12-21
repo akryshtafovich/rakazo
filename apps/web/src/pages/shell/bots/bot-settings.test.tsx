@@ -12,10 +12,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLabs } from "../../../lib/bootstrap";
 import { subscribeComposerOffer } from "../../../lib/composer/composer-draft";
 
+const updateSpeech = vi.fn(async (_input: unknown) => ({}));
 vi.mock("../../../lib/query/rpc", () => {
   const rpc = {
     // No earlier versions of the computer's files to restore.
-    computer: { homeVersions: vi.fn(async () => []) },
+    computer: {
+      status: vi.fn(async () => ({ state: "stopped" })),
+      homeVersions: vi.fn(async () => []),
+    },
     memory: { list: vi.fn(async () => []) },
     botAvatars: { generation: vi.fn(async () => ({ available: false })) },
     voice: { voices: vi.fn(async () => []) },
@@ -39,6 +43,7 @@ vi.mock("../../../lib/query/rpc", () => {
       get: vi.fn(async () => bot),
       abilities: vi.fn(async () => ({ botId: bot.id, canEdit: true, apps: [] })),
       changes: vi.fn(async () => []),
+      update: (input: unknown) => updateSpeech(input),
     },
   };
   return {
@@ -140,6 +145,7 @@ vi.mock("./avatar-studio-popover", () => ({
 }));
 vi.mock("../../../components/pages/PagesList", () => ({ PagesList: () => null }));
 
+import type { BotPanelView } from "../right-panel-state";
 import { BotSettings } from "./bot-panel";
 
 const bot = {
@@ -219,11 +225,16 @@ async function _submitToolName(picker: HTMLElement, label: string) {
   await act(flush);
 }
 
-async function renderSettings(onSave: (patch: SavePatch) => Promise<void>, currentBot = bot) {
+async function renderSettings(
+  onSave: (patch: SavePatch) => Promise<void>,
+  currentBot = bot,
+  view?: BotPanelView,
+) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={queryClient}>
         <BotSettings
+          view={view}
           focusModel={1}
           bot={currentBot}
           onSave={onSave}
@@ -235,6 +246,24 @@ async function renderSettings(onSave: (patch: SavePatch) => Promise<void>, curre
   });
   await act(flush);
 }
+
+it("changes meeting speech independently without overwriting the other audience", async () => {
+  const { rpc } = await import("../../../lib/query/rpc");
+  vi.mocked(rpc.bots.get).mockResolvedValueOnce({
+    ...bot,
+    meetingVoiceAvailable: true,
+    speakInInternalMeetings: true,
+    speakInExternalMeetings: false,
+  });
+  await renderSettings(async () => undefined, bot, "options");
+  const external = container.querySelector<HTMLButtonElement>('[id$="-external-speech"]');
+  expect(container.querySelector('[id$="-internal-speech"]')?.getAttribute("aria-checked")).toBe(
+    "true",
+  );
+  expect(external?.getAttribute("aria-checked")).toBe("false");
+  await act(async () => external?.click());
+  expect(updateSpeech).toHaveBeenCalledWith({ botId: bot.id, speakInExternalMeetings: true });
+});
 
 describe("BotSettings everyday settings", () => {
   it("saves each change on its own, whatever the bot had before", async () => {

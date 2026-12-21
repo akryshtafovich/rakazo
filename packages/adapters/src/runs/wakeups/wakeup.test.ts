@@ -26,6 +26,7 @@ function handlers(): BackgroundJobHandlers {
     "routine.retry": vi.fn(async () => undefined),
     "routine.chain": vi.fn(async () => undefined),
     "computer.update": vi.fn(async () => undefined),
+    "computer.checkpoint": vi.fn(async () => undefined),
     "computer.sleep": vi.fn(async () => undefined),
     "task.callback": vi.fn(async () => undefined),
     "computer.control-expire": vi.fn(async () => undefined),
@@ -73,6 +74,20 @@ const LAST_ATTEMPT = { number: 1, max: 1 };
 const WHERE = { spaceId: "space-1", botId: "bot-1", receivedAt: 0 };
 
 describe("InMemoryJobQueue", () => {
+  it("keeps a distant routine scheduled across the timer limit", async () => {
+    vi.useFakeTimers();
+    const queue = new InMemoryJobQueue();
+    const target = handlers();
+    await queue.start(target);
+    const delay = 30 * 24 * 60 * 60 * 1000;
+    await queue.enqueue(routineWakeupJob("routine", new Date(Date.now() + delay)));
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    expect(target["routine.wakeup"]).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(target["routine.wakeup"]).toHaveBeenCalledTimes(1);
+    await queue.close();
+  });
+
   afterEach(() => vi.useRealTimers());
 
   it("reports failed descendants after draining without exposing payloads or errors", async () => {
@@ -339,6 +354,28 @@ describe("InMemoryJobQueue", () => {
     await queue.cancel("computer.sleep:2");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(target["computer.sleep"]).toHaveBeenCalledTimes(1);
+    await queue.close();
+  });
+
+  it("replaces concurrent jobs atomically and cancels the entire pending key", async () => {
+    const queue = new InMemoryJobQueue();
+    const target = handlers();
+    await queue.start(target);
+    const enqueue = (replaceKey: string, computerId: string) =>
+      queue.enqueue({ name: "computer.sleep", payload: { computerId }, replaceKey });
+    await Promise.all([
+      enqueue("keep", "old"),
+      enqueue("keep", "new"),
+      enqueue("cancel", "first"),
+      enqueue("cancel", "second"),
+    ]);
+    await queue.cancel("cancel");
+    await queue.awaitIdle();
+    expect(target["computer.sleep"]).toHaveBeenCalledExactlyOnceWith(
+      { computerId: "new" },
+      undefined,
+      LAST_ATTEMPT,
+    );
     await queue.close();
   });
 
@@ -614,50 +651,28 @@ describe("InMemoryJobQueue", () => {
     await queue.close();
   });
 
-  it("rejects a keyed enqueue that resumes after close", async () => {
-    const queue = new InMemoryJobQueue();
-    let releaseCancel: Deferred | undefined;
-    const cancelling = deferred();
-    vi.spyOn(queue, "cancel").mockImplementationOnce(async () => {
-      cancelling.resolve();
-      releaseCancel = deferred();
-      await releaseCancel.promise;
-    });
-
-    const enqueue = queue.enqueue({
-      name: "computer.sleep",
-      payload: { computerId: "computer-1" },
-      replaceKey: "computer:computer-1",
-    });
-    await cancelling.promise;
-    await queue.close();
-    releaseCancel?.resolve();
-
-    await expect(enqueue).rejects.toThrow("Background job publisher is closed");
-  });
-
-  it("rejects a keyed enqueue that resumes after stop", async () => {
-    const queue = new InMemoryJobQueue();
-    await queue.start(handlers());
-    let releaseCancel: Deferred | undefined;
-    const cancelling = deferred();
-    vi.spyOn(queue, "cancel").mockImplementationOnce(async () => {
-      cancelling.resolve();
-      releaseCancel = deferred();
-      await releaseCancel.promise;
-    });
-
-    const enqueue = queue.enqueue({
-      name: "computer.sleep",
-      payload: { computerId: "computer-1" },
-      replaceKey: "computer:computer-1",
-    });
-    await cancelling.promise;
-    await queue.stop();
-    releaseCancel?.resolve();
-
-    await expect(enqueue).rejects.toThrow("Background job publisher is stopped");
-  });
+  it.each(["stop", "close"] as const)(
+    "drains a keyed enqueue started just before %s",
+    async (action) => {
+      const queue = new InMemoryJobQueue();
+      const target = handlers();
+      await queue.start(target);
+      const job = {
+        name: "computer.sleep",
+        payload: { computerId: "first" },
+        replaceKey: "sleep",
+      } as const;
+      const first = queue.enqueue(job);
+      const last = queue.enqueue({ ...job, payload: { computerId: "last" } });
+      await Promise.all([first, last, queue[action]()]);
+      expect(target["computer.sleep"]).toHaveBeenCalledExactlyOnceWith(
+        { computerId: "last" },
+        undefined,
+        LAST_ATTEMPT,
+      );
+      await expect(queue.enqueue(job)).rejects.toThrow(action === "stop" ? "stopped" : "closed");
+    },
+  );
 
   it("drains an accepted immediate timer during close", async () => {
     const queue = new InMemoryJobQueue();
@@ -742,7 +757,8 @@ describe("createDeadJobPruner", () => {
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const query = vi
       .fn()
-      // Each pass first looks for abandoned last attempts; none here.
+      // No abandoned seat updates or last attempts.
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({
         rows: [
@@ -762,10 +778,15 @@ describe("createDeadJobPruner", () => {
     await prune();
     await prune();
 
-    // The second pass, within the hour, only looks for abandoned last attempts.
-    expect(query).toHaveBeenCalledTimes(4);
-    const [sql, params] = query.mock.calls[1]!;
-    expect(params).toEqual([DEAD_JOB_RETENTION_DAYS, 1_000]);
+    // The second pass, within the hour, only looks for abandoned jobs.
+    expect(query).toHaveBeenCalledTimes(6);
+    const [sql, params] = query.mock.calls[2]!;
+    expect(params).toEqual([
+      DEAD_JOB_RETENTION_DAYS,
+      1_000,
+      "billing.sync-seats",
+      "billing.sync-seats:",
+    ]);
     // Only exhausted, unlocked rows, rechecked by the delete itself, and never retry notices.
     expect(sql).toContain("dead.attempts >= dead.max_attempts and dead.locked_at is null");
     expect(sql).toContain("jobs.attempts >= jobs.max_attempts and jobs.locked_at is null");
@@ -780,7 +801,7 @@ describe("createDeadJobPruner", () => {
 
     now += 60 * 60 * 1000;
     await prune();
-    expect(query).toHaveBeenCalledTimes(6);
+    expect(query).toHaveBeenCalledTimes(9);
     expect(sink.events.filter((event) => event.message === "jobs.dead_pruned")).toHaveLength(1);
   });
 });
@@ -793,8 +814,8 @@ describe("createDeadJobPruner when the abandoned-attempt scan fails", () => {
       .mockRejectedValueOnce(new Error("connection reset"))
       .mockResolvedValue({ rows: [] });
     await createDeadJobPruner({ query } as never)();
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(String(query.mock.calls[1]![0])).toContain("delete from graphile_worker._private_jobs");
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(String(query.mock.calls[2]![0])).toContain("delete from graphile_worker._private_jobs");
   });
 });
 

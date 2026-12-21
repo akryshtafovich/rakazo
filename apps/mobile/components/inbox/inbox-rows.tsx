@@ -136,7 +136,11 @@ export function ConversationRow({
             ) : null}
           </View>
           <View style={styles.rowMeta}>
-            {time ? <Text style={styles.time}>{time}</Text> : null}
+            {time ? (
+              <Text style={styles.time} numberOfLines={1}>
+                {time}
+              </Text>
+            ) : null}
             {unread ? (
               <View accessibilityElementsHidden style={[styles.unreadDot, unreadStyle]} />
             ) : null}
@@ -377,10 +381,7 @@ export const PinnedTiles = memo(function PinnedTiles({
                       ]}
                     />
                   ) : null}
-                  <Text
-                    style={[styles.pinnedName, unread && styles.pinnedUnread]}
-                    numberOfLines={1}
-                  >
+                  <Text style={[styles.pinnedName, unread && styles.unreadName]} numberOfLines={1}>
                     {name}
                   </Text>
                 </View>

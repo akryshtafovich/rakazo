@@ -12,7 +12,8 @@ import { IconTooltip } from "../../../components/IconTooltip";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
 import { usePreloadRecoveryState } from "../../../lib/platform/preload-recovery";
-import { canRecordMeeting } from "../meetings/recording-support";
+import { AvatarDownloadMenu } from "../bots/avatar-download-menu";
+import { ChatCartButton } from "./chat-cart";
 import { MessagePinsMenu } from "./message-pins";
 
 const MeetingsDialog = lazyOverlay(() =>
@@ -25,7 +26,6 @@ export function ChatHeader({
   active,
   activeGroup,
   activeSnapshot,
-  meetingsEnabled,
   failed = false,
   panelOpen,
   voiceCall,
@@ -36,7 +36,6 @@ export function ChatHeader({
   active: Bot | undefined;
   activeGroup: Group | undefined;
   activeSnapshot: ThreadSnapshot | null;
-  meetingsEnabled?: boolean;
   /** The bot's last run failed and the person has not put the error away. */
   failed?: boolean;
   panelOpen: boolean;
@@ -80,13 +79,15 @@ export function ChatHeader({
           {inGroup ? (
             <GroupAvatar members={members} size={34} />
           ) : active ? (
-            <BotAvatar
-              avatarSet={active.avatarSet}
-              color={active.color}
-              identity={active.id}
-              size={34}
-              status={active.status}
-            />
+            <AvatarDownloadMenu name={active.name}>
+              <BotAvatar
+                avatarSet={active.avatarSet}
+                color={active.color}
+                identity={active.id}
+                size={34}
+                status={active.status}
+              />
+            </AvatarDownloadMenu>
           ) : null}
           <span className="min-w-0 text-start">
             <span
@@ -111,7 +112,8 @@ export function ChatHeader({
       )}
       <div className="ms-auto flex shrink-0 items-center gap-1">
         <MessagePinsMenu />
-        {(meetingsEnabled || canRecordMeeting()) && !inGroup && active ? (
+        <ChatCartButton />
+        {!inGroup && active ? (
           <MeetingsControl
             key={active.id}
             bot={meetingDestination(

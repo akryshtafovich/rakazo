@@ -22,6 +22,7 @@ export * from "./billing/onboarding-reward.js";
 export * from "./billing/provider-transactions.js";
 export * from "./billing/sandbox-allowance.js";
 export * from "./billing/spending.js";
+export * from "./billing/starter-credit-recovery.js";
 export * from "./billing/usage.js";
 export * from "./billing/usage-breakdown.js";
 export * from "./bots/ability-events.js";
@@ -82,13 +83,17 @@ export * from "./spaces/availability.js";
 export * from "./spaces/cross-space-communication.js";
 export * from "./spaces/external-conversations.js";
 export * from "./spaces/groups.js";
+export * from "./spaces/integration-inventory.js";
 export * from "./spaces/name-claims.js";
 export * from "./spaces/organization-changes.js";
+export * from "./spaces/organization-enrollment.js";
 export * from "./spaces/organization-items.js";
 export * from "./spaces/organization-members.js";
+export * from "./spaces/organization-policy.js";
 export * from "./spaces/organizations.js";
 export { inboxOrganizations } from "./spaces/personal-organization.js";
 export * from "./spaces/space-changes.js";
+export * from "./spaces/space-enrollment.js";
 export * from "./spaces/space-invites.js";
 export * from "./spaces/space-members.js";
 export * from "./spaces/space-pause.js";
@@ -98,6 +103,7 @@ export * from "./spaces/spaces.js";
 export * from "./speech/costs.js";
 export * from "./threads/approval-locks.js";
 export * from "./threads/chat-alerts.js";
+export * from "./threads/code-mode.js";
 export {
   eventsAfter,
   followThreadEvents,
@@ -121,4 +127,5 @@ export {
 export * from "./threads/thread-takeover.js";
 export * from "./threads/tool-questions.js";
 export * from "./threads/unread-inbox-chats.js";
+export * from "./threads/visible-messages.js";
 export * from "./threads/waiting-question-retire.js";

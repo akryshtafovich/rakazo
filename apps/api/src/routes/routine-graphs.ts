@@ -1,6 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import type { RoutineChainDeps } from "@rakazo/adapters";
-import { chainRunView, routineToolWarnings, stopChainRun } from "@rakazo/adapters";
+import {
+  cancelThreadRuns,
+  chainRunView,
+  finishThreadStop,
+  routineToolWarnings,
+  stopChainRun,
+} from "@rakazo/adapters";
 import type { Actor, RoutineChainEvent, RoutineGraph, RoutineStep } from "@rakazo/contracts";
 import {
   RoutineChainEventSchema,
@@ -26,7 +32,6 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
   visibleBotWhere,
 } from "@rakazo/db";
-import { cancelThreadRuns, finishThreadStop } from "../threads/thread-stop.js";
 import type { RouterContext } from "./context.js";
 
 /** A routine row as its owner reads it for editing. */

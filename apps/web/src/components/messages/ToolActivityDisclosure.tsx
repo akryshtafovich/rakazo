@@ -11,6 +11,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import { Fragment } from "react";
 import { toolStepCount } from "../../lib/chat/tool-activity-view";
+import { CodeModeDetails } from "./CodeModeActivity";
 
 type StepsBlock = Extract<ThreadMessage["blocks"][number], { kind: "steps" }>;
 type ToolStep = StepsBlock["steps"][number];
@@ -30,7 +31,9 @@ export function ToolSteps({
   steps,
   currentIndex,
   limit,
+  message,
 }: {
+  message?: Pick<ThreadMessage, "id" | "threadId">;
   steps: readonly ToolStep[];
   currentIndex?: number;
   /** Show only the last `limit` steps, with a count of the earlier ones above them. */
@@ -44,6 +47,9 @@ export function ToolSteps({
         <div className="text-label leading-5 text-muted-foreground" data-testid="tool-rows-hidden">
           <Plural value={hidden} one="+# earlier step" other="+# earlier steps" />
         </div>
+      ) : null}
+      {message && steps.some((step) => step.viaCodeMode) ? (
+        <CodeModeDetails key={message.id} message={message} />
       ) : null}
       {shown.map((step, offset) => {
         const index = hidden + offset;
@@ -87,7 +93,9 @@ export function ToolActivityDisclosure({
   live,
   block,
   startedAt,
+  message,
 }: {
+  message?: Pick<ThreadMessage, "id" | "threadId">;
   live: boolean;
   block: Pick<StepsBlock, "steps" | "durationMs" | "summary">;
   /** When the live run started, for its timer. */
@@ -134,6 +142,7 @@ export function ToolActivityDisclosure({
       <CollapsibleContent hiddenUntilFound>
         <div className="ms-[7px] mt-0.5 border-s border-border ps-3">
           <ToolSteps
+            message={live ? undefined : message}
             steps={steps}
             currentIndex={live ? steps.length - 1 : undefined}
             limit={live ? LIVE_TOOL_STEP_WINDOW : undefined}
@@ -154,15 +163,17 @@ export function StandaloneToolActivity({
   live,
   block,
   startedAt,
+  message,
 }: {
   live: boolean;
   block: StepsBlock;
   startedAt?: string;
+  message?: Pick<ThreadMessage, "id" | "threadId">;
 }) {
   return (
     <div className="flex justify-start" data-testid="tool-activity-line">
       <div className="max-w-full min-w-0 ps-1">
-        <ToolActivityDisclosure live={live} block={block} startedAt={startedAt} />
+        <ToolActivityDisclosure live={live} block={block} startedAt={startedAt} message={message} />
       </div>
     </div>
   );
@@ -173,7 +184,9 @@ export function ToolOnlyNarration({
   blocks,
   live,
   startedAt,
+  message,
 }: {
+  message?: Pick<ThreadMessage, "id" | "threadId">;
   blocks: readonly ThreadMessage["blocks"][number][];
   live: boolean;
   startedAt?: string;
@@ -182,7 +195,13 @@ export function ToolOnlyNarration({
     <div className="space-y-1">
       {blocks.map((block, i) =>
         block.kind === "steps" ? (
-          <StandaloneToolActivity key={i} live={live} block={block} startedAt={startedAt} />
+          <StandaloneToolActivity
+            key={i}
+            live={live}
+            block={block}
+            startedAt={startedAt}
+            message={message}
+          />
         ) : null,
       )}
     </div>

@@ -2,7 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { Bot, BotAvatarSet, LabFeature, Me, Space } from "@rakazo/contracts";
 import { parseLabs, withLab } from "@rakazo/contracts";
 import { chatThreadKey } from "@rakazo/core";
-import type { RefObject } from "react";
+import type { ComponentProps, RefObject } from "react";
+import { Suspense } from "react";
 import { lazyOverlay } from "../../components/ErrorBoundary";
 import { setLabs } from "../../lib/bootstrap";
 import { invalidateVoiceConsent } from "../../lib/calls/voice-consent";
@@ -13,6 +14,18 @@ import type { createSpaceRpc, RpcClient } from "../../lib/query/rpc";
 import { spaceSettingsScope, useOrganizations } from "../../lib/spaces/organizations";
 import { FALLBACK_BOT_COLOR } from "./chat/chat-shared";
 import type { ShellOverlay } from "./shell-overlay-url";
+
+const LazyComputerOverlay = lazyOverlay(() =>
+  import("./computers/computer-overlay").then((module) => module.ComputerOverlay),
+);
+
+export function ComputerOverlay(props: ComponentProps<typeof LazyComputerOverlay>) {
+  return (
+    <Suspense fallback={null}>
+      <LazyComputerOverlay {...props} />
+    </Suspense>
+  );
+}
 
 const SettingsOverlay = lazyOverlay(() =>
   import("../settings/SettingsOverlay").then((module) => module.SettingsOverlay),
@@ -75,6 +88,13 @@ export function AppOverlays({
           activeBotId={activeBotId}
           onClose={() => setOverlay(null)}
           onOpenMcp={() => setOverlay({ kind: "mcp" })}
+          renderMcpForm={(catalog, onBack) => (
+            <McpServersOverlay
+              stdioEnabled={stdioEnabled}
+              onClose={() => setOverlay(null)}
+              startAdding={{ botId: activeBotId, catalog, onBack }}
+            />
+          )}
           onOpenMessaging={
             messagingEnabled
               ? () => setOverlay({ kind: "settings", section: "messaging", spaceId: null })
@@ -219,6 +239,7 @@ export function SettingsOverlays({
           onClearInitialModelProvider={() => setOverlay({ ...overlay, provider: null })}
           onSectionChange={(section) => setOverlay({ ...overlay, section, provider: null })}
           billingEnabled={bootstrapMe?.billingEnabled === true}
+          showServerAdmin={Boolean(bootstrapMe?.serverAdminSetup)}
           sandboxProvider={bootstrapMe?.sandboxProvider}
           computerSettingsEnabled={bootstrapMe?.computerSettingsEnabled === true}
           onSandboxProviderChange={(sandboxProvider) =>

@@ -1,9 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { BotAccess, BotMemberRole, SetBotAccessInput } from "@rakazo/contracts";
+import type { BotAccess, BotMemberRole, RpcInput, SetBotAccessInput } from "@rakazo/contracts";
 import { Button, OptionSelect } from "@rakazo/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState } from "react";
+import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { BotChoice } from "./bot-choice";
 import { ControlRow, SettingsCard, VALUE_SELECT } from "./bot-settings-sections";
@@ -32,10 +33,16 @@ export function BotAccessSection({
     void queryClient.invalidateQueries({ queryKey: accessOptions.queryKey });
   }, [refreshKey, queryClient, accessOptions.queryKey]);
 
+  const [invite, setInvite] = useState<RpcInput<"bots/distribute"> | null>(null);
   const save = useSave({
-    save: (input: SetBotAccessInput, rpc) => rpc.bots.setAccess(input),
+    save: (input: SetBotAccessInput | RpcInput<"bots/distribute">, rpc) =>
+      "userId" in input ? rpc.bots.distribute(input) : rpc.bots.setAccess(input),
     failed: t`Could not update access`,
-    stale: () => [queries.bots.list.key(), queries.bots.get.key({ input: { botId } })],
+    stale: (input) => [
+      queries.bots.list.key(),
+      queries.bots.get.key({ input: { botId } }),
+      ...("userId" in input ? [queries.spaces.members.list.key()] : []),
+    ],
     onSaved: (updated) => {
       queryClient.setQueryData(accessOptions.queryKey, updated);
     },
@@ -46,6 +53,8 @@ export function BotAccessSection({
 
   if (!data) return null;
 
+  const sharing = data.organizationSharing;
+  const person = sharing?.people.find((entry) => entry.userId === invite?.userId);
   const selectedIds = new Set(data.members.map((member) => member.userId));
   const addable = data.spaceMembers.filter((person) => !selectedIds.has(person.userId));
   const restrictDisabled = data.canRestrictReason !== null && data.access === "space";
@@ -224,6 +233,37 @@ export function BotAccessSection({
               </div>
             ) : null}
           </div>
+        ) : null}
+        {sharing && privateChats ? (
+          <ControlRow id={`${id}-organization`} label={<Trans>Organization members</Trans>}>
+            <OptionSelect
+              id={`${id}-organization`}
+              className={VALUE_SELECT}
+              value=""
+              placeholder={t`Add to Space`}
+              disabled={save.pending}
+              options={sharing.people.map(({ userId, name, email }) => ({
+                value: userId,
+                label: name || email,
+              }))}
+              onValueChange={(userId) => {
+                if (userId) setInvite({ botId, userId, expectedUpdatedAt: data.updatedAt });
+              }}
+            />
+            {invite && person ? (
+              <ConfirmDialog
+                title={t`Add ${person.email} to ${sharing.spaceName}?`}
+                description={t`They can use this bot in a private chat and access all shared content in this Space. Only owners can edit this bot.`}
+                variant="default"
+                confirmLabel={t`Add to Space`}
+                onCancel={() => setInvite(null)}
+                onConfirm={() => {
+                  save.run(invite);
+                  setInvite(null);
+                }}
+              />
+            ) : null}
+          </ControlRow>
         ) : null}
       </SettingsCard>
     </div>

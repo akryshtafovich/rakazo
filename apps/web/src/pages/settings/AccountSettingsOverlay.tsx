@@ -72,7 +72,7 @@ import { AvatarPackPicker } from "../shell/bots/avatar-pack-picker";
 import { CustomAvatarsOption } from "../shell/bots/custom-avatars-option";
 import { AppearancePicker } from "./AppearancePicker";
 import { AppIconPicker } from "./AppIconPicker";
-import { PointAskSettings } from "./PointAskSettings";
+import { ServerAdminRow } from "./ServerAdminRow";
 
 export type SettingsGeneralProps = {
   email?: string | null;
@@ -310,6 +310,9 @@ export function GeneralSettingsPanels({
             }
           />
         )}
+        {me?.serverAdminSetup ? (
+          <ServerAdminRow setup={me.serverAdminSetup} email={me.email} />
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title={<Trans>Preferences</Trans>}>
@@ -435,6 +438,16 @@ export function GeneralSettingsPanels({
           checked={loadRemoteImages}
           onCheckedChange={(checked) => remoteImagesPreference.set(checked)}
         />
+        {me?.chatPreferences?.openLinksWithoutPrompt !== undefined ? (
+          <SettingsSwitchRow
+            label={<Trans>Open links without asking</Trans>}
+            description={<Trans>A link from a bot can lead somewhere other than it shows.</Trans>}
+            data-testid="open-links-without-prompt-toggle"
+            checked={me.chatPreferences.openLinksWithoutPrompt}
+            disabled={chatSaveDisabled}
+            onCheckedChange={(openLinksWithoutPrompt) => chatSave.run({ openLinksWithoutPrompt })}
+          />
+        ) : null}
       </SettingsGroup>
 
       {desktopBridge() && me?.chatPreferences?.notificationSounds !== undefined ? (
@@ -447,8 +460,6 @@ export function GeneralSettingsPanels({
           />
         </SettingsGroup>
       ) : null}
-
-      <PointAskSettings />
 
       <TrustedLinkSitesSettings />
 

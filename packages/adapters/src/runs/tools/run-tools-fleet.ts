@@ -4,6 +4,7 @@ import { ClientError } from "@rakazo/core";
 import {
   appendEventInTransaction,
   assertCanChangeBot,
+  assertCanChangeLockedBot,
   canManageBotConversationMode,
   commitBotUpdate,
   createSpaceForMember,
@@ -131,6 +132,11 @@ async function commitOwnInstructions(
     }
     let versionId: string | null;
     try {
+      await assertCanChangeLockedBot(
+        tx,
+        { spaceId: run.spaceId, userId: ctx.privateMemberUserId ?? run.userId },
+        botId,
+      );
       versionId = await withBotChangeRecord(tx, { ...ownChange(ctx), botId }, () =>
         writeBotInstructions(tx, {
           botId,
@@ -140,7 +146,11 @@ async function commitOwnInstructions(
         }),
       );
     } catch (error) {
-      if (!(error instanceof InstructionConflictError)) throw error;
+      if (!(error instanceof InstructionConflictError)) {
+        if (error instanceof ClientError || error instanceof IsolationError)
+          return { error: error.message };
+        throw error;
+      }
       // Re-reading cannot rebase this attempt, so point the model at a fresh run.
       return { error: OWN_INSTRUCTIONS_CHANGED_ERROR };
     }
@@ -242,7 +252,7 @@ export const fleetTools: ToolHandlers = {
   },
   async spawn_bot(ctx, call) {
     const { deps, run, runId, bot, thread } = ctx;
-    const { name, args, effectKey } = call;
+    const { name, args } = call;
     const computerModeArg = args.computer_mode;
     let computerMode: "team" | "dedicated" | undefined;
     if (computerModeArg != null && computerModeArg !== "") {
@@ -262,7 +272,6 @@ export const fleetTools: ToolHandlers = {
         userId: run.userId,
       },
       runId,
-      spawnKey: effectKey,
       name: String(args.name ?? ""),
       description: args.description ? String(args.description) : undefined,
       instructions: args.instructions ? String(args.instructions) : undefined,
@@ -271,6 +280,7 @@ export const fleetTools: ToolHandlers = {
     });
     if ("error" in spawned) return call.finish(spawned);
     if (!(await call.persistEffectResult(spawned))) return uncertainEffectResult(name);
+    if (spawned.duplicate) return spawned;
     try {
       await publishMessage(deps, run, "bot", [
         {
@@ -336,13 +346,10 @@ export const fleetTools: ToolHandlers = {
     // A private bot's instructions and settings reach every member: only its creator or a Space
     // owner changes them, from a private chat or a group chat alike.
     const member = ctx.privateMemberUserId;
+    const actor = { spaceId: run.spaceId, userId: member ?? run.userId };
     if (
       (member || isPrivateBot(bot)) &&
-      !(await canManageBotConversationMode(
-        deps.prisma,
-        { spaceId: run.spaceId, userId: member ?? run.userId },
-        bot,
-      ))
+      !(await canManageBotConversationMode(deps.prisma, actor, bot))
     )
       return call.finish({
         error: member
@@ -361,11 +368,7 @@ export const fleetTools: ToolHandlers = {
       );
     }
     try {
-      await assertCanChangeBot(
-        deps.prisma,
-        { spaceId: run.spaceId, userId: member ?? run.userId },
-        bot,
-      );
+      await assertCanChangeBot(deps.prisma, actor, bot);
     } catch (error) {
       if (error instanceof ClientError || error instanceof IsolationError) {
         return call.finish({ error: error.message });
@@ -504,7 +507,7 @@ export const fleetTools: ToolHandlers = {
     );
     // The profile goes first, so a rejected field leaves everything else unchanged for a retry.
     const updated = Object.values(profile).some(argumentGiven)
-      ? await updateOwnBotFromTool(deps, run, thread.id, bot, profile, context)
+      ? await updateOwnBotFromTool(deps, { ...run, ...actor }, thread.id, bot, profile, context)
       : undefined;
     if (updated && "error" in updated) return call.finish(updated);
     const settingsChanged = Object.entries(settings.data).some(
@@ -520,10 +523,13 @@ export const fleetTools: ToolHandlers = {
           botId: bot.id,
           emitBotUpdated: true,
           change: ownChange(ctx),
+          actor,
           expectedSettings: before,
           data: { ...settings.data, ...botSettingsData(workSettings.patch) },
         });
       } catch (error) {
+        if (error instanceof ClientError || error instanceof IsolationError)
+          return call.finish({ error: error.message });
         if (!isRecordNotFound(error)) throw error;
         return call.finish({ error: "Your settings changed meanwhile; read them and try again." });
       }

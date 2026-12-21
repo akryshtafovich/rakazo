@@ -18,15 +18,11 @@ import {
   Textarea,
   ToggleGroup,
   ToggleGroupItem,
-  toast,
 } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useSignOut } from "../../lib/auth/sign-out";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
-import { ClayStage } from "../clay/ClayStage";
-import { AccountMenu } from "./AccountMenu";
 
 type Use = NonNullable<SignupSurveyAnswers["use"]>;
 type TeamSize = NonNullable<SignupSurveyAnswers["teamSize"]>;
@@ -388,18 +384,5 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
         )}
       </div>
     </div>
-  );
-}
-
-export function PrePaymentSignupSurvey({ onDone }: { onDone: () => void }) {
-  const { signingOut, logOut } = useSignOut("/sign-in", toast.error);
-  return (
-    <ClayStage
-      surface="onboarding"
-      title={<Trans>Welcome to Rakazo</Trans>}
-      aside={<AccountMenu signingOut={signingOut} onLogOut={() => void logOut()} />}
-    >
-      <SignupSurvey onDone={onDone} />
-    </ClayStage>
   );
 }

@@ -10,6 +10,7 @@ export function handlers(): BackgroundJobHandlers {
     "routine.retry": vi.fn(async () => undefined),
     "routine.chain": vi.fn(async () => undefined),
     "computer.update": vi.fn(async () => undefined),
+    "computer.checkpoint": vi.fn(async () => undefined),
     "computer.sleep": vi.fn(async () => undefined),
     "task.callback": vi.fn(async () => undefined),
     "computer.control-expire": vi.fn(async () => undefined),

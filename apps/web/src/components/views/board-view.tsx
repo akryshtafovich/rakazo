@@ -1,9 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { CollectionField, CollectionRecord } from "@rakazo/contracts";
+import { collectionRecordTitle, formatFieldValue } from "@rakazo/core";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle, useColumnDrag } from "@rakazo/ui-web";
 import { useId } from "react";
 import { EmptyBot } from "../clay/EmptyBot";
-import { collectionRecordTitle, formatFieldValue } from "./record-format";
 
 const RECORD_DRAG_TYPE = "application/x-rakazo-collection-record";
 const UNASSIGNED_COLUMN = "__none__";

@@ -7,13 +7,14 @@ import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@rakazo/ui-web", async (importOriginal) => {
-  const { useCopyText } = await importOriginal<typeof UiWeb>();
+  const actual = await importOriginal<typeof UiWeb>();
   const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
   return {
-    useCopyText,
+    ...actual,
     BotAvatar: () => null,
     Input: (props: Record<string, unknown>) => <input {...props} />,
     GroupAvatar: () => null,
@@ -55,20 +56,28 @@ afterEach(() => {
 function renderHeader({ inGroup = false, bot = {} as Partial<Bot>, failed = false } = {}) {
   act(() =>
     root.render(
-      <ChatHeader
-        inGroup={inGroup}
-        failed={failed}
-        active={
-          inGroup
-            ? undefined
-            : ({ id: "bot-1", name: "Helper", color: BOT_COLORS[0], status: "idle", ...bot } as Bot)
-        }
-        activeGroup={undefined}
-        activeSnapshot={null}
-        panelOpen={false}
-        onOpenNavigation={() => undefined}
-        onTogglePanel={() => undefined}
-      />,
+      <MemoryRouter>
+        <ChatHeader
+          inGroup={inGroup}
+          failed={failed}
+          active={
+            inGroup
+              ? undefined
+              : ({
+                  id: "bot-1",
+                  name: "Helper",
+                  color: BOT_COLORS[0],
+                  status: "idle",
+                  ...bot,
+                } as Bot)
+          }
+          activeGroup={undefined}
+          activeSnapshot={null}
+          panelOpen={false}
+          onOpenNavigation={() => undefined}
+          onTogglePanel={() => undefined}
+        />
+      </MemoryRouter>,
     ),
   );
 }

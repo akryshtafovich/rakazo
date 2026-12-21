@@ -19,16 +19,19 @@ import {
   AVAILABILITY_SELECT,
   allowConnectedTool,
   appendEventInTransaction,
+  assertMcpConnectionAllowed,
+  assertMcpOrganizationPolicy,
   assertNameFreeWhereAvailable,
   assertThreadVisible,
-  assertToolAllowed,
   changeMessageBlocks,
   IsolationError,
   isUniqueViolation,
   lockOwner,
   lockSpacePolicy,
+  mcpServerIn,
   mcpServerToolKeys,
   NameTakenError,
+  organizationMcpServerWhere,
   personalOrOrganizationItemIn,
   runAsSystem,
   runAsSystemInTransaction,
@@ -71,7 +74,7 @@ export async function finishAppOAuth(
   if (!card.appProvider) throw new IsolationError();
   await assertThreadVisible(ctx.deps.prisma, actor, card.threadId);
   const server = await ctx.deps.prisma.mcpServer.findFirst({
-    where: { id: serverId, revision, enabled: true, ...personalOrOrganizationItemIn(actor) },
+    where: { id: serverId, revision, enabled: true, ...mcpServerIn(actor) },
   });
   if (!server) throw new AppCardChangedError();
   const summary = await ctx.mcpOAuth.summaryFor(server, actor);
@@ -194,6 +197,7 @@ export function mcpServerAccountRoutes(ctx: RouterContext) {
     };
     const parent = await deps.prisma.mcpServer.findFirst({ where: ownParent });
     if (!parent) throw new IsolationError();
+    await assertMcpOrganizationPolicy(deps.prisma, actor, parent);
     // A plugin's server is removed and placed with the plugin, which knows nothing of accounts.
     if (parent.transport === "stdio" || !parent.endpoint || parent.accountOfId || parent.installId)
       throw new ClientError("BAD_REQUEST", "This MCP server cannot have other accounts.");
@@ -242,6 +246,7 @@ export function mcpServerAccountRoutes(ctx: RouterContext) {
               include: { availableIn: AVAILABILITY_SELECT },
             });
             if (!current) throw new IsolationError();
+            await assertMcpOrganizationPolicy(tx, actor, current);
             if (
               current.spaceId !== parent.spaceId ||
               current.slug !== parent.slug ||
@@ -357,7 +362,7 @@ export function mcpServerAccountRoutes(ctx: RouterContext) {
       });
       if (!row || normalizeMcpEndpoint(row.endpoint) !== normalizeMcpEndpoint(address))
         throw new AppCardChangedError();
-      if (account.editClient) await assertToolAllowed(deps.prisma, actor, mcpServerToolKeys(row));
+      await assertMcpConnectionAllowed(deps.prisma, actor, row);
       return mcpServerDto(
         row,
         await ctx.mcpOAuth.summaryFor(row, actor),
@@ -380,10 +385,11 @@ export function mcpServerAccountRoutes(ctx: RouterContext) {
           // stands in for the server the member chose.
           const rows = await tx.mcpServer.findMany({
             where: {
-              ...personalOrOrganizationItemIn(actor),
+              ...mcpServerIn(actor),
               enabled: true,
               endpoint: { not: null },
               accountOfId: null,
+              AND: [organizationMcpServerWhere(actor.spaceId)],
             },
             include: { availableIn: AVAILABILITY_SELECT },
             orderBy: { createdAt: "asc" },

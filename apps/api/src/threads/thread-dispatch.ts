@@ -5,9 +5,15 @@ import type {
   ProductAnalytics,
   SandboxProvider,
 } from "@rakazo/adapter-kit";
-import { notifyMemberMessage } from "@rakazo/adapters";
+import {
+  cancelThreadRuns,
+  finishThreadStop,
+  isStopMessage,
+  notifyMemberMessage,
+} from "@rakazo/adapters";
 import type {
   Actor,
+  MentionTargetInput,
   MessageBlock,
   PointSourceInput,
   ReplyPreview,
@@ -56,6 +62,7 @@ import {
   resolveGroupSendAttachments,
   resolveSendAttachments,
 } from "../content/artifacts.js";
+import { sendHelperReply } from "./helper-reply.js";
 import { assertPointChat, PointSourcesNeedPrivateChatError } from "./point-chat.js";
 import { pickReplyQuotes, verifiedQuote } from "./reply-quotes.js";
 import {
@@ -65,11 +72,10 @@ import {
   sendRunClientNonce,
 } from "./send-receipt.js";
 import type { ImageAdmissionRun } from "./thread-image-admission.js";
-import { assertThreadImageInput } from "./thread-image-admission.js";
-import { cancelThreadRuns, finishThreadStop, isStopMessage } from "./thread-stop.js";
-
-import type { MentionTargetInput, ThreadTarget } from "./thread-target.js";
+import { assertThreadImageInput, sendAttachmentBlocks } from "./thread-image-admission.js";
+import type { ThreadTarget } from "./thread-target.js";
 import {
+  groupMentionPeople,
   groupSendTargets,
   lockAndLoadGroupMembers,
   resolveOwnedConnectorDisplayNames,
@@ -220,24 +226,6 @@ async function assertImageRecipients(
   }
 }
 
-/** Intent changes the message representation, never the owned artifact. */
-function sendAttachmentBlocks(
-  blocks: Extract<MessageBlock, { kind: "image" | "file" }>[],
-  artifacts: Array<{ id: string; size: number }>,
-  handling: "confirm" | "file" | undefined,
-): Extract<MessageBlock, { kind: "image" | "file" }>[] {
-  return blocks.map((block) => {
-    if (block.kind !== "image") return block;
-    if (handling === "file")
-      return {
-        ...block,
-        kind: "file",
-        size: artifacts.find((artifact) => artifact.id === block.artifactId)!.size,
-      };
-    return handling === "confirm" ? { ...block, imageHandling: "confirm" } : block;
-  });
-}
-
 export async function sendThreadMessage(
   deps: {
     prisma: PrismaClient;
@@ -257,6 +245,7 @@ export async function sendThreadMessage(
     artifactIds?: string[];
     imageHandling?: "confirm" | "file";
     mentions?: MentionTargetInput[];
+    helperReply?: true;
     replyToMessageId?: string;
     replyQuote?: string;
     replyQuotes?: ReplyQuoteInput[];
@@ -282,7 +271,7 @@ export async function sendThreadMessage(
   const replay = () =>
     replayExistingSend(deps, target.threadId, input.clientNonce, {
       releaseTakeover,
-      transcript: Boolean(input.meetingTranscript),
+      preserveTakeover: Boolean(input.meetingTranscript || input.helperReply),
     });
   const existing = await replay();
   if (existing) return existing;
@@ -380,6 +369,17 @@ export async function sendThreadMessage(
             replyQuote = verifiedQuote(parsed.data, reply.role, requestedReplyQuote);
           }
         }
+      }
+
+      if (input.helperReply) {
+        return sendHelperReply(tx, actor, target, input, {
+          author,
+          replyToMessageId,
+          repliedBotId,
+          replyQuote,
+          replyPreview,
+          withRoutines: Boolean(startRoutines),
+        });
       }
 
       const composerAnswerInput = (message: { id: string; seq: number }) => ({
@@ -662,7 +662,9 @@ export async function sendThreadMessage(
       const members = await lockAndLoadGroupMembers(tx, actor, target);
       const memberBotIds = members.map((member) => member.botId);
       const mentionTargets = splitMentionTargets(input.mentions);
-      let { botIds: targetBotIds, namesNobody } = groupSendTargets(members, input, repliedBotId);
+      const people = await groupMentionPeople(tx, actor, input);
+      const recipients = groupSendTargets(members, input, repliedBotId, people);
+      let { botIds: targetBotIds, namesNobody } = recipients;
       const { blocks: attachmentBlocks, artifacts } = await resolveGroupSendAttachments(
         { prisma: tx, maxAttachmentsPerMessage: deps.maxAttachmentsPerMessage },
         actor,
@@ -904,7 +906,7 @@ export async function sendThreadMessage(
       // The message belongs to a run of the sender's, never to one another member started.
       const ownRun = runs.find((run) => run.userId === actor.userId);
       // The event names the bot of the run it carries, so clients pair them correctly.
-      const eventBotId = ownRun?.botId ?? firstRun?.botId ?? targetBotIds[0];
+      const eventBotId = ownRun?.botId ?? firstRun?.botId ?? targetBotIds[0] ?? memberBotIds[0];
       if (!eventBotId) throw new IsolationError("Group send did not resolve a target");
       if (firstRun) {
         if (ownRun) {
@@ -935,6 +937,7 @@ export async function sendThreadMessage(
           blocks,
           author,
           callId,
+          alertUserIds: recipients.alertUserIds,
           runIds: runs.map((run) => run.id),
           replyToMessageId,
           replyQuote,
@@ -942,7 +945,13 @@ export async function sendThreadMessage(
           replyPreview,
         },
       });
-      return { message, runs, routineRuns, eventSeq: event.seq };
+      return {
+        message,
+        runs,
+        routineRuns,
+        eventSeq: event.seq,
+        alertUserIds: recipients.alertUserIds,
+      };
     }, THREAD_LOCK_TRANSACTION_OPTIONS);
 
   const committed = await withTransactionRetry(commit).catch(async (error) => {
@@ -976,10 +985,11 @@ export async function sendThreadMessage(
       threadId: target.threadId,
       authorUserId: actor.userId,
       messageId: committed.message.id,
+      alertUserIds: "alertUserIds" in committed ? committed.alertUserIds : undefined,
       text: text?.trim() ?? "",
     }).catch((error) => getLogger().error("member message notification", error));
   }
-  if (releaseTakeover && !input.meetingTranscript) {
+  if (releaseTakeover && !input.meetingTranscript && !input.helperReply) {
     for (const run of committed.runs) {
       if (steersMessageFrom(run, actor)) await releaseTakeover(run.id);
     }
