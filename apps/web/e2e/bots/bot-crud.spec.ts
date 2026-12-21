@@ -188,7 +188,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   const readAloud = settings.getByRole("switch", { name: "Read replies aloud", exact: true });
   await readAloud.click();
   await expect(readAloud).toBeChecked();
-  await settings.getByRole("button", { name: "Undo", exact: true }).click();
+  await readAloud.click();
   await expect(readAloud).not.toBeChecked();
   await captureScreenshot(page, testInfo, "bot-settings-sections-advanced");
   await rpc(page, "scratchpad/create", {

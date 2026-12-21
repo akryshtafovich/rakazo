@@ -416,7 +416,13 @@ it("shows the profile, with the settings a step in and back", async () => {
     [...settings.querySelectorAll('[role="switch"][aria-labelledby]')].map(
       (tile) => document.getElementById(tile.getAttribute("aria-labelledby")!)?.textContent,
     ),
-  ).toEqual(["Notifications", "Read replies aloud", "Daily check-in"]);
+  ).toEqual([
+    "Notifications",
+    "Read replies aloud",
+    "Daily check-in",
+    "Allow cross-space bot communication",
+    "Manage other bots",
+  ]);
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[data-testid="bot-profile-open"]')!.click(),
   );
@@ -469,21 +475,14 @@ it("opens what the bot can do on its own page and sets an action's level there",
   expect(settingsScreen().hidden).toBe(false);
 });
 
-it("takes a tapped setting back with Undo, and offers none after a refused change", async () => {
+it("puts a switch back when its save is refused", async () => {
   await render();
   await openSettings();
-  const tile = () => container.querySelector<HTMLButtonElement>('button[id$="-notify-finish"]')!;
-  const undo = () =>
-    [...container.querySelectorAll("button")].find((button) => button.textContent === "Undo");
-  await act(async () => tile().click());
-  expect(tile().getAttribute("aria-checked")).toBe("false");
-  await act(async () => undo()!.click());
-  expect(onSave.mock.lastCall?.[0]).toMatchObject({ notifyOnFinish: true });
-  expect(undo()).toBeUndefined();
+  const toggle = () => container.querySelector<HTMLButtonElement>('button[id$="-notify-finish"]')!;
   onSave.mockRejectedValueOnce(new Error("offline"));
-  await act(async () => tile().click());
-  expect(tile().getAttribute("aria-checked")).toBe("true");
-  expect(undo()).toBeUndefined();
+  await act(async () => toggle().click());
+  expect(onSave.mock.lastCall?.[0]).toMatchObject({ notifyOnFinish: false });
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
 });
 
 it("says why the computer cannot be shared while only selected people can use the bot", async () => {

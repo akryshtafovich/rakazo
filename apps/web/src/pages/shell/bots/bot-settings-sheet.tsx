@@ -40,7 +40,7 @@ export function BotSettingPageTitle({
       <Trans>What it can do</Trans>
     )
   ) : page === "bots" ? (
-    <Trans>Other bots</Trans>
+    <Trans>How other bots see it</Trans>
   ) : page === "email" ? (
     <Trans>Email address</Trans>
   ) : (
