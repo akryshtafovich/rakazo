@@ -44,7 +44,7 @@ export function isDeliveryMessage(blocks: readonly unknown[]): boolean {
  * whoever made the change already knows, so the chat leaves it out. Rows that end a routine or
  * carry a webhook key are still written and still shown.
  */
-export function isRetiredRoutineNotice(blocks: readonly unknown[]): boolean {
+function isRetiredRoutineNotice(blocks: readonly unknown[]): boolean {
   return (
     blocks.length > 0 &&
     blocks.every((block) => {
@@ -260,5 +260,20 @@ export function canPinMessage(
         block.kind === "image" ||
         block.kind === "file",
     )
+  );
+}
+
+/** A reply snapshot contains only what can be read without the original chat. */
+export function replyPageBlocks(message: { id: string; role: string; blocks: MessageBlock[] }) {
+  if (
+    message.role !== "bot" ||
+    !canReactToThreadMessage(message) ||
+    isDeliveryMessage(message.blocks) ||
+    isPeerReceiptBlocks(message.blocks)
+  )
+    return [];
+  return message.blocks.filter(
+    (block): block is Extract<MessageBlock, { kind: "text" | "chart" }> =>
+      block.kind === "chart" || (block.kind === "text" && Boolean(block.text.trim())),
   );
 }

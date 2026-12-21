@@ -32,7 +32,6 @@ import {
   ListedBotSchema,
   ReorderBotsInput,
   SetBotAccessInput,
-  UpdateBotInput,
 } from "./bot.js";
 import { BotAbilitiesSchema, BotAbilityChangeSchema, SetBotAbilityInput } from "./bot-abilities.js";
 import { BotEmailAddressesSchema, BotEmailAddressSchema, BotEmailNameSchema } from "./bot-email.js";
@@ -72,6 +71,7 @@ import {
   ScratchpadItemStatusSchema,
   ScratchpadItemTitle,
 } from "./scratchpad.js";
+import { UpdateBotInput } from "./update-bot.js";
 
 const memoryConnectionVersion = z.string().regex(/^[a-f0-9]{64}$/);
 
@@ -122,6 +122,9 @@ export const botsRpc = {
     reorder: oc.input(ReorderBotsInput).output(z.object({ ok: z.literal(true) })),
     update: oc.input(UpdateBotInput).output(BotSchema),
     getAccess: oc.input(botId).output(BotAccessDetailsSchema),
+    distribute: oc
+      .input(z.object({ botId: Id, userId: Id, expectedUpdatedAt: z.string() }))
+      .output(BotAccessDetailsSchema),
     setAccess: oc.input(SetBotAccessInput).output(BotAccessDetailsSchema),
     /** "What <bot> can do": the apps it can use, their actions and each action's level. */
     abilities: oc.input(botId).output(BotAbilitiesSchema),

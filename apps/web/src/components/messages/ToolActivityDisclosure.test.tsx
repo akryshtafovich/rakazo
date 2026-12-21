@@ -138,3 +138,48 @@ describe("ToolOnlyNarration", () => {
     expect(visibleText(html)).not.toContain("guides");
   });
 });
+
+const read = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/query/space-rpc", () => ({
+  useSpaceRpc: () => ({ threads: { codeModeActivity: read } }),
+}));
+
+it("fetches the run only when expanded and displays source as inert text", async () => {
+  read.mockResolvedValue([
+    {
+      source: 'return "<img src=x>"',
+      outcome: "returned",
+      durationMs: 30,
+      replay: false,
+      inputBytes: 4000,
+      outputBytes: 24,
+      calls: [{ name: "read_file", status: "completed" }],
+    },
+  ]);
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  try {
+    flushSync(() =>
+      root.render(
+        <ToolSteps
+          message={{ id: "row", threadId: "thread" }}
+          steps={[{ label: "Read", count: 1, viaCodeMode: true }]}
+        />,
+      ),
+    );
+    expect(read).not.toHaveBeenCalled();
+    el.querySelector("button")!.click();
+    await vi.waitFor(() => expect(el.textContent).toContain("Generated"));
+    expect(read).toHaveBeenCalledWith({ threadId: "thread", messageId: "row" });
+    el.querySelectorAll("button")[1]!.click();
+    await vi.waitFor(() =>
+      expect(el.querySelector("code")?.textContent).toBe('return "<img src=x>"'),
+    );
+    expect(el.querySelector("img")).toBeNull();
+  } finally {
+    root.unmount();
+    el.remove();
+    read.mockRestore();
+  }
+});

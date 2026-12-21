@@ -88,6 +88,7 @@ vi.mock("../api/api", () => ({
     }
     if (
       [
+        "bots/distribute",
         "bots/setComputer",
         "scratchpad/create",
         "scratchpad/update",
@@ -97,6 +98,17 @@ vi.mock("../api/api", () => ({
       ].includes(procedure)
     )
       return mocks.rpc(procedure, input);
+    if (procedure === "bots/getAccess")
+      return {
+        access: "space",
+        members: [],
+        spaceMembers: [],
+        updatedAt: "revision",
+        organizationSharing: {
+          spaceName: "Support",
+          people: [{ userId: "colleague", name: "Alex", email: "alex@example.com" }],
+        },
+      };
     if (procedure === "bots/get") {
       await mocks.loadBot();
       return {
@@ -398,6 +410,25 @@ describe("bot settings device voice menu", () => {
   };
   const menu = () => container.querySelector('[data-menu="Device voice"]');
 
+  it("adds a colleague only after confirming the Space and email", async () => {
+    mocks.saved = { canManageAccess: true, conversationMode: "private" };
+    await render();
+    const choice = container.querySelector<HTMLButtonElement>(
+      '[data-menu="Organization members"] button[data-state]',
+    );
+    await act(async () => choice!.click());
+    expect(mocks.rpc).not.toHaveBeenCalledWith("bots/distribute", expect.anything());
+    const [title, , actions] = mocks.alert.mock.calls.at(-1)!;
+    expect(title).toContain("alex@example.com");
+    expect(title).toContain("Support");
+    await act(async () => actions[1].onPress());
+    expect(mocks.rpc).toHaveBeenCalledWith("bots/distribute", {
+      botId: "bot-fixture",
+      userId: "colleague",
+      expectedUpdatedAt: "revision",
+    });
+  });
+
   it("offers every setting while the bot keeps the defaults, as on the web", async () => {
     mocks.crossSpaceCommunication = true;
     mocks.fleetManagement = true;
@@ -410,6 +441,19 @@ describe("bot settings device voice menu", () => {
     ])
       expect(container.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
     expect(menu()).not.toBeNull();
+  });
+
+  it("does not offer Manage other bots until the bot has loaded", async () => {
+    mocks.fleetManagement = false;
+    const pending = deferred();
+    mocks.loadBot.mockReturnValue(pending.promise);
+    await render();
+    expect(container.textContent).not.toContain("Permissions");
+    expect(container.querySelector('[aria-label="Manage other bots"]')).toBeNull();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    await act(async () => pending.resolve());
+    const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Manage other bots"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
 
   it("keeps a turned-off daily check-ins switch so it can be turned back on", async () => {

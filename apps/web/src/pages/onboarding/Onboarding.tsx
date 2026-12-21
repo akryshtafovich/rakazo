@@ -30,6 +30,8 @@ export function OnboardingPage() {
   const [modelConnected, setModelConnected] = useState(false);
   const [surveyDone, setSurveyDone] = useState(false);
   const step = creatingBot ? "bot" : surveyDone ? "loading" : (linkedStep ?? "loading");
+  const [classicModelPicker, setClassicModelPicker] = useState(false);
+  const [starterCredits, setStarterCredits] = useState(false);
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [afterSurvey, setAfterSurvey] = useState<"model" | "bot" | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogEntry[]>([]);
@@ -38,6 +40,7 @@ export function OnboardingPage() {
   const model = useOnboardingModel({
     catalog,
     billingEnabled,
+    starterCredits,
     onConnected: () => {
       setModelConnected(true);
       goTo("bot");
@@ -54,7 +57,9 @@ export function OnboardingPage() {
       .then(([me]) => {
         if (signal.aborted) return;
         setBillingEnabled(me.billingEnabled);
-        const next = me.needsModel ? "model" : "bot";
+        setClassicModelPicker(Boolean(me.classicModelPicker));
+        setStarterCredits(Boolean(me.starterCredits));
+        const next = me.needsModel || me.starterCredits ? "model" : "bot";
         setAfterSurvey(next);
         if (!linkedStep) goTo(me.needsSignupSurvey ? "survey" : next);
         else if (linkedStep === "survey" && !me.needsSignupSurvey) goTo(next);
@@ -130,7 +135,7 @@ export function OnboardingPage() {
     void createFirstBot();
   }, [step]);
 
-  if (step === "loading") return <PageLoading />;
+  if ((step === "model" && !afterSurvey) || step === "loading") return <PageLoading />;
   // The model is connected: everyone wakes up while the first bot is made.
   if (step === "bot" && !error)
     return modelConnected ? (
@@ -155,6 +160,7 @@ export function OnboardingPage() {
       {step === "survey" ? <SignupSurvey onDone={() => setSurveyDone(true)} /> : null}
       {step === "model" ? (
         <ModelStep
+          classic={classicModelPicker}
           model={model}
           fieldId={fieldId}
           onRetryCatalog={catalogFailed ? () => void loadCatalog() : undefined}

@@ -19,6 +19,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { BotEmailAddressField } from "../../../components/BotEmailAddressField";
+import { ComputerAwake } from "../../../components/computers/ComputerAwake";
 import { ComputerHomeVersions } from "../../../components/computers/ComputerHomeVersions";
 import { ErrorBoundary, lazyOverlay, SectionLoadFailed } from "../../../components/ErrorBoundary";
 import { PagesList } from "../../../components/pages/PagesList";
@@ -58,6 +59,7 @@ import {
 import { BrowserRoutingSetting } from "./browser-routing-setting";
 import { InlineProfileField } from "./inline-profile-field";
 import { InstructionSettings } from "./instruction-settings";
+import { MeetingSpeechSettings } from "./meeting-speech-settings";
 import { MemorySuggestionsSection } from "./memory-suggestions-section";
 import { useBotTiles } from "./use-bot-tiles";
 
@@ -599,6 +601,7 @@ export function BotSettings({
           editLook={
             <AvatarStudioPopover
               value={color}
+              name={name}
               identity={bot.id}
               status={bot.status}
               className="absolute inset-0 rounded-full"
@@ -735,11 +738,13 @@ export function BotSettings({
             {/* Read only once the settings are open: listing versions reads object storage. */}
             {inSettings ? (
               <div className="divide-y divide-border px-1 empty:hidden">
+                {canEdit ? <ComputerAwake botId={bot.id} /> : null}
                 <ComputerHomeVersions botId={bot.id} />
                 <BrowserRoutingSetting key={bot.id} botId={bot.id} />
               </div>
             ) : null}
           </nav>
+          {inSettings ? <MeetingSpeechSettings botId={bot.id} canEdit={canEdit} /> : null}
           <BotActions
             onExport={() => {
               setError(null);

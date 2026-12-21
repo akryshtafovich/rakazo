@@ -6,13 +6,13 @@ import { illustratedAvatar } from "./illustrated-avatar.js";
 
 /**
  * A static notification portrait, with the same identity, saved photo and silhouette as chat. The
- * body is flat: a lit one would not fit the size a push allows at full resolution.
+ * body is flat: a lit one would not fit the size a push allows at full resolution. Its eyes are
+ * painted, not cut out, so the page behind it does not change it.
  */
-export function notificationAvatarSource(bot: {
-  id: string;
-  color: string;
-  avatarSet?: string | null;
-}): string {
+export function notificationAvatarSource(
+  bot: { id: string; color: string; avatarSet?: string | null },
+  _page: "light" | "dark" = "light",
+): string {
   const photo = botAvatarPhoto(bot.color);
   if (photo) return photo;
   const portrait = illustratedAvatar(bot.avatarSet ?? undefined, bot.color, bot.id);

@@ -30,6 +30,7 @@ import {
   McpServerConfigInput,
   McpServerSchema,
   McpSourcePresetSchema,
+  McpToolNamesSchema,
 } from "./mcp.js";
 import { McpCapturesLoopbackSchema, McpOAuthClientKindSchema } from "./mcp-oauth-return.js";
 import {
@@ -198,9 +199,29 @@ export const integrationsRpc = {
   mcp: {
     servers: {
       list: oc.output(z.array(McpServerSchema)),
+      spaceAccess: oc.output(
+        z.object({
+          spaces: z.array(z.object({ id: Id, name: z.string() })),
+          servers: z.array(
+            z.object({
+              id: Id,
+              name: z.string(),
+              availability: z.object({ allSpaces: z.boolean(), spaceIds: z.array(Id) }),
+            }),
+          ),
+        }),
+      ),
       create: oc.input(McpServerConfigInput).output(McpServerSchema),
-      /** `create` for only the chosen agents, so a server too old to know them rejects it
-       * instead of adding a server every agent can use. */
+      /** Separate procedures keep older servers from ignoring access restrictions. */
+      createInSpaces: oc
+        .input(
+          z.object({
+            config: McpServerConfigInput,
+            access: McpServerAccessInput,
+            spaceIds: z.array(Id).min(1),
+          }),
+        )
+        .output(McpServerSchema),
       createForBots: oc
         .input(
           z.object({ config: McpServerConfigInput, botIds: McpServerAccessInput.shape.botIds }),
@@ -258,6 +279,15 @@ export const integrationsRpc = {
       test: oc.input(z.object({ id: Id })).output(McpServerSchema),
       /** The server's tools, listed as `test` does, to set each one's approval. */
       tools: oc.input(z.object({ id: Id })).output(z.array(AppPermissionToolSchema)),
+      organizationTools: oc
+        .input(
+          z.object({
+            id: Id,
+            expectedRevision: z.number().int().positive(),
+            tools: McpToolNamesSchema.max(10000).nullable(),
+          }),
+        )
+        .output(z.object({ ok: z.literal(true) })),
       /** Which agents can use the server: all of them, or only `botIds`. */
       agents: oc
         .input(z.object({ id: Id }).merge(McpServerAccessInput))
@@ -284,7 +314,7 @@ export const integrationsRpc = {
               z.object({
                 serverId: Id,
                 allowAllTools: z.boolean().default(true),
-                allowedTools: z.array(z.string().min(1).max(200)).max(500).default([]),
+                allowedTools: McpToolNamesSchema.max(500).default([]),
               }),
             ),
           }),
@@ -418,7 +448,7 @@ export const integrationsRpc = {
         .output(PersonalLinqConnectionSchema),
       remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
     },
-    /** Admins only: live DB-backed deployment messaging configuration (no .env edits or restarts). */
+    /** Server admins and messaging managers: live DB-backed deployment messaging configuration (no .env edits or restarts). */
     deployment: {
       list: oc.output(
         z.object({

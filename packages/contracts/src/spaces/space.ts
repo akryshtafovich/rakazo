@@ -33,6 +33,8 @@ const SpaceBotSchema = ListedBotSchema.pick({
   updatedAt: true,
   conversationMode: true,
   access: true,
+  canEdit: true,
+  canManageAccess: true,
 });
 export type SpaceBot = z.infer<typeof SpaceBotSchema>;
 
@@ -99,6 +101,8 @@ export const SpaceMembersSchema = z.object({
   addable: z.array(PersonSchema).optional(),
   /** For the owner: the Space's organization, which anyone invited from outside does not join. */
   organizationName: z.string().optional(),
+  /** A non-default Space owner can stop enrollment. Starting it also requires organization management. */
+  enrollOrganizationMembers: z.boolean().optional(),
 });
 export type SpaceMembers = z.infer<typeof SpaceMembersSchema>;
 
@@ -170,7 +174,9 @@ export const SpaceChangeKind = z.enum([
   "preferences",
   "memory",
   "messagePins",
+  "cart",
   "integrations",
+  "integrationInventory",
   "vault",
   /** Work is waiting for one of the user's paired phones. */
   "deviceWork",
@@ -183,5 +189,6 @@ export const CAPABILITY_READ_PATHS = [
   "agentSkills/list",
   "agentSkills/get",
   "mcp/servers/list",
+  "mcp/servers/spaceAccess",
   "spacePolicy/get",
 ] as const;

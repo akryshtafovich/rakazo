@@ -170,7 +170,7 @@ export function ChatModelPicker({
               <Trans>Model</Trans>
             </span>
             <span className="flex items-center gap-2 font-semibold">
-              <span className="min-w-0 truncate">{model}</span>
+              <span className="min-w-0 wrap-anywhere">{model}</span>
               {textOnly ? <TextOnlyMark /> : null}
             </span>
           </span>
@@ -238,7 +238,7 @@ export function ChatModelPicker({
                         if (!staysOpen?.(choice.key)) openChange(false);
                       }}
                     >
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 flex-1 wrap-anywhere">
                         {choice.title ?? choice.label}
                       </span>
                       {choice.images === false ? (

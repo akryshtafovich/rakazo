@@ -6,6 +6,8 @@ export type Panel =
   | "routine"
   | "create-group"
   | "group-settings"
+  | "side-chat"
+  | "helper"
   | null;
 export type RightPanelState = { panel: Panel; routineId?: string };
 
@@ -18,12 +20,12 @@ export function isBotPanelView(panel: Panel): panel is BotPanelView {
 
 /**
  * Whether `ResizableSidePanel` should close `panel` on Escape.
- * Covers a bot's own views (settings, options, pages, routines), which save as they change, when the computer window is not on top;
+ * Covers the helper and a bot's own views (settings, options, pages, routines), which save as they change, when the computer window is not on top;
  * form panels (`routine`, `create-group`) stay open so unsaved input isn't discarded, and
  * `group-settings` handles Escape itself around in-flight saves.
  */
 export function panelClosesOnEscape(panel: Panel, computerOpen: boolean): boolean {
-  return !computerOpen && isBotPanelView(panel);
+  return !computerOpen && (panel === "helper" || isBotPanelView(panel));
 }
 
 /** Panels that are safe to remember across reloads. */
@@ -81,7 +83,7 @@ function restoredPanel(panel: string | null): Panel {
 
 export function writeRightPanelState(key: string, panel: Panel, routineId?: string) {
   // Keep the last durable preference while create-group is open.
-  if (panel === "create-group") return;
+  if (panel === "create-group" || panel === "helper") return;
   try {
     localStorage.setItem(
       key,

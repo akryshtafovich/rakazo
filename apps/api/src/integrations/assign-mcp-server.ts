@@ -1,7 +1,12 @@
 import type { Actor } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
-import { assertEditableBotInSpace, IsolationError, personalOrOrganizationItemIn } from "@rakazo/db";
+import {
+  assertEditableBotInSpace,
+  assertMcpConnectionAllowed,
+  IsolationError,
+  mcpServerIn,
+} from "@rakazo/db";
 
 export async function assignMcpServer(
   tx: Prisma.TransactionClient,
@@ -13,13 +18,14 @@ export async function assignMcpServer(
     tx.mcpServer.findFirst({
       where: {
         id: input.serverId,
-        ...personalOrOrganizationItemIn(actor),
+        ...mcpServerIn(actor),
         enabled: true,
       },
-      select: { id: true },
+      select: { id: true, installId: true, organizationId: true },
     }),
   ]);
   if (!server) throw new IsolationError();
+  await assertMcpConnectionAllowed(tx, actor, server);
   const owner = { botId: bot.id, serverId: server.id, userId: actor.userId };
   return tx.botMcpServer.upsert({
     where: { botId_serverId_userId: owner },
@@ -44,10 +50,13 @@ export async function ensureAppServerAccess(
     where: {
       id: input.serverId,
       revision: input.revision,
-      ...personalOrOrganizationItemIn(actor),
+      ...mcpServerIn(actor),
       enabled: true,
     },
     select: {
+      id: true,
+      installId: true,
+      organizationId: true,
       allBots: true,
       assignments: {
         where: { botId: input.botId, userId: actor.userId, spaceId: actor.spaceId },
@@ -57,5 +66,6 @@ export async function ensureAppServerAccess(
     },
   });
   if (!server) throw new AppCardChangedError();
+  await assertMcpConnectionAllowed(tx, actor, server);
   if (!server.allBots && !server.assignments.length) await assignMcpServer(tx, actor, input);
 }
