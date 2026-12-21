@@ -303,6 +303,47 @@ describePostgres("routine graph runs (PostgreSQL)", () => {
     ).resolves.toEqual({ alreadyAnswered: true });
   });
 
+  it("does not post the bot's reply in its chat a second time, and posts a different text", async () => {
+    const send = (text: string): RoutineNode => ({
+      id: "post",
+      name: "Send",
+      kind: "send",
+      to: "chat",
+      title: "",
+      text,
+    });
+    const botMessages = async (threadId: string) =>
+      system.message.count({ where: { threadId, role: "bot" } });
+    for (const [text, sends] of [
+      ["{{atlas.result}}", 0],
+      ["Digest: {{atlas.result}}", 1],
+    ] as const) {
+      const id = await run(
+        [start, bot("atlas", "Atlas"), send(text)],
+        [line("start", "atlas"), line("atlas", "post")],
+      );
+      const [atlasRun] = await nodeRuns(id, "atlas");
+      // The step's run replies in the routine's chat, as a finished bot run does.
+      await system.$transaction((tx) =>
+        createThreadMessageInTransaction(tx, {
+          threadId: atlasRun!.threadId,
+          role: "bot",
+          botId: identity.botId,
+          runId: atlasRun!.id,
+          blocks: [{ kind: "text", text: "No news today." }],
+        }),
+      );
+      const before = await botMessages(atlasRun!.threadId);
+      await finishNode(id, "atlas", { text: "No news today." });
+      const row = await chain(id);
+      expect(row.states.post).toMatchObject({
+        status: "done",
+        output: { sent: "Posted in your chat" },
+      });
+      expect(await botMessages(atlasRun!.threadId)).toBe(before + sends);
+    }
+  });
+
   it("records a sibling's result while another node waits for the owner", async () => {
     const id = await run(
       [

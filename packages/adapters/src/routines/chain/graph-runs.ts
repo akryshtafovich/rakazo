@@ -427,7 +427,7 @@ async function startNode(
     if (node.to === "chat") {
       const posted = await postInRoutineChat(tx, run, content.text);
       if (!posted) return failed("The chat is gone");
-      after.push({ kind: "posted", ...posted });
+      if (!posted.echo) after.push({ kind: "posted", threadId: posted.threadId, seq: posted.seq });
       return done({ sent: "Posted in your chat" });
     }
     // A notification or an email leaves the database: recorded as started, with a backup of

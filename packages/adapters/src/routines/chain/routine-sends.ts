@@ -42,7 +42,7 @@ export async function postInRoutineChat(
   tx: Tx,
   chain: ChainRef,
   text: string,
-): Promise<{ threadId: string; seq: number } | null> {
+): Promise<{ threadId: string; seq: number; echo?: true } | null> {
   const routine = await tx.routine.findUnique({
     where: { id: chain.routineId },
     select: { threadId: true, memberUserId: true },
@@ -61,7 +61,21 @@ export async function postInRoutineChat(
     : null;
   if (!threadId) return null;
   // A step's result may be a tool's raw JSON; the chat shows it as lines a person reads.
-  const blocks = [{ kind: "text" as const, text: readableJsonText(text) || "Done." }];
+  const shown = readableJsonText(text) || "Done.";
+  // The routine's bot already replied in this chat with the same words: posting them again
+  // would show its answer twice.
+  const last = await tx.message.findFirst({
+    where: { threadId },
+    orderBy: { seq: "desc" },
+    select: { role: true, botId: true, seq: true, blocks: true },
+  });
+  if (
+    last?.role === "bot" &&
+    last.botId === chain.botId &&
+    messageText(last.blocks) === shown.trim()
+  )
+    return { threadId, seq: last.seq, echo: true };
+  const blocks = [{ kind: "text" as const, text: shown }];
   const message = await createThreadMessageInTransaction(tx, {
     threadId,
     role: "bot",
@@ -179,4 +193,17 @@ export function emailedText(sent: { to: string; unconfirmed?: true }): string {
   return sent.unconfirmed
     ? `Maybe emailed ${sent.to}: an earlier try stopped midway, so it was not sent again`
     : `Emailed ${sent.to}`;
+}
+
+/** The text blocks of a stored message, joined as the chat shows them. */
+function messageText(blocks: unknown): string {
+  if (!Array.isArray(blocks)) return "";
+  return blocks
+    .flatMap((block) =>
+      block && typeof block === "object" && (block as { kind?: unknown }).kind === "text"
+        ? [String((block as { text?: unknown }).text ?? "")]
+        : [],
+    )
+    .join("\n\n")
+    .trim();
 }
