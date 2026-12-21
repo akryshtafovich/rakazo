@@ -403,7 +403,8 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   await page.getByText("Chief").first().click();
   await openBotSettings(page);
   const downloadPromise = page.waitForEvent("download");
-  await page.getByTestId("bot-actions").getByRole("button", { name: "Export" }).click();
+  await page.getByTestId("bot-actions").click();
+  await page.getByRole("menuitem", { name: "Export" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/chief-export\.json/i);
   await page.getByRole("button", { name: "Close panel" }).click();

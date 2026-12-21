@@ -503,13 +503,27 @@ export function BotSettings({
     onClose?.();
   };
   const routineCount = routines?.routines.length ?? 0;
-  const headerButtons = (
-    <Button variant="floating" size="icon-lg" aria-label={t`Close panel`} onClick={onClose}>
-      <X className="size-4.5" strokeWidth={1.75} />
-    </Button>
-  );
 
   const canEdit = bot.canEdit ?? true;
+  const headerButtons = (
+    <>
+      <BotActions
+        onExport={() => {
+          setError(null);
+          onExport().catch((err: unknown) => setError(errorText(err)));
+        }}
+        onShare={
+          me?.templateSharingEnabled && bot.ownerId === me.userId
+            ? () => setSharing(true)
+            : undefined
+        }
+        onClear={canEdit || bot.conversationMode === "private" ? onClear : undefined}
+      />
+      <Button variant="floating" size="icon-lg" aria-label={t`Close panel`} onClick={onClose}>
+        <X className="size-4.5" strokeWidth={1.75} />
+      </Button>
+    </>
+  );
   const canManageAccess = bot.canManageAccess ?? false;
   const quick = useBotRows({
     ids,
@@ -753,18 +767,6 @@ export function BotSettings({
             ) : null}
           </nav>
           {inSettings ? <MeetingSpeechSettings botId={bot.id} canEdit={canEdit} /> : null}
-          <BotActions
-            onExport={() => {
-              setError(null);
-              onExport().catch((err: unknown) => setError(errorText(err)));
-            }}
-            onShare={
-              me?.templateSharingEnabled && bot.ownerId === me.userId
-                ? () => setSharing(true)
-                : undefined
-            }
-            onClear={canEdit || bot.conversationMode === "private" ? onClear : undefined}
-          />
         </div>
         <div hidden={page !== "instructions"}>
           <InstructionSettings key={bot.id} bot={bot} canEdit={canEdit} />
