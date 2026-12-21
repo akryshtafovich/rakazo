@@ -9,6 +9,8 @@ type Quick = {
   dailyCheckIns: boolean;
   computerMode: ComputerMode;
   conversationMode: ConversationMode;
+  crossSpaceCommunication: boolean;
+  fleetManagement: boolean;
 };
 
 /**
@@ -43,9 +45,6 @@ export function useBotRows({
     {
       id: `${ids}-notify-finish`,
       label: t`Notifications`,
-      meaning: now.notifyOnFinish
-        ? t`You get a notification when it finishes or needs you.`
-        : t`It finishes quietly. You see it in the chat.`,
       on: now.notifyOnFinish,
       locked: !canEdit,
       flip: () => set.notifyOnFinish(!now.notifyOnFinish),
@@ -53,7 +52,6 @@ export function useBotRows({
     {
       id: `${ids}-auto-speak`,
       label: t`Read replies aloud`,
-      meaning: now.autoSpeak ? t`It speaks every reply.` : t`Replies are text only.`,
       on: now.autoSpeak,
       locked: !canEdit,
       flip: () => set.autoSpeak(!now.autoSpeak),
@@ -65,9 +63,6 @@ export function useBotRows({
     {
       id: `${ids}-daily-check-ins`,
       label: t`Daily check-in`,
-      meaning: now.dailyCheckIns
-        ? t`It writes once a day about unfinished work.`
-        : t`It does not follow up by itself.`,
       on: now.dailyCheckIns,
       locked: !canEdit,
       flip: () => set.dailyCheckIns(!now.dailyCheckIns),
@@ -76,7 +71,6 @@ export function useBotRows({
       id: `${ids}-brief-updates`,
       label: t`Replies`,
       options: [t`Full messages`, t`Short texts`],
-      meaning: short ? t`It answers in a few short texts.` : t`It answers in one full message.`,
       on: short,
       locked: !canEdit,
       flip: () => set.replyMode(short ? "chat" : "messages"),
@@ -88,9 +82,6 @@ export function useBotRows({
       id: `${ids}-conversations`,
       label: t`Chats`,
       options: [t`One shared chat`, t`A private chat each`],
-      meaning: separate
-        ? t`Each member gets their own chat and computer.`
-        : t`Everyone who can use it sees one chat.`,
       on: separate,
       locked: !bot.canChangeConversationMode,
       flip: () => set.conversationMode(separate ? "shared" : "private"),
@@ -99,13 +90,24 @@ export function useBotRows({
       id: `${ids}-own-computer`,
       label: t`Computer`,
       options: [t`Shared with other bots`, t`Its own`],
-      meaning: own
-        ? t`Keeps its files and sign-ins apart from other bots.`
-        : t`Shares files and sign-ins with the Space's other bots.`,
       on: own,
       locked: !canEdit || limited,
       why: limited && canEdit ? t`Stays its own while only selected people can use it.` : undefined,
       flip: () => set.computerMode(own ? "team" : "dedicated"),
+    },
+    {
+      id: `${ids}-cross-space`,
+      label: t`Allow cross-space bot communication`,
+      on: now.crossSpaceCommunication,
+      locked: !canEdit,
+      flip: () => set.crossSpaceCommunication(!now.crossSpaceCommunication),
+    },
+    {
+      id: `${ids}-fleet-management`,
+      label: t`Manage other bots`,
+      on: now.fleetManagement,
+      locked: !canEdit,
+      flip: () => set.fleetManagement(!now.fleetManagement),
     },
   ];
   return {

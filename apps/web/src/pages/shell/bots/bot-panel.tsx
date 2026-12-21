@@ -44,8 +44,6 @@ import {
   DescriptionGroup,
   ModelRow,
   PanelSection,
-  SettingsCard,
-  SwitchRow,
 } from "./bot-settings-sections";
 import type { BotSettingPage } from "./bot-settings-sheet";
 import {
@@ -245,7 +243,6 @@ export function BotSettings({
     credentialsQuery.data !== undefined &&
     catalogQuery.data !== undefined &&
     meQuery.data !== undefined;
-  const [saving, setSaving] = useState(false);
   const [savedAdvanced, setSavedAdvanced] = useState(() => JSON.stringify(advancedValues(bot)));
   const advancedSnapshot = JSON.stringify([
     modelKey,
@@ -344,7 +341,6 @@ export function BotSettings({
     revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
   ) {
     try {
-      setSaving(true);
       setError(null);
       if (patchOverrides?.crossSpaceCommunication !== undefined) {
         await onSave({ crossSpaceCommunication: patchOverrides.crossSpaceCommunication });
@@ -461,7 +457,6 @@ export function BotSettings({
       setError(errorText(err, t`Could not save`));
     } finally {
       pendingSavesRef.current -= 1;
-      setSaving(pendingSavesRef.current > 0);
     }
   }
   executeSaveRef.current = executeSave;
@@ -530,6 +525,8 @@ export function BotSettings({
       dailyCheckIns,
       computerMode,
       conversationMode,
+      crossSpaceCommunication,
+      fleetManagement,
     },
     set: {
       notifyOnFinish: (next) => {
@@ -547,6 +544,14 @@ export function BotSettings({
       },
       computerMode: setComputerMode,
       conversationMode: setAskMode,
+      crossSpaceCommunication: (next) => {
+        setCrossSpaceCommunication(next);
+        void enqueueSave({ crossSpaceCommunication: next });
+      },
+      fleetManagement: (next) => {
+        setFleetManagement(next);
+        void enqueueSave({ fleetManagement: next });
+      },
     },
     onChooseVoice: () => openSetting("voice"),
   });
@@ -793,7 +798,7 @@ export function BotSettings({
             staleKey={abilities.options.queryKey}
           />
         ) : null}
-        <div hidden={page !== "bots"} className="space-y-6">
+        <div hidden={page !== "bots"}>
           <DescriptionGroup
             ids={ids}
             description={description}
@@ -801,28 +806,6 @@ export function BotSettings({
             onCommit={() => void enqueueSave()}
             disabled={!canEdit}
           />
-          <SettingsCard>
-            <SwitchRow
-              id={`${ids}-cross-space`}
-              label={<Trans>Allow cross-space bot communication</Trans>}
-              checked={crossSpaceCommunication}
-              disabled={saving || !canEdit}
-              onChange={(checked) => {
-                setCrossSpaceCommunication(checked);
-                void enqueueSave({ crossSpaceCommunication: checked });
-              }}
-            />
-            <SwitchRow
-              id={`${ids}-fleet-management`}
-              label={<Trans>Manage other bots</Trans>}
-              checked={fleetManagement}
-              disabled={saving || !canEdit}
-              onChange={(checked) => {
-                setFleetManagement(checked);
-                void enqueueSave({ fleetManagement: checked });
-              }}
-            />
-          </SettingsCard>
         </div>
         {page === "email" && email ? (
           <div data-testid="bot-email">

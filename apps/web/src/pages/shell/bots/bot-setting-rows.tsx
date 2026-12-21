@@ -1,7 +1,6 @@
-import { Trans } from "@lingui/react/macro";
 import { Button, OptionSelect, Switch } from "@rakazo/ui-web";
 import { ChevronRight } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 
 /** A menu that reads as its row's value: muted, inked when pointed at. */
 export const ROW_SELECT =
@@ -10,8 +9,6 @@ export const ROW_SELECT =
 export type BotSettingRow = {
   id: string;
   label: string;
-  /** What that means; said under the row after a change, or when it cannot change. */
-  meaning: string;
   on: boolean;
   /** The two values by name, off first, for a setting that is a choice rather than on or off. */
   options?: readonly [string, string];
@@ -26,17 +23,13 @@ export type BotSettingRow = {
 
 /** The bot's everyday settings as rows: a switch for on or off, a menu for a choice of two. */
 export function BotSettingRows({ label, rows }: { label: string; rows: readonly BotSettingRow[] }) {
-  const [before, setBefore] = useState<{ id: string; on: boolean } | null>(null);
   const change = (row: BotSettingRow, on: boolean) => {
-    if (row.locked || on === row.on) return;
-    setBefore({ id: row.id, on: row.on });
-    row.flip();
+    if (!row.locked && on !== row.on) row.flip();
   };
   return (
     <fieldset aria-label={label} className="min-w-0 divide-y divide-border">
       {rows.map((row) => {
-        const changed = before?.id === row.id && before.on !== row.on;
-        const note = changed ? row.meaning : row.locked ? row.why : undefined;
+        const note = row.locked ? row.why : undefined;
         const labelId = `${row.id}-label`;
         return (
           <Fragment key={row.id}>
@@ -82,24 +75,7 @@ export function BotSettingRows({ label, rows }: { label: string; rows: readonly 
               )}
             </div>
             {note ? (
-              <div
-                role="status"
-                className="flex items-start justify-between gap-2.5 border-t-0! px-1 pb-2.5 text-label text-muted-foreground"
-              >
-                <p>{note}</p>
-                {changed ? (
-                  <button
-                    type="button"
-                    className="shrink-0 rounded-sm text-foreground underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => {
-                      setBefore(null);
-                      row.flip();
-                    }}
-                  >
-                    <Trans>Undo</Trans>
-                  </button>
-                ) : null}
-              </div>
+              <p className="border-t-0! px-1 pb-2.5 text-label text-muted-foreground">{note}</p>
             ) : null}
           </Fragment>
         );

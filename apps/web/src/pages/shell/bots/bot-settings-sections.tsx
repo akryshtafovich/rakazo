@@ -248,19 +248,17 @@ export function DescriptionGroup({
 }) {
   const { t } = useLingui();
   return (
-    <PanelSection label={t`How other bots see it`}>
-      <Textarea
-        id={`${ids}-description`}
-        aria-label={t`How other bots see it`}
-        value={description}
-        maxLength={BOT_DESCRIPTION_MAX_LENGTH}
-        disabled={disabled}
-        onChange={(e) => onDescriptionChange(e.target.value)}
-        onBlur={onCommit}
-        placeholder={t`What this bot is for`}
-        rows={2}
-        className="min-h-16 max-h-96 resize-none field-sizing-content"
-      />
-    </PanelSection>
+    <Textarea
+      id={`${ids}-description`}
+      aria-label={t`How other bots see it`}
+      value={description}
+      maxLength={BOT_DESCRIPTION_MAX_LENGTH}
+      disabled={disabled}
+      onChange={(e) => onDescriptionChange(e.target.value)}
+      onBlur={onCommit}
+      placeholder={t`What this bot is for`}
+      rows={2}
+      className="min-h-16 max-h-96 resize-none field-sizing-content"
+    />
   );
 }
