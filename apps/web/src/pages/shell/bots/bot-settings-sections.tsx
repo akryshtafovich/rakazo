@@ -185,7 +185,10 @@ export function ModelRow({
       </div>
       {!thinkingOptions.length || locked !== undefined ? null : (
         <div className="flex min-h-11 items-center gap-2.5 px-1">
-          <FieldLabel htmlFor={`${ids}-thinking`} className="min-w-0 flex-1 text-body">
+          <FieldLabel
+            htmlFor={`${ids}-thinking`}
+            className="min-w-0 flex-1 text-body text-foreground"
+          >
             <Trans>Thinking</Trans>
           </FieldLabel>
           <BotPick />
