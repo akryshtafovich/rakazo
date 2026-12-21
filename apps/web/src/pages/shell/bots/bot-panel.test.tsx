@@ -356,24 +356,20 @@ async function openModelPicker() {
   return [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
 }
 
-function thinkingLevels() {
-  return [
-    ...container.querySelectorAll<HTMLInputElement>(
-      'fieldset[id$="-thinking"] input[type="radio"]',
-    ),
-  ];
+/** Opens a row's menu and returns its options. */
+async function openMenu(suffix: string) {
+  await act(async () => container.querySelector<HTMLElement>(`[id$="${suffix}"]`)!.click());
+  const menus = document.querySelectorAll<HTMLElement>('[role="listbox"]');
+  return [...(menus[menus.length - 1]?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 }
 
-function thinkingLevel() {
-  return thinkingLevels().find((level) => level.checked)?.value;
+async function pick(suffix: string, label: string) {
+  const option = (await openMenu(suffix)).find((item) => item.textContent === label);
+  await act(async () => option!.click());
 }
 
-async function selectThinking(value: string) {
-  await act(async () =>
-    thinkingLevels()
-      .find((level) => level.value === value)
-      ?.click(),
-  );
+function menuValue(suffix: string) {
+  return container.querySelector(`[id$="${suffix}"]`)?.textContent;
 }
 
 async function openSettingPage(page: string) {
@@ -420,7 +416,7 @@ it("shows the profile, with the settings a step in and back", async () => {
     [...settings.querySelectorAll('[role="switch"][aria-labelledby]')].map(
       (tile) => document.getElementById(tile.getAttribute("aria-labelledby")!)?.textContent,
     ),
-  ).toEqual(["Notifications", "Read aloud", "Daily check-in", "Computer"]);
+  ).toEqual(["Notifications", "Read replies aloud", "Daily check-in"]);
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[data-testid="bot-profile-open"]')!.click(),
   );
@@ -493,11 +489,12 @@ it("takes a tapped setting back with Undo, and offers none after a refused chang
 it("says why the computer cannot be shared while only selected people can use the bot", async () => {
   await render("Billing", { access: "selected", computerMode: "dedicated" });
   await openSettings();
-  const tile = container.querySelector<HTMLButtonElement>('button[id$="-own-computer"]')!;
-  await act(async () => tile.click());
-  expect(tile.getAttribute("aria-checked")).toBe("true");
+  expect(container.querySelector('[id$="-own-computer"]')?.hasAttribute("data-disabled")).toBe(
+    true,
+  );
+  expect(menuValue("-own-computer")).toBe("Its own");
   expect(onSave).not.toHaveBeenCalled();
-  expect(container.textContent).toContain("Stays on while only selected people");
+  expect(container.textContent).toContain("Stays its own while only selected people");
 });
 
 it.each([
@@ -526,9 +523,7 @@ it.each([
 it("asks once before switching who sees the bot's chats", async () => {
   await render("Billing", { canChangeConversationMode: true });
   await openSettings();
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('button[id$="-conversations"]')!.click(),
-  );
+  await pick("-conversations", "A private chat each");
   expect(document.body.textContent).toContain("Make chats private?");
   expect(onSave).not.toHaveBeenCalled();
   const confirm = [...document.querySelectorAll("button")].find(
@@ -668,11 +663,11 @@ describe("BotSettings thinking options", () => {
     );
     const checked = options.find((option) => option.dataset.checked === "true");
     expect(checked?.dataset.value).toBe("openai-compatible@cred-compatible::beta");
-    expect(thinkingLevels().map((level) => level.value)).toEqual([
-      "minimal",
-      "low",
-      "medium",
-      "high",
+    expect((await openMenu("-thinking")).map((level) => level.textContent)).toEqual([
+      "Minimal",
+      "Low",
+      "Medium",
+      "High",
     ]);
   });
 });
@@ -698,13 +693,13 @@ describe("BotSettings model autosave", () => {
 
   it("saves a thinking change at once and puts back a refused one", async () => {
     await renderWithModels();
-    await selectThinking("high");
+    await pick("-thinking", "High");
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ modelId: "beta", thinkingLevel: "high" });
     onSave.mockRejectedValueOnce(new Error("offline"));
-    await selectThinking("low");
+    await pick("-thinking", "Low");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ thinkingLevel: "low" });
-    expect(thinkingLevel()).toBe("high");
+    expect(menuValue("-thinking")).toBe("High");
     expect(container.textContent).toContain("offline");
   });
 
@@ -731,13 +726,12 @@ describe("BotSettings model autosave", () => {
 
   it("saves Own computer at once and puts back a refused change", async () => {
     await render();
-    const toggle = () => container.querySelector<HTMLButtonElement>('button[id$="-own-computer"]')!;
-    await act(async () => toggle().click());
+    await pick("-own-computer", "Its own");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ computerMode: "dedicated" });
     onSave.mockRejectedValueOnce(new Error("offline"));
-    await act(async () => toggle().click());
+    await pick("-own-computer", "Shared with other bots");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ computerMode: "team" });
-    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(menuValue("-own-computer")).toBe("Its own");
   });
 });
 

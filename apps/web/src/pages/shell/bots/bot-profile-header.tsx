@@ -110,11 +110,11 @@ export function BotProfileHeader({
         </div>
         <p
           data-testid="bot-profile-state"
-          className="mt-1 flex flex-wrap gap-x-2 text-body text-muted-foreground"
+          className="mt-1 flex flex-wrap gap-x-3 text-body text-muted-foreground"
         >
           <span>{botStatusWord(bot)}</span>
           {computerAsleep ? (
-            <span>
+            <span className="text-faint-foreground">
               <Trans>Its computer is asleep</Trans>
             </span>
           ) : null}
