@@ -146,7 +146,8 @@ async function failRun(scenario: Scenario) {
       deleteMany: vi.fn(async () => ({ count: 1 })),
       updateMany: vi.fn(async () => ({ count: 1 })),
     },
-    chatGroup: { findMany: vi.fn(async () => []) },
+    chatGroup: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
+    botAbilityRule: { findMany: vi.fn(async () => []) },
     event: { count: vi.fn(async () => scenario.toolCalls ?? 0) },
     bot: {
       findUniqueOrThrow: vi.fn(async () => ({

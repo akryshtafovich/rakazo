@@ -684,7 +684,8 @@ export async function gateToolCall(
       memberChecker,
     });
     if (!judged) return;
-    reviewReason = judged.reason;
+    // A checker that timed out or failed gave no reason a person can use; the card shows the action.
+    reviewReason = judged.failed ? undefined : judged.reason;
     gateDecision = judged.decision;
     passedByReview = judged.decision === "allow";
   };
@@ -696,7 +697,9 @@ export async function gateToolCall(
       const priorDecision = applied.effect.reviewDecision;
       if (priorDecision === "ask" || priorDecision === "error") {
         reviewReason =
-          typeof applied.effect.reviewReason === "string" ? applied.effect.reviewReason : undefined;
+          priorDecision === "ask" && typeof applied.effect.reviewReason === "string"
+            ? applied.effect.reviewReason
+            : undefined;
         gateDecision = "ask";
       } else if (priorDecision === "pass") {
         reviewReason =

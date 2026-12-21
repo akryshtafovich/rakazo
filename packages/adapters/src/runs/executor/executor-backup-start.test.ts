@@ -178,7 +178,8 @@ async function runTurn({
           return { count: 1 };
         }),
       },
-      chatGroup: { findMany: vi.fn(async () => []) },
+      chatGroup: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
+      botAbilityRule: { findMany: vi.fn(async () => []) },
       bot: {
         findUniqueOrThrow: vi.fn(async () => ({
           id: "bot-1",

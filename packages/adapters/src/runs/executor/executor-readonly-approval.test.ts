@@ -549,6 +549,7 @@ function fixture({
       findUnique: vi.fn(async () => null),
       updateMany: vi.fn(async () => ({ count: 0 })),
     },
+    botAbilityRule: { findMany: vi.fn(async () => []) },
     chatGroup: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
     botEmailAddress: { findUnique: vi.fn(async () => (inbox ? { name: "assistant" } : null)) },
     botSection: { findMany: vi.fn(async () => []) },
@@ -4281,6 +4282,9 @@ describe("Auto Review of new sites", () => {
     await f.run();
     expect(f.fetchedUrls).toEqual([]);
     expect(isApprovalPausedResult(f.results[0])).toBe(true);
+    // A judge's own reason helps the person decide; a checker failure is not theirs to read.
+    if (verdict.decision === "ask") expect(askDetail(f)).toContain(verdict.reason);
+    else expect(askDetail(f)).not.toContain("Checker");
   });
 
   it("asks a person when the judge throws", async () => {

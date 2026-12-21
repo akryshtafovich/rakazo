@@ -39,6 +39,21 @@ export function isDeliveryMessage(blocks: readonly unknown[]): boolean {
   return blocks.some((block) => (block as { kind?: unknown } | null)?.kind === "delivery");
 }
 
+/**
+ * A routine created, changed, switched or deleted row from before those rows stopped posting:
+ * whoever made the change already knows, so the chat leaves it out. Rows that end a routine or
+ * carry a webhook key are still written and still shown.
+ */
+export function isRetiredRoutineNotice(blocks: readonly unknown[]): boolean {
+  return (
+    blocks.length > 0 &&
+    blocks.every((block) => {
+      const row = block as { kind?: unknown; change?: unknown; webhook?: unknown } | null;
+      return row?.kind === "routine_event" && row.change !== "ended" && row.webhook !== true;
+    })
+  );
+}
+
 export function isPeerReceiptBlocks(blocks: readonly MessageBlock[]): boolean {
   return blocks.some(
     (block) => block.kind === "bot_message_sent" || block.kind === "bot_message_received",
@@ -164,6 +179,7 @@ export function foldPeerReplies<T extends PresentableMessage>(
     // What woke the bot (a webhook, an email, a chat message) is its prompt, not a message to
     // show; like a scheduled routine, only what the bot does with it appears.
     if (isDeliveryMessage(message.blocks)) return false;
+    if (isRetiredRoutineNotice(message.blocks)) return false;
     if (message.runId && backgroundRunIds.has(message.runId)) {
       return message.blocks.some(isBackgroundInputBlock);
     }

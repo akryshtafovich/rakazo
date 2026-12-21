@@ -61,15 +61,16 @@ export function BotProfileHeader({
   return (
     <div
       data-testid="bot-profile-header"
-      className="@container relative -mx-5 overflow-x-clip motion-safe:transition-[height] motion-safe:duration-300"
-      style={{ height }}
+      className="@container relative -mx-5 flex flex-col overflow-x-clip motion-safe:transition-[min-height] motion-safe:duration-300"
+      style={{ minHeight: height }}
     >
       <div
-        className="absolute end-0 top-0 origin-top-right [--toward:-1] motion-safe:transition-transform motion-safe:duration-[340ms] rtl:origin-top-left rtl:[--toward:1] [&_.clay-avatar-note]:hidden"
+        // Held by the bottom edge, so a name that wraps grows the header without lifting the bot.
+        className="absolute end-0 bottom-0 origin-bottom-right [--toward:-1] motion-safe:transition-transform motion-safe:duration-[340ms] rtl:origin-bottom-left rtl:[--toward:1] [&_.clay-avatar-note]:hidden"
         style={{
           width: BODY,
           height: BODY,
-          transform: `translate(calc(${inset}px * var(--toward)), ${height - size * (1 - SUNK)}px) scale(${scale})`,
+          transform: `translate(calc(${inset}px * var(--toward)), ${size * SUNK}px) scale(${scale})`,
         }}
       >
         {picture ? (
@@ -109,17 +110,17 @@ export function BotProfileHeader({
         </div>
         <p
           data-testid="bot-profile-state"
-          className="mt-1 max-w-52 truncate text-body text-muted-foreground"
+          className="mt-1 flex flex-wrap gap-x-2 text-body text-muted-foreground"
         >
-          {botStatusWord(bot)}
+          <span>{botStatusWord(bot)}</span>
           {computerAsleep ? (
-            <span className="ms-2">
+            <span>
               <Trans>Its computer is asleep</Trans>
             </span>
           ) : null}
         </p>
       </div>
-      <nav aria-label={t`Bot panel`} className="absolute start-3 bottom-3 z-4 flex gap-1">
+      <nav aria-label={t`Bot panel`} className="relative z-4 mt-auto flex gap-1 ps-3 pt-3 pb-3">
         {(["settings", "options"] as const).map((value) => (
           <button
             key={value}
