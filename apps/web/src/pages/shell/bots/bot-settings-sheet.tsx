@@ -48,9 +48,8 @@ export function BotSettingPageTitle({
   );
 }
 
-/** The bot's instructions as the sheet of paper they are written on; opens them to read and edit. */
-export function InstructionsCard({ bot, onOpen }: { bot: ListedBot; onOpen: () => void }) {
-  const { t } = useLingui();
+/** The bot's instructions in the person's own words, first in the settings; opens them to read and edit. */
+export function InstructionsRow({ bot, onOpen }: { bot: ListedBot; onOpen: () => void }) {
   const queries = useSpaceQueries();
   // The list of bots may leave instructions out; the bot's own record has them.
   const detail = useQuery(queries.bots.get.queryOptions({ input: { botId: bot.id } })).data;
@@ -62,27 +61,30 @@ export function InstructionsCard({ bot, onOpen }: { bot: ListedBot; onOpen: () =
     <button
       type="button"
       data-testid="bot-instructions-open"
-      data-theme="light"
       onClick={onOpen}
-      className="clay-paper group w-full rounded-2xl px-4 pt-3 pb-3.5 text-start text-body outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex min-h-11 w-full items-center gap-2.5 rounded-sm px-1 py-2.5 text-start text-body outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex items-baseline justify-between gap-3">
-        <span className="font-semibold underline-offset-3 group-hover:underline">
-          <Trans>Instructions</Trans>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2.5">
+          <span className="font-medium">
+            <Trans>Instructions</Trans>
+          </span>
+          {known && !lines.length ? (
+            <span className="text-muted-foreground group-hover:text-foreground">
+              <Trans>Not written</Trans>
+            </span>
+          ) : null}
         </span>
         {lines.length ? (
-          <span className="shrink-0 text-label text-muted-foreground">
-            {t`${plural(lines.length, { one: "# line", other: "# lines" })}`}
+          <span
+            className="mt-1 line-clamp-2 break-words text-muted-foreground group-hover:text-foreground"
+            dir="auto"
+          >
+            {lines.slice(0, 4).join(" ")}
           </span>
         ) : null}
       </span>
-      <span className="mt-0.5 line-clamp-2 min-h-10 break-words text-muted-foreground" dir="auto">
-        {lines.length ? (
-          lines.slice(0, 4).join(" ")
-        ) : known ? (
-          <Trans>Nothing yet. Tell it what to do and how.</Trans>
-        ) : null}
-      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
     </button>
   );
 }
@@ -115,10 +117,13 @@ export function SettingPageRow({
       onClick={() => onOpen(page)}
       className="group flex min-h-11 w-full items-center gap-2.5 rounded-sm px-1 text-start text-body outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="shrink-0 font-medium underline-offset-3 group-hover:underline">
+      <span className="shrink-0 font-medium">
         <BotSettingPageTitle page={page} />
       </span>
-      <span className="min-w-0 flex-1 truncate text-end text-muted-foreground" dir="auto">
+      <span
+        className="min-w-0 flex-1 truncate text-end text-muted-foreground group-hover:text-foreground"
+        dir="auto"
+      >
         {value}
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
@@ -137,20 +142,17 @@ export function BotActions({
   onClear?: () => void;
 }) {
   return (
-    <div
-      data-testid="bot-actions"
-      className="flex flex-wrap gap-2 pt-1 *:h-10 *:flex-auto *:rounded-[14px]"
-    >
-      <Button variant="secondary" onClick={onExport}>
+    <div data-testid="bot-actions" className="flex flex-wrap items-center gap-2">
+      <Button variant="ghost" className="-ms-2.5" onClick={onExport}>
         <Trans>Export</Trans>
       </Button>
       {onShare ? (
-        <Button variant="secondary" onClick={onShare}>
+        <Button variant="ghost" onClick={onShare}>
           <Trans>Share as template</Trans>
         </Button>
       ) : null}
       {onClear ? (
-        <Button variant="secondary" className="text-destructive" onClick={onClear}>
+        <Button variant="destructive-secondary" className="ms-auto" onClick={onClear}>
           <Trans>Clear conversation</Trans>
         </Button>
       ) : null}

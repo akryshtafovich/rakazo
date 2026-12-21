@@ -293,9 +293,13 @@ describe("BotSettings everyday settings", () => {
     await renderSettings(onSave);
     expect(container.querySelector('[id$="-brief-updates"]')).toBeNull();
     await act(async () => setLabs(["brief_updates"]));
-    const toggle = container.querySelector<HTMLButtonElement>('[id$="-brief-updates"]')!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    await act(async () => toggle.click());
+    const menu = container.querySelector<HTMLElement>('[id$="-brief-updates"]')!;
+    expect(menu.textContent).toBe("Full messages");
+    await act(async () => menu.click());
+    const short = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (option) => option.textContent === "Short texts",
+    );
+    await act(async () => short!.click());
     await flush();
     expect(onSave).toHaveBeenLastCalledWith({ replyMode: "messages" });
     setLabs([]);

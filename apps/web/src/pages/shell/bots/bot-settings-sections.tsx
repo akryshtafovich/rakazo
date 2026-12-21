@@ -15,7 +15,7 @@ import {
 import type { ReactNode, RefObject } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ChatModelPicker } from "../chat/chat-model-picker";
-import { BotChoice } from "./bot-choice";
+import { ROW_SELECT } from "./bot-setting-rows";
 
 export function ComputerModePicker({
   value,
@@ -135,8 +135,6 @@ export function SwitchRow({
 }
 
 /** More levels than this do not fit beside each other in a narrow panel. */
-const THINKING_SIDE_BY_SIDE = 5;
-
 /** The model row and, when the model offers levels, a thinking row under it. */
 export function ModelRow({
   ids,
@@ -173,7 +171,7 @@ export function ModelRow({
   }));
   return (
     <>
-      <div ref={containerRef} className="rounded-[14px] px-3 hover:bg-secondary">
+      <div ref={containerRef} className="px-1">
         <ChatModelPicker
           id={`${ids}-model`}
           choices={choices}
@@ -185,29 +183,23 @@ export function ModelRow({
           selectedLabel={locked}
         />
       </div>
-      {!thinkingOptions.length || locked !== undefined ? null : thinkingOptions.length >
-        THINKING_SIDE_BY_SIDE ? (
-        <div className="px-3">
-          <ControlRow id={`${ids}-thinking`} label={<Trans>Thinking</Trans>}>
-            <OptionSelect
-              id={`${ids}-thinking`}
-              className={VALUE_SELECT}
-              value={thinkingLevel}
-              disabled={disabled}
-              onValueChange={onThinkingLevelChange}
-              options={levels}
-            />
-          </ControlRow>
+      {!thinkingOptions.length || locked !== undefined ? null : (
+        <div className="flex min-h-11 items-center gap-2.5 px-1">
+          <FieldLabel
+            htmlFor={`${ids}-thinking`}
+            className="min-w-0 flex-1 text-body text-foreground"
+          >
+            <Trans>Thinking</Trans>
+          </FieldLabel>
+          <OptionSelect
+            id={`${ids}-thinking`}
+            className={ROW_SELECT}
+            value={thinkingLevel}
+            disabled={disabled}
+            onValueChange={onThinkingLevelChange}
+            options={levels}
+          />
         </div>
-      ) : (
-        <BotChoice
-          id={`${ids}-thinking`}
-          label={<Trans>Thinking</Trans>}
-          value={thinkingLevel}
-          disabled={disabled}
-          onChange={onThinkingLevelChange}
-          options={levels}
-        />
       )}
     </>
   );

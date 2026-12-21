@@ -38,7 +38,7 @@ import { BotAbilitiesPage, useBotAbilities } from "./bot-abilities-page";
 import { BotAccessSection } from "./bot-access-section";
 import { BotFiles } from "./bot-files";
 import { BotOnEdge, BotProfileHeader } from "./bot-profile-header";
-import { BotSettingTiles } from "./bot-setting-tiles";
+import { BotSettingRows } from "./bot-setting-rows";
 import {
   ConversationModeConfirm,
   DescriptionGroup,
@@ -51,7 +51,7 @@ import type { BotSettingPage } from "./bot-settings-sheet";
 import {
   BotActions,
   BotSettingPageTitle,
-  InstructionsCard,
+  InstructionsRow,
   MemorySize,
   SettingPageRow,
   VoiceList,
@@ -61,7 +61,7 @@ import { InlineProfileField } from "./inline-profile-field";
 import { InstructionSettings } from "./instruction-settings";
 import { MeetingSpeechSettings } from "./meeting-speech-settings";
 import { MemorySuggestionsSection } from "./memory-suggestions-section";
-import { useBotTiles } from "./use-bot-tiles";
+import { useBotRows } from "./use-bot-rows";
 
 const ScratchpadSection = lazyComponent(() =>
   import("../../space/ScratchpadSection").then((module) => module.ScratchpadSection),
@@ -516,7 +516,7 @@ export function BotSettings({
 
   const canEdit = bot.canEdit ?? true;
   const canManageAccess = bot.canManageAccess ?? false;
-  const tiles = useBotTiles({
+  const quick = useBotRows({
     ids,
     bot,
     voices,
@@ -678,14 +678,9 @@ export function BotSettings({
         data-testid="bot-settings-options"
         className="relative z-1 -mx-5 flex-1 rounded-t-3xl bg-popover px-4 pt-4 pb-5 shadow-[inset_0_1px_0_var(--clay-lip)]"
       >
-        <div hidden={page !== null} className="space-y-3">
-          <InstructionsCard bot={bot} onOpen={() => openSetting("instructions")} />
-          <nav aria-label={t`Settings`} className="divide-y divide-border">
-            <SettingPageRow
-              page="abilities"
-              value={abilityApps(abilities.query.data)}
-              onOpen={openSetting}
-            />
+        <div hidden={page !== null} className="space-y-6">
+          <nav aria-label={t`How it thinks`} className="divide-y divide-border">
+            <InstructionsRow bot={bot} onOpen={() => openSetting("instructions")} />
             <ModelRow
               ids={ids}
               containerRef={modelRef}
@@ -707,6 +702,20 @@ export function BotSettings({
               }
               disabled={!canEdit}
             />
+          </nav>
+          <BotSettingRows label={t`How it talks to you`} rows={quick.talk} />
+          <nav aria-label={t`Settings`} className="divide-y divide-border">
+            <SettingPageRow
+              page="abilities"
+              value={abilityApps(abilities.query.data)}
+              onOpen={openSetting}
+            />
+            <SettingPageRow
+              page="memory"
+              // Read only once the settings are open.
+              value={inSettings ? <MemorySize botId={bot.id} /> : null}
+              onOpen={openSetting}
+            />
             {canManageAccess ? (
               <SettingPageRow
                 page="people"
@@ -714,18 +723,12 @@ export function BotSettings({
                 onOpen={openSetting}
               />
             ) : null}
-            <SettingPageRow
-              page="memory"
-              // Read only once the settings are open.
-              value={inSettings ? <MemorySize botId={bot.id} /> : null}
-              onOpen={openSetting}
-            />
           </nav>
-          <BotSettingTiles tiles={tiles} />
+          <BotSettingRows label={t`What it shares`} rows={quick.share} />
           <nav aria-label={t`More settings`} className="divide-y divide-border">
             <SettingPageRow
               page="bots"
-              value={description.trim() || t`No description`}
+              value={description.trim() || t`Not written`}
               onOpen={openSetting}
             />
             {email ? (

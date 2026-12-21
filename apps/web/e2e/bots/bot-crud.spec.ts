@@ -181,9 +181,11 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(notifications).toBeVisible();
   await expect(openWork).toHaveCount(0);
   await expect(modelRow).toBeVisible();
-  for (const name of ["Read aloud", "Daily check-in", "Computer", "Chats"])
+  for (const name of ["Read replies aloud", "Daily check-in"])
     await expect(settings.getByRole("switch", { name, exact: true })).toBeVisible();
-  const readAloud = settings.getByRole("switch", { name: "Read aloud", exact: true });
+  for (const name of ["Computer", "Chats"])
+    await expect(settings.getByRole("combobox", { name, exact: true })).toBeVisible();
+  const readAloud = settings.getByRole("switch", { name: "Read replies aloud", exact: true });
   await readAloud.click();
   await expect(readAloud).toBeChecked();
   await settings.getByRole("button", { name: "Undo", exact: true }).click();
