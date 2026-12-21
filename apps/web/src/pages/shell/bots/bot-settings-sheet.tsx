@@ -66,17 +66,20 @@ export function InstructionsRow({ bot, onOpen }: { bot: ListedBot; onOpen: () =>
     >
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2.5">
-          <span className="font-medium underline-offset-3 group-hover:underline">
+          <span className="font-medium">
             <Trans>Instructions</Trans>
           </span>
           {known && !lines.length ? (
-            <span className="text-muted-foreground">
+            <span className="text-muted-foreground group-hover:text-foreground">
               <Trans>Not written</Trans>
             </span>
           ) : null}
         </span>
         {lines.length ? (
-          <span className="mt-1 line-clamp-2 break-words text-foreground/80" dir="auto">
+          <span
+            className="mt-1 line-clamp-2 break-words text-muted-foreground group-hover:text-foreground"
+            dir="auto"
+          >
             {lines.slice(0, 4).join(" ")}
           </span>
         ) : null}
@@ -114,10 +117,13 @@ export function SettingPageRow({
       onClick={() => onOpen(page)}
       className="group flex min-h-11 w-full items-center gap-2.5 rounded-sm px-1 text-start text-body outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="shrink-0 font-medium underline-offset-3 group-hover:underline">
+      <span className="shrink-0 font-medium">
         <BotSettingPageTitle page={page} />
       </span>
-      <span className="min-w-0 flex-1 truncate text-end text-muted-foreground" dir="auto">
+      <span
+        className="min-w-0 flex-1 truncate text-end text-muted-foreground group-hover:text-foreground"
+        dir="auto"
+      >
         {value}
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
@@ -137,11 +143,11 @@ export function BotActions({
 }) {
   return (
     <div data-testid="bot-actions" className="flex flex-wrap items-center gap-2">
-      <Button variant="secondary" onClick={onExport}>
+      <Button variant="ghost" className="-ms-2.5" onClick={onExport}>
         <Trans>Export</Trans>
       </Button>
       {onShare ? (
-        <Button variant="secondary" onClick={onShare}>
+        <Button variant="ghost" onClick={onShare}>
           <Trans>Share as template</Trans>
         </Button>
       ) : null}

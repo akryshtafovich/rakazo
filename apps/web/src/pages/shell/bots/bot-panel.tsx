@@ -703,7 +703,7 @@ export function BotSettings({
               disabled={!canEdit}
             />
           </nav>
-          <BotSettingRows rows={quick.talk} />
+          <BotSettingRows label={t`How it talks to you`} rows={quick.talk} />
           <nav aria-label={t`Settings`} className="divide-y divide-border">
             <SettingPageRow
               page="abilities"
@@ -724,9 +724,13 @@ export function BotSettings({
               />
             ) : null}
           </nav>
-          <BotSettingRows rows={quick.share} />
+          <BotSettingRows label={t`What it shares`} rows={quick.share} />
           <nav aria-label={t`More settings`} className="divide-y divide-border">
-            <SettingPageRow page="bots" value={description.trim() || null} onOpen={openSetting} />
+            <SettingPageRow
+              page="bots"
+              value={description.trim() || t`Not written`}
+              onOpen={openSetting}
+            />
             {email ? (
               <SettingPageRow
                 page="email"

@@ -15,7 +15,7 @@ import {
 import type { ReactNode, RefObject } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ChatModelPicker } from "../chat/chat-model-picker";
-import { BotPick } from "./bot-setting-rows";
+import { ROW_SELECT } from "./bot-setting-rows";
 
 export function ComputerModePicker({
   value,
@@ -191,10 +191,9 @@ export function ModelRow({
           >
             <Trans>Thinking</Trans>
           </FieldLabel>
-          <BotPick />
           <OptionSelect
             id={`${ids}-thinking`}
-            className={VALUE_SELECT}
+            className={ROW_SELECT}
             value={thinkingLevel}
             disabled={disabled}
             onValueChange={onThinkingLevelChange}
