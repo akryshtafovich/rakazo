@@ -49,13 +49,12 @@ export function ComputerThing({
                 : state === "busy"
                   ? computer?.busyWith && t`${computer.busyWith} is using it`
                   : null;
+  const lit = state === "on" || state === "busy" || state === "yours";
   const wakes = state === "asleep" || state === "unknown";
   return (
     <ThingRow
       {...row}
-      picture={
-        <ComputerPicture on={state === "on" || state === "yours"} shared={mode === "team"} />
-      }
+      picture={<ComputerPicture on={lit} shared={mode === "team"} />}
       name={t`Computer`}
       summary={factLine([said, mode === "team" ? t`shared with other bots` : t`not shared`])}
       action={
@@ -89,7 +88,10 @@ export function ComputerThing({
           }
         />
         <div className="empty:hidden">
-          {canEdit ? <ComputerAwake botId={botId} /> : null}
+          {/* Its own padding is wider than the rows it stands with here. */}
+          <div className="-mx-3 empty:hidden">
+            {canEdit ? <ComputerAwake botId={botId} /> : null}
+          </div>
           <ComputerHomeVersions botId={botId} />
           <BrowserRoutingSetting botId={botId} />
         </div>
