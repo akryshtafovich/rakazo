@@ -66,3 +66,4 @@ export { useColumnDrag } from "./hooks/use-column-drag.js";
 export { cn } from "./lib/utils.js";
 export { ModelSettingsFields } from "./model-settings-fields.js";
 export { SectionHeading } from "./section-heading.js";
+export { ThingRow } from "./thing-row.js";
