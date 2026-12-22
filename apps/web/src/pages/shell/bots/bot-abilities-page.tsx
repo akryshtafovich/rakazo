@@ -76,7 +76,7 @@ export function BotAbilitiesPage({
                         role="radio"
                         aria-checked={level === option.level}
                         disabled={disabled}
-                        className="flex h-7 items-center justify-center rounded-md px-2.5 text-body-sm text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-input"
+                        className="flex h-7 items-center justify-center rounded-md px-2.5 text-body-sm text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-checked:bg-secondary aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-input"
                         onClick={() => {
                           if (level === option.level) return;
                           setChosen((current) => ({ ...current, [action.id]: option.level }));

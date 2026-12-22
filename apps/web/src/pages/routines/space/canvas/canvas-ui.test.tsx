@@ -45,7 +45,11 @@ beforeEach(() => {
   i18n.load("en", {});
   i18n.activate("en");
   host = document.body.appendChild(document.createElement("div"));
-  root = createQueryRoot(host, new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  // Tests seed what they read; a refetch would replace it with the stubbed rpc's null.
+  root = createQueryRoot(
+    host,
+    new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }),
+  );
 });
 
 afterEach(async () => {

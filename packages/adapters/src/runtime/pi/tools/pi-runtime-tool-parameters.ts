@@ -1,5 +1,6 @@
 import type { ConnectorTool } from "@rakazo/adapter-kit";
 import {
+  AbilityLevelSchema,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   ComputerModeSchema,
   MemoryScopeSchema,
@@ -132,6 +133,11 @@ function builtinParameters(tool: ConnectorTool) {
       teamChatRules: Type.Optional(Type.String()),
       memoryScope: Type.Optional(stringEnum(MemoryScopeSchema.options, {})),
       disableTools: Type.Optional(Type.Array(Type.String())),
+      abilities: Type.Optional(
+        Type.Array(
+          Type.Object({ action: Type.String(), level: stringEnum(AbilityLevelSchema.options, {}) }),
+        ),
+      ),
       computer: Type.Optional(stringEnum(ComputerModeSchema.options, {})),
       bot_id: Type.Optional(Type.String()),
     });
@@ -472,6 +478,8 @@ export function prepareFleetArguments(
   // The read pager's offset is a number; the handler validates it.
   if (toolName === "update_bot" && argumentGiven(raw.instructions_offset))
     out.instructions_offset = raw.instructions_offset;
+  // Kept as sent: the request step validates each change and holds a looser one for a person.
+  if (toolName === "update_bot" && argumentGiven(raw.abilities)) out.abilities = raw.abilities;
   return out;
 }
 

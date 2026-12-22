@@ -72,14 +72,14 @@ gets " 2", " 3" in node order. Start is always named Start.
 
 Declared in core (`routineNodeOutputFields`), stored as JSON on the node's state:
 
-| Kind | Output |
-| --- | --- |
-| start | `text` (the event as plain text, as the tree engine gives every step), plus per trigger: schedule `time`; manual `input`; webhook `body`; git `event`, `title`, `url`, `body`; email `from`, `subject`, `body`; chat `from`, `text`; watch `summary` |
-| bot | `result` |
-| action | the tool's result object; the catalog declares its fields; a connected-app tool declares none, so any field is accepted on save and checked when the node runs |
-| condition | `answer` (`"yes"` or `"no"`), `reason` |
-| ask | `answer` (`"yes"`), `text` (the shown text as the owner left it) |
-| send | `sent` (one line: what was sent, or for a test what would have been) |
+| Kind      | Output                                                                                                                                                                                                                                               |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| start     | `text` (the event as plain text, as the tree engine gives every step), plus per trigger: schedule `time`; manual `input`; webhook `body`; git `event`, `title`, `url`, `body`; email `from`, `subject`, `body`; chat `from`, `text`; watch `summary` |
+| bot       | `result`                                                                                                                                                                                                                                             |
+| action    | the tool's result object; the catalog declares its fields; a connected-app tool declares none, so any field is accepted on save and checked when the node runs                                                                                       |
+| condition | `answer` (`"yes"` or `"no"`), `reason`                                                                                                                                                                                                               |
+| ask       | `answer` (`"yes"`), `text` (the shown text as the owner left it)                                                                                                                                                                                     |
+| send      | `sent` (one line: what was sent, or for a test what would have been)                                                                                                                                                                                 |
 
 Decided here: Start declares the union of the fields of the routine's triggers plus `manual`
 (every routine can run by hand and be tested). A run started by a trigger that lacks a referenced
@@ -122,12 +122,12 @@ Bot and condition nodes also get the start event as a data block, as tree steps 
 Node states: `pending | running | waiting | done | skipped | blocked | failed | declined |
 cancelled`; a node with no state is pending.
 
-| Source node | Edge `out` | Edge `yes` / `no` (from a condition) |
-| --- | --- | --- |
-| done | live | live when `output.answer` equals the port, else skipped |
-| skipped | skipped | skipped |
-| failed, declined, blocked, cancelled | blocked | blocked |
-| pending, running, waiting | unresolved | unresolved |
+| Source node                          | Edge `out` | Edge `yes` / `no` (from a condition)                    |
+| ------------------------------------ | ---------- | ------------------------------------------------------- |
+| done                                 | live       | live when `output.answer` equals the port, else skipped |
+| skipped                              | skipped    | skipped                                                 |
+| failed, declined, blocked, cancelled | blocked    | blocked                                                 |
+| pending, running, waiting            | unresolved | unresolved                                              |
 
 `nextRoutineNodes(graph, states)` goes through the nodes once in topological order on a working
 copy. A pending node whose incoming edges are all resolved resolves: any blocked → `block`; else

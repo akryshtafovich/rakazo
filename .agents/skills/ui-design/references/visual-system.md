@@ -37,19 +37,15 @@ the same on any surface.
 | `muted`                      | Tracks and wells: segmented control track, tab list, quiet containers |
 | `glass-fill`, `glass-stroke` | Floating controls over scrolling content (`.glass`)                   |
 
-**The lightness order flips between themes.** Check both before you pick a fill.
+**The lightness order is the same in both themes**, darkest to lightest: `background` = `sidebar` →
+`card` = `muted` → `dialog` = `popover` → `secondary`.
 
-|       | Darkest → lightest                                                 |
-| ----- | ------------------------------------------------------------------ |
-| Dark  | `background` = `sidebar` → `dialog` → `card` = `muted` = `popover` |
-| Light | `card` = `muted` → `sidebar` → `background` = `dialog` = `popover` |
-
-So `bg-background` on a `bg-muted` track looks raised in light mode and sunken in dark mode.
-A selected item inside a track needs a dark-mode override:
+So `bg-background` on a `bg-muted` track looks sunken. A selected item inside a track takes
+`secondary`, with a dark-mode override:
 
 ```tsx
 // Selected item in a muted track
-"aria-pressed:bg-background aria-pressed:shadow-sm dark:aria-pressed:bg-input/50";
+"aria-pressed:bg-secondary aria-pressed:shadow-sm dark:aria-pressed:bg-input/50";
 ```
 
 Shared Tabs does the same with `dark:data-active:bg-input/30` and a border.
@@ -59,7 +55,7 @@ Shared Tabs does the same with `dark:data-active:bg-input/30` and a border.
 | State                               | Token                                                                  |
 | ----------------------------------- | ---------------------------------------------------------------------- |
 | Hover, menu highlight, open trigger | `accent`                                                               |
-| Selected in a track                 | `background` (light), `input/50` (dark)                                |
+| Selected in a track                 | `secondary` (light), `input/50` (dark)                                 |
 | Focus                               | `ring` at 50%, 3px (`focus-visible:ring-3 focus-visible:ring-ring/50`) |
 | Disabled                            | `opacity-50`, or `primary-disabled` for the primary button             |
 | Invalid                             | `destructive` border and ring                                          |

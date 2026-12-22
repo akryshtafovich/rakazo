@@ -816,6 +816,7 @@ describe("bot management tool parameters", () => {
       teamChatRules: "Answer questions only.",
       memoryScope: "isolated",
       disableTools: ["web_search"],
+      abilities: [{ action: "gmail.send", level: "ask" }],
       computer: "dedicated",
     };
     expect(

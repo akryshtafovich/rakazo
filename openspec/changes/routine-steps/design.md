@@ -74,8 +74,8 @@ branch marked `end` ends the run.
   - ask-me step: sets the chain run to `waiting` with `waitingStepId`;
   - send step: records the step as sending; the delivery happens after commit (below);
   - end: sets the final status.
-  After commit it wakes the new run, or delivers the send, and publishes the `routines` space
-  change so clients re-read.
+    After commit it wakes the new run, or delivers the send, and publishes the `routines` space
+    change so clients re-read.
 - The `routine_step` trigger is quiet: non-conversational, reads no chat history, marks nothing
   unread and sends no finish notification. Approvals and questions still show in that chat.
 - `settleChainStep(deps, run, outcome)` is called next to `returnHelperOutcome` in
