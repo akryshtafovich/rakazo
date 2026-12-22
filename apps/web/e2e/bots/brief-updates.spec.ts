@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
-  chooseOption,
   completeOnboarding,
-  openBotSettings,
+  openBotThing,
   openUserSettings,
   signup,
 } from "../helpers/helpers";
@@ -11,8 +10,8 @@ import {
 test("the short texts lab adds a per-bot choice that saves", async ({ page }, testInfo) => {
   await signup(page, `brief-updates-${Date.now()}@rakazo.test`, "password12", "Tester");
   await completeOnboarding(page);
-  await openBotSettings(page);
-  const briefUpdates = page.getByRole("combobox", { name: "Replies", exact: true });
+  await openBotThing(page, "replies");
+  const briefUpdates = page.getByRole("group", { name: "Replies", exact: true });
   await expect(briefUpdates).toHaveCount(0);
 
   const settings = await openUserSettings(page, "labs");
@@ -22,15 +21,15 @@ test("the short texts lab adds a per-bot choice that saves", async ({ page }, te
   await settings.getByRole("button", { name: "Close user settings" }).click();
   await expect(settings).toBeHidden();
 
-  await openBotSettings(page);
+  await openBotThing(page, "replies");
   const saved = page.waitForResponse(
     (response) => response.url().includes("/rpc/bots/update") && response.ok(),
   );
-  await chooseOption(briefUpdates, "Short texts");
-  await expect(briefUpdates).toHaveText("Short texts");
+  await briefUpdates.getByText("Short texts", { exact: true }).click();
+  await expect(briefUpdates.getByRole("radio", { name: "Short texts" })).toBeChecked();
   await saved;
   await captureScreenshot(page, testInfo, "bot-settings-brief-updates");
   await page.reload();
-  await openBotSettings(page);
-  await expect(briefUpdates).toHaveText("Short texts");
+  await openBotThing(page, "replies");
+  await expect(briefUpdates.getByRole("radio", { name: "Short texts" })).toBeChecked();
 });

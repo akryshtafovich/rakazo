@@ -32,7 +32,7 @@ Each sign has one meaning everywhere. A new meaning needs a new sign.
 | Glow               | fresh: new today, or just woken                      | hover, focus, decoration          |
 | Closed eyes        | its computer is asleep                               | idle, disabled, offline           |
 | Paper in hand      | it needs you                                         | unread                            |
-| Paper sheet        | a bot made this                                      | settings, forms, menus            |
+| Paper sheet        | a bot made this                                      | a surface for settings or forms   |
 | Hands on an edge   | it holds this for you                                | cards nobody holds                |
 | Bold row           | unread                                               |                                   |
 | Red                | it failed, or this deletes                           | priority, counts                  |
@@ -71,10 +71,14 @@ New tokens: `paper` `#FAF6EF` and `paper-ink` `#211B16` (same in both themes), `
 - **Character.** idle, thinking, reading, writing, computer, working, waiting, error, asleep, listening, speaking, done. Clay light from 64 px. Under 24 px only eyes open or closed. People are letters in a circle, never characters. A bot with its own picture keeps it; paper in hand and words still apply.
 - **Materials.** Mudlings (clay, the default), Fuzzballs (fur) and Gummies (jelly) share the eight shapes, the colors, every state and the hands; only the body, the eyes and the hands change (`packages/core/src/avatars/clay-materials.ts`, drawn by `clay-material-skin.tsx` on web and `clay-skin.tsx` on mobile). A new material must still read at 17 px and show closed eyes. Pass `avatarSet` wherever a character or its hands are drawn.
 - **Pocket.** A bot's files. Drive home, cover, and the preview while making a bot. Never a profile: a profile is about the bot, not its files.
-- **A bot's panel.** The name and state, two tabs (Now, Settings) and the bot leaning over the edge of what the tab shows, hands on it (`BotProfileHeader`). It is large while it rests, smaller while it works, small beside its settings, and 46 px in the bar of a setting's own page. The bot is company, never a control: only a tap on it opens its look.
-- **Now.** Its computer, open work, routines, files. A resting computer closes its eyes and leaves one line and Wake.
-- **A bot's settings.** One sheet whose instructions, model, tiles and rows fit a laptop without scrolling, in this order: the instructions on paper, model and thinking, the tiles, the rows, the actions. A tile (`BotSettingTiles`) is for a setting with two values: one tap changes it, the line under the tiles says what that means and takes it back with Undo. A tile that cannot change says why in the same line. Anything that needs a list, a text or people is a row with its value that opens its own page. A change that moves other people's chats is still confirmed first. Actions on the whole bot or its chat (`BotActions`: export, share, clear) close the sheet, so the panel needs no "more" menu.
-- **Picking one of a few.** Up to five short values sit side by side and the picked one is filled with the bot's color (`BotChoice`); more than five is a menu.
+- **A bot's panel.** The name and state, the bot at 152 px with its hands on the edge below it (`BotProfileHeader`), and one list of what it has. No tabs. Once the name scrolls away, More and Close move onto a solid bar that says it, so nothing floats over the list. More (`BotActions`) holds what is done to the whole bot or its chat: export, share, clear. The bot is company, never a control: only a tap on it opens its look.
+- **Things.** The list is `ThingRow` (`packages/ui-web`): a small picture, a name, one line that says how the thing is now, and a chevron. A row opens in place, several can be open, and everything about the thing is inside, both what it is and how it is set: the computer's state and who shares it, never apart. A bot's are Computer, Work, Instructions, Model, Replies, What it can do, Memory, People, Other bots (`bots/things/`).
+  - Every row that opens has the chevron, at the same edge. One direct action (Wake, Open) may stand before it, beside the row's button and never inside it.
+  - The line holds facts that are true now, the most telling first, joined by `factLine`. It never explains the row. A row in which a person can neither see nor change anything is left out.
+  - A row opens by itself only for a link that points at it, or when something in it failed and can be put right there. Costly reads wait for the first opening; closing keeps drafts.
+  - The open part is one card. Groups inside it get a `label` heading, not cards of their own.
+- **Pictures of things.** 48 by 40, flat, drawn from the `--thing` and `--paper` values in `clay.css` and the bot's own ramp, so they follow the theme. A picture shows the state (eyes closed while the computer sleeps, a dial at the thinking level, a ring for each action it asks about) and is hidden from assistive tech: the line says the same. No pictures inside an open row, and none for a thing whose state does not change them.
+- **Picking one of a few.** Two or three named values sit side by side, the picked one on `secondary` (`BotChoice`). More, or a list that grows, is a menu. On or off is a switch. A choice that cannot change says why under it. One that moves other people's chats is confirmed first.
 - **Sheet.** The newest file in a chat. The next one, or an open request, folds it into a line.
 - **Request slip.** The only way a bot asks: mail, money, a choice, a secret, a connection, its computer. Never blocks the chat. Answered, it folds into one line.
 - **Empty place.** One character at 112 px, one sentence, one button.
@@ -82,16 +86,19 @@ New tokens: `paper` `#FAF6EF` and `paper-ink` `#211B16` (same in both themes), `
 
 ## What changes in the current `ui-design` rules
 
-| Rule today                                       | Now                                                                        |
-| ------------------------------------------------ | -------------------------------------------------------------------------- |
-| Monochrome: colour is status or identity         | Stays, and gets stricter: identity colour fills only for fresh or selected |
-| Neutral greys                                    | Warm graphite and bone                                                     |
-| `unread` is blue, `working` is green             | Unread is the bot's colour. Working is the character and words             |
-| `text-display` 32 for empty and first-run heroes | `text-stage` for stage screens. 32 stays the limit on the desk             |
-| No elevation tokens                              | Two allowed: the lip, and the paper shadow                                 |
-| Durations 100, 150, 200                          | Plus 340 for what bots do                                                  |
-| Floating glass chip in the chat header           | Solid header on web, so the bot's state is always readable                 |
-| Surface order flips between themes               | Same order in both                                                         |
+| Rule today                                       | Now                                                                              |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Monochrome: colour is status or identity         | Stays, and gets stricter: identity colour fills only for fresh or selected       |
+| Neutral greys                                    | Warm graphite and bone                                                           |
+| `unread` is blue, `working` is green             | Unread is the bot's colour. Working is the character and words                   |
+| `text-display` 32 for empty and first-run heroes | `text-stage` for stage screens. 32 stays the limit on the desk                   |
+| No elevation tokens                              | Two allowed: the lip, and the paper shadow                                       |
+| Durations 100, 150, 200                          | Plus 340 for what bots do                                                        |
+| Floating glass chip in the chat header           | Solid header on web, so the bot's state is always readable                       |
+| Surface order flips between themes               | Same order in both                                                               |
+| Detail sits behind a chevron on its own screen   | A bot's things open in place (`ThingRow`), so state and setting stay together    |
+| Every element earns its place, no decoration     | One small picture per thing is allowed, because it shows the thing's state       |
+| Floating buttons over a scroll, no bar behind    | In a bot's panel, only while the bot is in sight; then a solid bar with its name |
 
 **Unchanged:** calm, the declutter pass, tokens and not values, one default button per view, red only on hover for a resting delete, `FormActions` order, the choice between switch, checkbox and select, sentence case copy, Lucide at 1.75, one product on three surfaces, native controls and glass on mobile.
 

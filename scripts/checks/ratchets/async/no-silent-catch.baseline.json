@@ -127,7 +127,6 @@
   "apps/web/src/pages/settings/AccountSettingsOverlay.tsx": 2,
   "apps/web/src/pages/settings/MessagingSettingsPanel.tsx": 1,
   "apps/web/src/pages/settings/VoiceSettingsOverlay.tsx": 1,
-  "apps/web/src/pages/shell/bots/bot-panel.tsx": 1,
   "apps/web/src/pages/shell/bots/import-setup-card.tsx": 1,
   "apps/web/src/pages/shell/chat/chat-context-menu.tsx": 1,
   "apps/web/src/pages/shell/chat/message-cards.tsx": 2,

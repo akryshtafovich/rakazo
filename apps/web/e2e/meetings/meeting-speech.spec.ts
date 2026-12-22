@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, openBotSettings, signup } from "../helpers/helpers";
+import { captureScreenshot, completeOnboarding, openBotThing, signup } from "../helpers/helpers";
 
 test("a bot can speak only in internal meetings after a reload", async ({ page }, testInfo) => {
   // The offline harness has no public media origin. Keep the actual settings reads and writes.
@@ -11,7 +11,7 @@ test("a bot can speak only in internal meetings after a reload", async ({ page }
   });
   await signup(page, `meeting-speech-${Date.now()}@rakazo.test`, "password12", "Meeting Tester");
   await completeOnboarding(page);
-  await openBotSettings(page);
+  await openBotThing(page, "replies");
   const internal = page.getByRole("switch", { name: "Internal meetings", exact: true });
   const external = page.getByRole("switch", { name: "External meetings", exact: true });
   await expect(internal).toBeVisible();
@@ -21,7 +21,7 @@ test("a bot can speak only in internal meetings after a reload", async ({ page }
   await expect(internal).toBeEnabled();
 
   await page.reload();
-  await openBotSettings(page);
+  await openBotThing(page, "replies");
   await expect(internal).toBeChecked();
   await expect(external).toBeVisible();
   await expect(external).not.toBeChecked();

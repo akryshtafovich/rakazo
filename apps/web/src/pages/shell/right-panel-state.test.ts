@@ -23,10 +23,10 @@ describe("right panel preferences", () => {
     writeRightPanelState("user-a:space-a:bot-a", null, "routine-a");
     expect(readRightPanelState("user-a:space-a:bot-a")).toEqual({ panel: null });
   });
-  it.each(["computer", "routines", "pages"])(
+  it.each(["computer", "options", "routines", "pages"])(
     "reopens a stored %s view on the bot's panel",
     (panel) => {
-      // An older version stored the computer tab, which no longer exists.
+      // Older versions stored the computer and settings tabs, which no longer exist.
       vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ panel }) });
       expect(readRightPanelState("state")).toEqual({ panel: "settings" });
     },

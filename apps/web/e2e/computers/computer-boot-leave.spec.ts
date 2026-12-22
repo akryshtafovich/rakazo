@@ -4,7 +4,7 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
-  openBotPanel,
+  openBotThing,
   rpc,
   signup,
 } from "../helpers/helpers";
@@ -54,7 +54,7 @@ test("a retrying computer can be closed and keeps booting without a stale error 
     held.push(route);
   });
 
-  await openBotPanel(page);
+  await openBotThing(page, "computer");
   const preview = page.getByTestId("computer-preview");
   await expect(preview).toContainText("Computer failed to boot");
   const warning = page.getByRole("button", { name: /Backup skipped/ });
@@ -125,7 +125,7 @@ test("the preview shows progress while a running computer's screen connects", as
     if (new URL(request.url()).pathname === "/rpc/computer/restart") restartRequests += 1;
   });
   await rpc(page, "computer/boot", { botId: activeBotId(page) });
-  await openBotPanel(page);
+  await openBotThing(page, "computer");
   const preview = page.getByTestId("computer-preview");
   await expect.poll(() => heldScreens.length).toBeGreaterThan(0);
   await expect(preview.getByText("Connecting to the screen…")).toBeVisible();
@@ -185,7 +185,7 @@ test("opening a computer refreshes a stale booting snapshot", async ({ page }, t
   await page.route("**/rpc/computer/boot", (route) => {
     boots.push(route);
   });
-  await openBotPanel(page);
+  await openBotThing(page, "computer");
   const preview = page.getByTestId("computer-preview");
   await expect(preview).toContainText("Booting live desktop…");
   stale = false;
@@ -217,7 +217,7 @@ test("opening a computer the server reports as booting does not start a second b
     boots.push(route);
   });
 
-  await openBotPanel(page);
+  await openBotThing(page, "computer");
   const preview = page.getByTestId("computer-preview");
   await expect(preview).toContainText("Booting live desktop…");
   const bootsBefore = boots.length;
@@ -254,7 +254,7 @@ test("Reconnect clears a failed takeover on a running computer", async ({ page }
     }),
   );
 
-  await openBotPanel(page);
+  await openBotThing(page, "computer");
   const preview = page.getByTestId("computer-preview");
   await expect(preview.locator("iframe")).toHaveAttribute("src", screenUrl);
   await preview.hover();

@@ -2,7 +2,6 @@ export type Panel =
   | "routines"
   | "pages"
   | "settings"
-  | "options"
   | "routine"
   | "create-group"
   | "group-settings"
@@ -11,16 +10,16 @@ export type Panel =
   | null;
 export type RightPanelState = { panel: Panel; routineId?: string };
 
-/** A bot's profile ("settings", as stored since before it was split), its settings, or a whole list. */
-export type BotPanelView = "settings" | "options" | "routines" | "pages";
+/** A bot's panel ("settings", as stored since long ago), or one of its whole lists. */
+export type BotPanelView = "settings" | "routines" | "pages";
 
 export function isBotPanelView(panel: Panel): panel is BotPanelView {
-  return panel === "settings" || panel === "options" || panel === "pages" || panel === "routines";
+  return panel === "settings" || panel === "pages" || panel === "routines";
 }
 
 /**
  * Whether `ResizableSidePanel` should close `panel` on Escape.
- * Covers the helper and a bot's own views (settings, options, pages, routines), which save as they change, when the computer window is not on top;
+ * Covers the helper and a bot's own views (settings, pages, routines), which save as they change, when the computer window is not on top;
  * form panels (`routine`, `create-group`) stay open so unsaved input isn't discarded, and
  * `group-settings` handles Escape itself around in-flight saves.
  */
@@ -28,7 +27,7 @@ export function panelClosesOnEscape(panel: Panel, computerOpen: boolean): boolea
   return !computerOpen && (panel === "helper" || isBotPanelView(panel));
 }
 
-/** Panels that are safe to remember across reloads. */
+/** Stored panels that open again after a reload; "computer" and "options" are tabs of the past. */
 const durablePanels: readonly (string | null)[] = [
   "computer",
   "routines",
@@ -74,11 +73,13 @@ export function readRightPanelState(key: string): RightPanelState {
 }
 
 /**
- * A bot's panel reopens on the panel itself: a whole list is somewhere it led to, and the
- * computer tab an older version stored is gone.
+ * A bot's panel reopens on the panel itself: a whole list is somewhere it led to, and the tabs an
+ * older version stored are gone.
  */
 function restoredPanel(panel: string | null): Panel {
-  return panel === "computer" || isBotPanelView(panel as Panel) ? "settings" : (panel as Panel);
+  return panel === "computer" || panel === "options" || isBotPanelView(panel as Panel)
+    ? "settings"
+    : (panel as Panel);
 }
 
 export function writeRightPanelState(key: string, panel: Panel, routineId?: string) {

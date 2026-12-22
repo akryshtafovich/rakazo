@@ -1,34 +1,41 @@
 import { FieldLabel } from "@rakazo/ui-web";
-import type { ReactNode } from "react";
 import { useId } from "react";
 
-/** A few named values side by side; the picked one is filled with the bot's color. */
+/** A few named values side by side, for a choice with every option worth seeing. */
 export function BotChoice<T extends string>({
   id,
   label,
   value,
   options,
   disabled,
+  note,
   onChange,
 }: {
   id: string;
-  label: ReactNode;
+  /** What is chosen, for assistive tech; the options say it on screen. */
+  label: string;
   value: T;
   options: readonly { value: T; label: string; disabled?: boolean }[];
   disabled?: boolean;
+  /** Why it cannot change. */
+  note?: string;
   onChange: (value: T) => void;
 }) {
   const name = useId();
   return (
-    <fieldset id={id} disabled={disabled} className="min-w-0 disabled:opacity-60">
-      <legend className="px-3 pb-1 text-label text-muted-foreground">{label}</legend>
-      <div className="flex">
+    <fieldset
+      id={id}
+      disabled={disabled}
+      aria-describedby={note ? `${id}-note` : undefined}
+      className="min-w-0"
+    >
+      <legend className="sr-only">{label}</legend>
+      <div className={`flex rounded-xl bg-background p-0.5 ${disabled ? "opacity-60" : ""}`}>
         {options.map((option) => (
           <FieldLabel
             key={option.value}
-            title={option.label}
-            // Wide as its words, so a long name is not cut while short ones have room to spare.
-            className={`flex min-h-10 min-w-0 flex-auto cursor-pointer items-center justify-center rounded-[14px] px-1.5 text-body has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-ring ${option.value === value ? "clay-fill font-semibold" : "text-muted-foreground hover:text-foreground"}`}
+            // Wide as its words, so a long name wraps only when short ones have no room to spare.
+            className="flex min-h-9 min-w-0 flex-auto cursor-pointer items-center justify-center rounded-[10px] px-2 py-1.5 text-center text-body text-muted-foreground hover:text-foreground has-checked:bg-secondary has-checked:text-foreground has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-ring"
           >
             <input
               type="radio"
@@ -39,10 +46,15 @@ export function BotChoice<T extends string>({
               onChange={() => onChange(option.value)}
               className="sr-only"
             />
-            <span className="truncate">{option.label}</span>
+            {option.label}
           </FieldLabel>
         ))}
       </div>
+      {note ? (
+        <p id={`${id}-note`} className="px-1 pt-2 text-label text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
     </fieldset>
   );
 }

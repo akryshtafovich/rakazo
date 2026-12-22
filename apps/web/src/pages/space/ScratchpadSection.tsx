@@ -40,7 +40,7 @@ export function ScratchpadSection({
   const items = useQuery({ ...list, refetchOnMount: "always" }).data ?? NO_ITEMS;
   const [showAll, setShowAll] = useState(false);
   const [adding, setAdding] = useState(false);
-  // Long open work pushes Settings down the page, so it can be folded; the choice is kept on this device.
+  // Long open work pushes the rest down, so it can be folded; the choice is kept on this device.
   const folded = openWorkFoldedPreference.use();
   const [draft, setDraft] = useState("");
 
@@ -106,7 +106,6 @@ export function ScratchpadSection({
     <Collapsible
       open={!folded}
       onOpenChange={(open) => openWorkFoldedPreference.set(!open)}
-      className="mt-6"
       data-testid="bot-scratchpad"
     >
       <SectionHeading
@@ -139,7 +138,7 @@ export function ScratchpadSection({
       </SectionHeading>
       {/* The box sits inside the panel: a folded panel keeps its own padding and background. */}
       <CollapsibleContent hiddenUntilFound>
-        <div className="rounded-xl bg-muted/50 p-4">
+        <div className="px-1">
           {shown.map((item) => (
             <div
               key={item.id}

@@ -4,7 +4,7 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
-  openBotPanel,
+  openBotThing,
   rpc,
   signup,
 } from "../helpers/helpers";
@@ -47,7 +47,7 @@ test("a reviewer edits, approves and declines a private bot's suggested learning
   });
 
   await page.reload();
-  await openBotPanel(page);
+  await openBotThing(page, "memory");
   const section = page.getByTestId("bot-memory-suggestions");
   const rows = section.getByTestId("memory-suggestion");
   await expect(rows).toHaveCount(2);

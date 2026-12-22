@@ -121,7 +121,7 @@ function ComputerPreview({
     !computerScreenError &&
     computer?.state === "running" &&
     !computerOpen;
-  // A clickable preview invites a boot that costs money, so an idle computer only wakes from its button.
+  // An idle computer has nothing to show; its row says so and wakes it.
   const idle =
     !computerOpen &&
     !booting &&
@@ -130,21 +130,7 @@ function ComputerPreview({
     !showComputerRecoveryHint &&
     !runsOnUserMachine(computer) &&
     (!computer || computer.state === "stopped" || computer.state === "suspended");
-  if (idle) {
-    return (
-      <div
-        data-testid="computer-preview"
-        data-state="idle"
-        // Room at the top for the hands of the bot that holds it.
-        className="flex items-center justify-between gap-3 rounded-2xl bg-popover ps-4.5 pe-3.5 pt-8 pb-3.5 text-body shadow-[inset_0_1px_0_var(--clay-lip),0_8px_18px_-12px_rgb(0_0_0/0.6)]"
-      >
-        <span className="min-w-0">{computer ? <Trans>Its computer is asleep</Trans> : null}</span>
-        <Button data-testid="computer-preview-open" onClick={onOpen}>
-          <Trans>Wake</Trans>
-        </Button>
-      </div>
-    );
-  }
+  if (idle) return null;
   const canOpen = !computerScreenError && !showingRecoveryHint;
   // Booting content carries its own control (force restart), so a full-preview overlay would block it.
   const bootingPreview = !computerOpen && (booting || Boolean(computerBooting));

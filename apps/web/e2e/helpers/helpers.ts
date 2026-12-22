@@ -160,8 +160,7 @@ export async function openIntegrationsAdd(page: Page, item: string) {
 }
 
 /**
- * Opens the bot panel from the header pill on the panel itself (profile, computer, routines,
- * pages), leaving an open routine editor or one of the panel's whole lists.
+ * Opens the bot panel from the header pill on the panel itself (the bot and what it has), leaving an open routine editor or one of the panel's whole lists.
  */
 export async function openBotPanel(page: Page) {
   const pill = page.getByTestId("bot-settings-trigger");
@@ -181,23 +180,29 @@ export async function openBotPanel(page: Page) {
   }).toPass({ timeout: 20_000 });
 }
 
-/** Opens the bot panel, then its Settings tab (model, quick settings, and rows that open more). */
-export async function openBotSettings(page: Page) {
-  await openBotPanel(page);
-  await page.getByTestId("bot-settings-open").click();
-  await expect(page.getByTestId("bot-settings-options")).toBeVisible();
-}
-
-/** Opens one setting's own page from the bot's Settings tab. */
-export async function openBotSettingPage(
+/** Opens one row of the bot's panel, and returns it. */
+export async function openBotThing(
   page: Page,
-  setting: "instructions" | "people" | "memory" | "tools" | "bots" | "email",
+  thing:
+    | "computer"
+    | "work"
+    | "instructions"
+    | "model"
+    | "replies"
+    | "abilities"
+    | "memory"
+    | "people"
+    | "bots",
 ) {
-  await openBotSettings(page);
-  const settings = page.getByTestId("bot-settings");
-  await settings
-    .getByTestId(setting === "instructions" ? "bot-instructions-open" : `bot-setting-${setting}`)
-    .click();
+  await openBotPanel(page);
+  const row = page.getByTestId(`bot-thing-${thing}`);
+  const toggle = row.locator("[aria-expanded]").first();
+  // A computer in trouble opens its row by itself, which can cross this click.
+  await expect(async () => {
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  return row;
 }
 
 /** Waits for fold-outs to settle before clicking or dragging their contents. */

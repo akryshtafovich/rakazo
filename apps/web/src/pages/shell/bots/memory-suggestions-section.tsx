@@ -56,17 +56,13 @@ export function MemorySuggestionsSection({ botId }: { botId: string }) {
   if (!suggestions.length) return null;
 
   return (
-    <div className="mt-6" data-testid="bot-memory-suggestions">
+    <div data-testid="bot-memory-suggestions">
       <SectionHeading variant="label" className="mb-2">
         <Trans>Suggestions</Trans>
       </SectionHeading>
-      <div className="rounded-xl bg-muted/50 p-4">
+      <div>
         {suggestions.map((suggestion) => (
-          <div
-            key={suggestion.id}
-            data-testid="memory-suggestion"
-            className="-mx-2.5 rounded-lg px-2.5 py-2"
-          >
+          <div key={suggestion.id} data-testid="memory-suggestion" className="px-1 py-2">
             {editingId === suggestion.id ? (
               <form
                 onSubmit={(event) => {

@@ -4,8 +4,7 @@ import {
   completeOnboarding,
   createBotFromPicker,
   openBotPanel,
-  openBotSettingPage,
-  openBotSettings,
+  openBotThing,
   openNewBot,
   rpc,
   signup,
@@ -134,13 +133,9 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
     name: "How other bots see it",
     exact: true,
   });
-  const back = page.getByTestId("bot-settings").getByRole("button", { name: "Back", exact: true });
-  const now = page.getByTestId("bot-profile-open");
   await editName("Researcher");
-  await openBotSettingPage(page, "bots");
+  await openBotThing(page, "bots");
   await descriptionInput.fill("Finds reliable sources and turns them into concise briefs.");
-  await back.click();
-  await now.click();
   await page.getByTestId("avatar-studio-trigger").click();
   const studio = page.getByTestId("avatar-studio");
   await expect(studio).toBeVisible();
@@ -156,37 +151,40 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toHaveText(
     "Researcher",
   );
-  await openBotSettingPage(page, "bots");
+  await openBotThing(page, "bots");
   await expect(descriptionInput).toHaveValue(
     "Finds reliable sources and turns them into concise briefs.",
   );
   const settings = page.getByTestId("bot-settings");
-  await back.click();
-  await now.click();
   await settings.getByTestId("avatar-studio-trigger").click();
   await expect(studio).toBeVisible();
   await expect(studio.getByRole("button", { name: "Color #FFAF38" })).toHaveClass(/ring-2/);
   await studio.getByRole("button", { name: "Done", exact: true }).click();
-  const modelRow = settings.getByRole("button", { name: /^Model/ });
+  // The row's own toggle comes first, then the picker inside it.
+  const model = settings.getByRole("button", { name: /^Model/ }).nth(1);
   const openWork = settings.getByTestId("bot-scratchpad");
   const notifications = settings.getByRole("switch", { name: "Notifications", exact: true });
-  // Settings are their own tab; the panel opens on what the bot is at now.
+  // What the bot has is one list; a row's settings show once it opens.
   await page.getByRole("button", { name: "Close panel" }).click();
   await openBotPanel(page);
   await expect(notifications).toHaveCount(0);
-  await expect(modelRow).toHaveCount(0);
-  await openBotSettings(page);
+  await expect(model).toHaveCount(0);
   await settings.getByRole("button", { name: "More", exact: true }).click();
   for (const name of ["Export", "Clear conversation"])
     await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+  await openBotThing(page, "replies");
   await expect(notifications).toBeVisible();
   await expect(openWork).toHaveCount(0);
-  await expect(modelRow).toBeVisible();
+  await openBotThing(page, "model");
+  await expect(model).toBeVisible();
+  await openBotThing(page, "work");
   for (const name of ["Read replies aloud", "Daily check-in"])
     await expect(settings.getByRole("switch", { name, exact: true })).toBeVisible();
+  await openBotThing(page, "computer");
+  await openBotThing(page, "people");
   for (const name of ["Computer", "Chats"])
-    await expect(settings.getByRole("combobox", { name, exact: true })).toBeVisible();
+    await expect(settings.getByRole("group", { name, exact: true })).toBeVisible();
   const readAloud = settings.getByRole("switch", { name: "Read replies aloud", exact: true });
   await readAloud.click();
   await expect(readAloud).toBeChecked();
@@ -199,7 +197,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
     notes: "Confirm the release date with the team.\n\nCheck the final build before publishing.",
   });
   await page.getByRole("button", { name: "Close panel" }).click();
-  await openBotPanel(page);
+  await openBotThing(page, "work");
   await expect(openWork.getByText("Review the launch checklist", { exact: true })).toBeVisible();
   await openWork.getByRole("button", { name: "Add open work" }).click();
   await openWork
@@ -244,16 +242,19 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await workRows.first().hover();
   await workRows.first().getByRole("button", { name: "Remove" }).click();
   await expect(openWork).toHaveCount(0);
-  await rpc(page, "bots/update", {
-    botId: deletedBotPath.split("/").at(-1),
-    disabledBuiltinTools: ["web_search"],
-  });
+  await openBotThing(page, "abilities");
+  const buying = settings.getByRole("radiogroup", { name: "Buy things", exact: true });
+  const abilitySaved = page.waitForResponse(
+    (response) => response.url().includes("/rpc/bots/setAbility") && response.ok(),
+  );
+  await buying.getByRole("radio", { name: "Off", exact: true }).click();
+  await abilitySaved;
   await page.reload();
-  await openBotSettingPage(page, "tools");
-  await expect(settings.getByRole("button", { name: "Enable Web search" })).toBeVisible();
-  await captureScreenshot(page, testInfo, "27c-disabled-builtin-tools");
-  await back.click();
-  await expect(modelRow).toBeVisible();
+  await openBotThing(page, "abilities");
+  await expect(buying.getByRole("radio", { name: "Off", exact: true })).toBeChecked();
+  await captureScreenshot(page, testInfo, "27c-bot-abilities");
+  await openBotThing(page, "model");
+  await expect(model).toBeVisible();
   await captureScreenshot(page, testInfo, "27a-bot-settings-model");
   await openBotPanel(page);
   const sidePanel = page.getByTestId("side-panel");
@@ -261,7 +262,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   // Overlay may flash during boot or never appear (already ready/asleep/stopped). Assert panel
   // chrome, then wait until any overlay has cleared — avoid Locator.or() strict-mode multi-hits.
   const bootOverlay = page.getByText(/Booting up .* computer/);
-  await expect(sidePanel.getByTestId("computer-preview")).toBeVisible();
+  await expect(sidePanel.getByTestId("computer-open")).toBeVisible();
   await expect(bootOverlay).toBeHidden();
   await expect(sidePanel.getByText("Teach a task")).toHaveCount(0);
   await expect(sidePanel.getByTestId("teach-start-button")).toHaveCount(0);
@@ -270,7 +271,7 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await captureScreenshot(page, testInfo, "27b-computer-panel");
 
   await editName("Atlas");
-  await openBotSettingPage(page, "bots");
+  await openBotThing(page, "bots");
   await descriptionInput.fill("Builds durable, source-backed research briefs.");
   await descriptionInput.blur();
   await expect(botList.getByRole("button", { name: /^Atlas/ })).toBeVisible();
@@ -282,12 +283,11 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await expect(page.getByPlaceholder("Message Atlas")).toBeVisible();
   await openBotPanel(page);
   await expect(page.getByRole("button", { name: "Edit name", exact: true })).toHaveText("Atlas");
-  await openBotSettingPage(page, "bots");
+  await openBotThing(page, "bots");
   await expect(descriptionInput).toHaveValue("Builds durable, source-backed research briefs.");
   await captureScreenshot(page, testInfo, "29-reloaded-bot-profile");
 
-  await back.click();
-  await settings.getByTestId("bot-instructions-open").click();
+  await openBotThing(page, "instructions");
   // Long instructions scroll inside their box instead of stretching the narrow panel.
   const instructionsInput = settings.getByRole("textbox", { name: "Instructions", exact: true });
   await instructionsInput.fill(
@@ -310,8 +310,6 @@ test("bot creation, editing, and deletion persist", async ({ page }, testInfo) =
   await captureScreenshot(page, testInfo, "29a-long-bot-instructions");
 
   // Wrap in the narrow dialog without pushing Delete below the Playwright viewport.
-  await back.click();
-  await now.click();
   const longUnbrokenName = "A".repeat(48);
   expect(longUnbrokenName.length).toBe(48);
   await editName(longUnbrokenName);

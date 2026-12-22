@@ -168,34 +168,34 @@ function MemoryDocumentList({
   if (compact && !memoryVisible && !error && (!sayEmpty || loading)) return null;
   const shownDocs = nothingYet ? NO_DOCS : compact && !showAll ? docs.slice(0, 5) : docs;
   return (
-    <section className={compact ? "mt-6" : undefined}>
+    <section>
       {compact && label !== null ? (
         <SectionHeading variant="label" className="mb-2">
           {label ?? <Trans>Memory</Trans>}
         </SectionHeading>
       ) : null}
-      <div data-testid={testId} className="overflow-hidden rounded-xl bg-muted/50">
-        {error ? <div className="px-4 pt-3 pb-1 text-body-sm text-destructive">{error}</div> : null}
+      <div data-testid={testId} className="overflow-hidden rounded-lg">
+        {error ? <div className="px-1 pt-1 pb-1 text-body-sm text-destructive">{error}</div> : null}
         {kb > 0 ? (
           <p
-            className="px-4 pt-3 pb-1 text-body-sm text-muted-foreground"
+            className="px-1 pt-1 pb-1 text-body-sm text-muted-foreground"
             data-testid="memory-budget-note"
           >
             {t`About ${kb} KB of memory no longer reaches the bot.`}
           </p>
         ) : null}
         {conflicted ? (
-          <div className="px-4 pt-3 pb-1 text-body-sm text-destructive">
+          <div className="px-1 pt-1 pb-1 text-body-sm text-destructive">
             <Trans>Document changed. Reopen to edit the latest version.</Trans>
           </div>
         ) : null}
         {loading ? (
-          <div className="p-4">
+          <div className="p-1">
             <Skeleton className="h-9 w-full" />
           </div>
         ) : null}
         {nothingYet && !loading && !error ? (
-          <div className="px-4 py-3 text-body-sm text-muted-foreground">
+          <div className="px-1 py-2 text-body-sm text-muted-foreground">
             <Trans>Nothing remembered yet</Trans>
           </div>
         ) : null}
@@ -218,7 +218,7 @@ function MemoryDocumentList({
                     disabled={busy}
                     aria-expanded={isOpen}
                     onClick={() => (isOpen ? closeDoc() : openDoc(doc))}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2.5 ps-4 pe-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2.5 ps-1 pe-2 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
                   >
                     <ChevronRight
                       className={`size-4 shrink-0 text-muted-foreground transition-transform duration-150 rtl:rotate-180 ${isOpen ? "rotate-90 rtl:rotate-90" : ""}`}
@@ -246,7 +246,7 @@ function MemoryDocumentList({
                   </Tooltip>
                 </div>
                 {isOpen ? (
-                  <div className="px-4 pb-4 pt-1">
+                  <div className="px-1 pb-4 pt-1">
                     <Textarea
                       aria-label={title}
                       disabled={busy}

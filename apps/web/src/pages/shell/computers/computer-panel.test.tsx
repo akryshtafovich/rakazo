@@ -21,6 +21,7 @@ vi.mock("../../../components/computers/ComputersUnavailableHint", () => ({
   ComputersUnavailableHint: () => null,
 }));
 
+import { botComputer } from "./bot-computer";
 import { ComputerPanel } from "./computer-panel";
 
 let container: HTMLDivElement;
@@ -45,6 +46,26 @@ function computer(state: ComputerStatus["state"]): ComputerStatus {
   };
 }
 
+function panelProps(
+  status: ComputerStatus | null,
+  onOpen: () => void,
+): Parameters<typeof botComputer>[0] {
+  return {
+    computer: status,
+    computerOpen: false,
+    embeddedScreenUrl: null,
+    screenFrameRef: () => undefined,
+    computerScreenError: null,
+    computerBooting: null,
+    booting: false,
+    showingRecoveryHint: false,
+    showComputerRecoveryHint: false,
+    onRecovered: () => undefined,
+    onRecoveryDismissed: () => undefined,
+    onOpen,
+  };
+}
+
 async function render(
   status: ComputerStatus | null,
   onOpen = vi.fn(),
@@ -54,18 +75,8 @@ async function render(
   await act(async () => {
     root.render(
       <ComputerPanel
-        computer={status}
-        computerOpen={false}
+        {...panelProps(status, onOpen)}
         embeddedScreenUrl={embeddedScreenUrl}
-        screenFrameRef={() => undefined}
-        computerScreenError={null}
-        computerBooting={null}
-        booting={false}
-        showingRecoveryHint={false}
-        showComputerRecoveryHint={false}
-        onRecovered={() => undefined}
-        onRecoveryDismissed={() => undefined}
-        onOpen={onOpen}
         {...disk}
       />,
     );
@@ -88,18 +99,46 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it.each([null, computer("stopped"), computer("suspended")])(
-  "shows an idle computer asleep until its Wake button is pressed",
-  async (status) => {
-    const onOpen = await render(status);
-    expect(container.querySelector("iframe")).toBeNull();
-    expect(container.querySelector('[data-state="idle"]')?.textContent).toContain("Wake");
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>('[data-testid="computer-preview-open"]')?.click(),
-    );
-    expect(onOpen).toHaveBeenCalledOnce();
-  },
-);
+it.each([
+  [null, "unknown"],
+  [computer("stopped"), "asleep"],
+  [computer("suspended"), "asleep"],
+  [{ ...computer("stopped"), kind: "a-provider-since-removed" }, "asleep"],
+] as const)("leaves waking an idle computer to its row (%o)", async (status, state) => {
+  const onOpen = await render(status);
+  expect(container.textContent).toBe("");
+  const row = botComputer(panelProps(status, onOpen));
+  expect(row.state).toBe(state);
+  expect(row.needsYou).toBe(false);
+  row.onOpen?.();
+  expect(onOpen).toHaveBeenCalledOnce();
+});
+
+it("asks for a person when the computer failed or its disk is nearly full, not while it is set up", () => {
+  const row = (props: Partial<ReturnType<typeof panelProps>>, status = computer("running")) =>
+    botComputer({ ...panelProps(status, vi.fn()), ...props });
+  expect(row({ computerScreenError: "Screen not connected" })).toMatchObject({
+    state: "failed",
+    needsYou: true,
+    onOpen: undefined,
+  });
+  expect(
+    row({ onCleanUpDisk: vi.fn() }, { ...computer("running"), diskFullPercent: 93 }),
+  ).toMatchObject({
+    state: "on",
+    needsYou: true,
+  });
+  expect(row({ showingRecoveryHint: true }, computer("stopped"))).toMatchObject({
+    state: "unavailable",
+    needsYou: false,
+    onOpen: undefined,
+  });
+  expect(row({ computerScreenError: "Juno is using it", busyBotName: "Juno" })).toMatchObject({
+    state: "busy",
+    busyWith: "Juno",
+    needsYou: false,
+  });
+});
 
 it("shows a running computer's live screen with an Open button", async () => {
   const onOpen = await render(
@@ -125,7 +164,7 @@ it("shows the person's own machine from what the server says", async () => {
   expect(container.querySelector('[data-state="running"]')).toBeNull();
   expect(container.textContent).toContain("This bot runs on this computer");
   await render({ ...computer("stopped"), kind: "any-kind", runsOnUserMachine: true });
-  expect(container.querySelector('[data-state="idle"]')).toBeNull();
+  expect(container.textContent).toContain("This bot runs on this computer");
 });
 
 it("still shows the person's own machine when an older server names it only by kind", async () => {
@@ -135,8 +174,6 @@ it("still shows the person's own machine when an older server names it only by k
 });
 
 it("shows a computer of a kind this build does not know like any other", async () => {
-  await render({ ...computer("stopped"), kind: "a-provider-since-removed" });
-  expect(container.querySelector('[data-state="idle"]')?.textContent).toContain("Wake");
   await render({ ...computer("running"), kind: "a-provider-since-removed" });
   expect(container.querySelector('[data-state="running"]')?.textContent).toContain(
     "Connecting to the screen…",

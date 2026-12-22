@@ -1,7 +1,6 @@
 {
   "apps/api/src/routes/bots.ts": 21,
   "apps/mobile/modules/rakazo-notifications/android/src/main/java/com/rakazo/notifications/RakazoNotificationService.kt": 111,
-  "apps/web/src/pages/Shell.tsx": 2,
   "apps/web/src/pages/shell/chat/transcript.tsx": 17,
   "apps/web/src/pages/shell/composer/use-composer-actions.ts": 29,
   "apps/www/src/components/ProductDemo.tsx": 422,

@@ -1,101 +1,60 @@
-import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import type {
-  Bot,
-  BotAbilities,
-  BotAvatarSet,
-  ComputerMode,
-  ConversationMode,
-  ModelCatalogEntry,
-  ReplyMode,
-  ThinkingLevel,
-} from "@rakazo/contracts";
-import { BOT_NAME_MAX_LENGTH, resolveBotAvatarSet } from "@rakazo/contracts";
-import { botModelKey, botModelState, composerDraftKey } from "@rakazo/core";
-import { localizeModelEntry } from "@rakazo/i18n/model-provider";
+import { Trans, useLingui } from "@lingui/react/macro";
+import type { Bot, ConversationMode } from "@rakazo/contracts";
+import { BOT_NAME_MAX_LENGTH } from "@rakazo/contracts";
+import { composerDraftKey } from "@rakazo/core";
 import { Button, clayVars } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { ChevronLeft, X } from "lucide-react";
+import type { ComponentProps } from "react";
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { BotEmailAddressField } from "../../../components/BotEmailAddressField";
-import { ComputerAwake } from "../../../components/computers/ComputerAwake";
-import { ComputerHomeVersions } from "../../../components/computers/ComputerHomeVersions";
-import { ErrorBoundary, lazyOverlay, SectionLoadFailed } from "../../../components/ErrorBoundary";
+import { lazyOverlay } from "../../../components/ErrorBoundary";
 import { PagesList } from "../../../components/pages/PagesList";
-import { botProfilePatch } from "../../../lib/bots/bot-profile-patch";
 import { offerComposerText } from "../../../lib/composer/composer-draft";
-import { lazyComponent } from "../../../lib/platform/preload-recovery";
 import { useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
-import { useMemberLimits } from "../../../lib/spaces/space-policy";
-import { useLab } from "../../../lib/use-lab";
+import { useEventListener } from "../../../lib/use-event-listener";
 import { RoutineList } from "../../routines/RoutineList";
+import type { BotComputer } from "../computers/bot-computer";
 import { PanelHeader } from "../panel-header";
 import type { BotPanelView } from "../right-panel-state";
 import { AvatarStudioPopover } from "./avatar-studio-popover";
-import { BotAbilitiesPage, useBotAbilities } from "./bot-abilities-page";
-import { BotAccessSection } from "./bot-access-section";
-import { BotFiles } from "./bot-files";
-import { BotOnEdge, BotProfileHeader } from "./bot-profile-header";
-import { BotSettingRows } from "./bot-setting-rows";
-import {
-  ConversationModeConfirm,
-  DescriptionGroup,
-  ModelRow,
-  PanelSection,
-} from "./bot-settings-sections";
-import type { BotSettingPage } from "./bot-settings-sheet";
-import {
-  BotActions,
-  BotSettingPageTitle,
-  InstructionsRow,
-  MemorySize,
-  SettingPageRow,
-  VoiceList,
-} from "./bot-settings-sheet";
-import { BrowserRoutingSetting } from "./browser-routing-setting";
+import { useBotAbilities } from "./bot-abilities";
+import { BotActions } from "./bot-actions";
+import { BotProfileHeader } from "./bot-profile-header";
+import { ConversationModeConfirm } from "./bot-settings-sections";
 import { InlineProfileField } from "./inline-profile-field";
-import { InstructionSettings } from "./instruction-settings";
-import { MeetingSpeechSettings } from "./meeting-speech-settings";
-import { MemorySuggestionsSection } from "./memory-suggestions-section";
-import { useBotRows } from "./use-bot-rows";
+import { AbilitiesThing } from "./things/abilities-thing";
+import type { BotThing, ThingState } from "./things/bot-things";
+import { ComputerThing } from "./things/computer-thing";
+import { InstructionsThing } from "./things/instructions-thing";
+import { MemoryThing } from "./things/memory-thing";
+import { ModelThing } from "./things/model-thing";
+import { OtherBotsThing } from "./things/other-bots-thing";
+import { PeopleThing } from "./things/people-thing";
+import { RepliesThing } from "./things/replies-thing";
+import { WorkThing } from "./things/work-thing";
+import type { BotPatch } from "./use-bot-draft";
+import { useBotDraft } from "./use-bot-draft";
 
-const ScratchpadSection = lazyComponent(() =>
-  import("../../space/ScratchpadSection").then((module) => module.ScratchpadSection),
-);
-
-const KnowledgeSection = lazyComponent(() =>
-  import("../../space/KnowledgeSection").then((module) => module.KnowledgeSection),
-);
 const ShareBotTemplateDialog = lazyOverlay(() =>
   import("../../../components/bot-templates/share-bot-template-dialog").then(
     (module) => module.ShareBotTemplateDialog,
   ),
 );
 
-/** The fields saved together as soon as one changes, in the order their saved snapshot keeps them. */
-function advancedValues(bot: Bot) {
-  return [
-    botModelKey(bot),
-    bot.thinkingLevel ?? "",
-    bot.computerMode,
-    bot.autoSpeak,
-    bot.voiceId ?? "",
-  ] as const;
-}
+/** Scrolled this far, the bot's name has left and the bar says it. */
+const NAME_LEAVES_AT = 40;
 
 /**
- * A bot's panel: what it is at now (computer, open work, routines, files), and its settings on one
- * sheet, with a page of its own for each setting that needs the room.
+ * A bot's panel: the bot, then everything it has as one list. A row says how that thing is now and
+ * opens in place to change it.
  */
 export function BotSettings({
   bot,
   view = "settings",
   onViewChange,
   onClose,
-  computer,
-  computerAsleep = false,
+  computer = null,
   onOpenFiles,
   routines,
   onSave,
@@ -103,397 +62,104 @@ export function BotSettings({
   onClear,
   onConnectProvider,
   focusModel = 0,
-  pageRequest,
+  thingRequest,
 }: {
   bot: Bot;
   view?: BotPanelView;
   onViewChange?: (view: BotPanelView) => void;
   onClose?: () => void;
-  computer?: ReactNode;
-  computerAsleep?: boolean;
+  computer?: BotComputer | null;
   onOpenFiles?: (path: string) => void;
   routines?: Omit<ComponentProps<typeof RoutineList>, "preview">;
+  /** Opens the model and puts focus on it; a new number each time it is asked for. */
   focusModel?: number;
-  /** Opens one page of the settings; a new object each time it is asked for. */
-  pageRequest?: { page: BotSettingPage } | null;
-  onSave: (patch: {
-    name?: string;
-    description?: string;
-    instructions?: string;
-    color?: string;
-    avatarSet?: BotAvatarSet;
-    notifyOnFinish?: boolean;
-    computerMode?: ComputerMode;
-    autoSpeak?: boolean;
-    fleetManagement?: boolean;
-    crossSpaceCommunication?: boolean;
-    dailyCheckIns?: boolean;
-    replyMode?: ReplyMode;
-    conversationMode?: ConversationMode;
-    voiceId?: string | null;
-    modelProvider?: string | null;
-    modelId?: string | null;
-    thinkingLevel?: ThinkingLevel | null;
-  }) => Promise<void>;
+  /** Opens one row; a new object each time it is asked for. */
+  thingRequest?: { thing: BotThing } | null;
+  onSave: (patch: BotPatch) => Promise<void>;
   onExport: () => Promise<void>;
   onClear: () => void;
   /** Opens Settings → Models directly on a local CLI provider's setup form. */
   onConnectProvider?: (provider: string) => void;
 }) {
   const { t } = useLingui();
-  const ids = useId();
-  const modelRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inSettings = view === "options";
-  // Change and Open on a chat card ask for a page, also when they open the panel itself.
-  const [openPage, setOpenPage] = useState<BotSettingPage | null>(
-    inSettings ? (pageRequest?.page ?? null) : null,
-  );
-  const [handledPageRequest, setHandledPageRequest] = useState(pageRequest);
-  if (pageRequest && pageRequest !== handledPageRequest) {
-    setHandledPageRequest(pageRequest);
-    if (inSettings) setOpenPage(pageRequest.page);
-  }
-  const abilities = useBotAbilities(bot.id, inSettings);
-  const page = inSettings ? openPage : null;
-  if (!inSettings && openPage) setOpenPage(null);
-  // Coming back from a page or a whole list lands where you left; a tab starts at its top.
-  const place = page ?? view;
-  const shownPlace = useRef<string>(place);
-  const leftAt = useRef(0);
-  useLayoutEffect(() => {
-    const scroller = rootRef.current?.parentElement;
-    const from = shownPlace.current;
-    if (!scroller || from === place) return;
-    shownPlace.current = place;
-    const tabs = ["settings", "options"];
-    scroller.scrollTop = tabs.includes(place) && !tabs.includes(from) ? leftAt.current : 0;
-  }, [place]);
-  // A model deep link opens the settings on the model.
-  useEffect(() => {
-    if (!inSettings || !focusModel) return;
-    modelRef.current?.scrollIntoView?.({ block: "nearest" });
-    modelRef.current?.querySelector<HTMLElement>('[id$="-model"]')?.focus();
-  }, [inSettings, focusModel]);
-  function openView(next: BotPanelView) {
-    leftAt.current = rootRef.current?.parentElement?.scrollTop ?? 0;
-    onViewChange?.(next);
-  }
-  function openSetting(next: BotSettingPage) {
-    leftAt.current = rootRef.current?.parentElement?.scrollTop ?? 0;
-    setOpenPage(next);
-  }
-  const [name, setName] = useState(bot.name);
-  const savedNameRef = useRef(bot.name);
-  const [description, setDescription] = useState(bot.description);
-  // A roster refresh can skip replacing bots while a reorder is in flight, so
-  // this prop keeps the description from when the panel opened. Later saves
-  // compare against the description last saved here; otherwise a model or
-  // voice change treats that stale text as an edit and overwrites instructions.
-  const savedDescriptionRef = useRef(bot.description ?? "");
-  const [color, setColor] = useState(bot.color);
-  const [avatarSet, setAvatarSet] = useState(() => resolveBotAvatarSet(bot.avatarSet));
-  const [notifyOnFinish, setNotifyOnFinish] = useState(bot.notifyOnFinish ?? true);
-  const acceptedAutomatic = useRef({
-    color: bot.color,
-    avatarSet: resolveBotAvatarSet(bot.avatarSet),
-    notifyOnFinish: bot.notifyOnFinish ?? true,
-  });
-  const automaticRevision = useRef({ color: 0, avatarSet: 0, notifyOnFinish: 0 });
-  const [computerMode, setComputerMode] = useState(bot.computerMode);
-  const [autoSpeak, setAutoSpeak] = useState(bot.autoSpeak);
-  const [crossSpaceCommunication, setCrossSpaceCommunication] = useState(
-    bot.crossSpaceCommunication ?? true,
-  );
-  useEffect(
-    () => setCrossSpaceCommunication(bot.crossSpaceCommunication ?? true),
-    [bot.crossSpaceCommunication],
-  );
-  const [dailyCheckIns, setDailyCheckIns] = useState(bot.dailyCheckIns ?? true);
-  useEffect(() => setDailyCheckIns(bot.dailyCheckIns ?? true), [bot.dailyCheckIns]);
-  const [fleetManagement, setFleetManagement] = useState(bot.fleetManagement);
-  useEffect(() => setFleetManagement(bot.fleetManagement), [bot.fleetManagement]);
-  const briefUpdatesLab = useLab("brief_updates");
-  const [replyMode, setReplyMode] = useState(bot.replyMode);
-  useEffect(() => setReplyMode(bot.replyMode), [bot.replyMode]);
-  const [conversationMode, setConversationMode] = useState(bot.conversationMode);
-  useEffect(() => setConversationMode(bot.conversationMode), [bot.conversationMode]);
-  // Short texts are a lab; a bot that already answers so can still be switched back, and the tile
-  // stays once shown.
-  const [shortTexts, setShortTexts] = useState(false);
-  if (!shortTexts && (briefUpdatesLab || bot.replyMode === "messages")) setShortTexts(true);
+  const id = useId();
+  const queries = useSpaceQueries();
+  const draft = useBotDraft(bot, onSave);
+  const { me, now, set, error, setError } = draft;
+  const abilities = useBotAbilities(bot.id);
   const [askMode, setAskMode] = useState<ConversationMode | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [voiceId, setVoiceId] = useState(bot.voiceId ?? "");
-  const [modelKey, setModelKey] = useState(botModelKey(bot));
-  const [thinkingLevel, setThinkingLevel] = useState(bot.thinkingLevel ?? "");
-  const pendingSavesRef = useRef(0);
-  // Shared with the model and voice settings, so a revisit paints at once and refreshes behind.
-  const queries = useSpaceQueries();
-  const refresh = { refetchOnMount: "always" } as const;
-  const voices = useQuery({ ...queries.voice.voices.queryOptions({ input: {} }), ...refresh }).data;
-  const credentialsQuery = useQuery({ ...queries.models.credentials.queryOptions(), ...refresh });
-  const catalogQuery = useQuery({ ...queries.models.list.queryOptions(), ...refresh });
-  const meQuery = useQuery({ ...queries.me.queryOptions(), ...refresh });
-  const credentials = credentialsQuery.data ?? NO_CREDENTIALS;
-  const catalog = catalogQuery.data ?? NO_CATALOG;
-  const me = meQuery.data ?? null;
-  // A failed catalog load must not clear an existing thinkingLevel override on save.
-  const modelMetaReady =
-    credentialsQuery.data !== undefined &&
-    catalogQuery.data !== undefined &&
-    meQuery.data !== undefined;
-  const [savedAdvanced, setSavedAdvanced] = useState(() => JSON.stringify(advancedValues(bot)));
-  const advancedSnapshot = JSON.stringify([
-    modelKey,
-    thinkingLevel,
-    computerMode,
-    autoSpeak,
-    voiceId,
-  ]);
-  const [error, setError] = useState<string | null>(null);
-  const saveQueueRef = useRef(Promise.resolve());
-  const executeSaveRef = useRef<
-    (
-      patchOverrides?: {
-        name?: string;
-        description?: string;
-        color?: string;
-        avatarSet?: BotAvatarSet;
-        notifyOnFinish?: boolean;
-        fleetManagement?: boolean;
-        crossSpaceCommunication?: boolean;
-        dailyCheckIns?: boolean;
-        replyMode?: ReplyMode;
-      },
-      revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
-    ) => Promise<void>
-  >(async () => undefined);
-  // The panel can open on a cached bot. When a newer copy arrives, every field not edited since
-  // follows it, so a later save does not send the cached values back over it. A copy that is not
-  // newer (a roster read from before a save) is ignored.
-  const shownBotRef = useRef(bot);
-  useEffect(() => {
-    if (bot.updatedAt <= shownBotRef.current.updatedAt) return;
-    shownBotRef.current = bot;
-    if (name.trim() === savedNameRef.current.trim()) setName(bot.name);
-    savedNameRef.current = bot.name;
-    if (description.trim() === savedDescriptionRef.current) setDescription(bot.description);
-    savedDescriptionRef.current = bot.description ?? "";
-    const accepted = acceptedAutomatic.current;
-    const nextNotify = bot.notifyOnFinish ?? true;
-    if (color === accepted.color) setColor(bot.color);
-    const nextAvatarSet = resolveBotAvatarSet(bot.avatarSet);
-    if (avatarSet === accepted.avatarSet) setAvatarSet(nextAvatarSet);
-    if (notifyOnFinish === accepted.notifyOnFinish) setNotifyOnFinish(nextNotify);
-    acceptedAutomatic.current = {
-      color: bot.color,
-      avatarSet: nextAvatarSet,
-      notifyOnFinish: nextNotify,
-    };
-    const saved = JSON.parse(savedAdvanced) as unknown[];
-    const next = advancedValues(bot);
-    if (modelKey === saved[0]) setModelKey(next[0]);
-    if (thinkingLevel === saved[1]) setThinkingLevel(next[1]);
-    if (computerMode === saved[2]) setComputerMode(next[2]);
-    if (autoSpeak === saved[3]) setAutoSpeak(next[3]);
-    if (voiceId === saved[4]) setVoiceId(next[4]);
-    setSavedAdvanced(JSON.stringify(next));
-  }, [bot]);
 
-  const {
-    selectedModel,
-    shownKey,
-    choices: modelChoices,
-    connectableCliProviders,
-    thinkingLevels: thinkingOptions,
-    defaultThinkingLevel,
-    pickedModelKey,
-    savedThinkingLevel,
-  } = botModelState({
-    credentials,
-    catalog: catalog.map(localizeModelEntry),
-    me,
-    modelKey,
-  });
-  const lockedModel = useMemberLimits().model;
-  const lockedModelLabel = lockedModel
-    ? (catalog
-        .map(localizeModelEntry)
-        .find(
-          (entry) => entry.provider === lockedModel.provider && entry.id === lockedModel.modelId,
-        )?.label ?? lockedModel.modelId)
-    : undefined;
-
-  async function executeSave(
-    patchOverrides?: {
-      name?: string;
-      description?: string;
-      color?: string;
-      avatarSet?: BotAvatarSet;
-      notifyOnFinish?: boolean;
-      fleetManagement?: boolean;
-      crossSpaceCommunication?: boolean;
-      dailyCheckIns?: boolean;
-      replyMode?: ReplyMode;
-      conversationMode?: ConversationMode;
-    },
-    revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
-  ) {
-    try {
-      setError(null);
-      if (patchOverrides?.crossSpaceCommunication !== undefined) {
-        await onSave({ crossSpaceCommunication: patchOverrides.crossSpaceCommunication });
-        return;
-      }
-      if (patchOverrides?.dailyCheckIns !== undefined) {
-        await onSave({ dailyCheckIns: patchOverrides.dailyCheckIns });
-        return;
-      }
-      if (patchOverrides?.fleetManagement !== undefined) {
-        await onSave({ fleetManagement: patchOverrides.fleetManagement });
-        return;
-      }
-      if (patchOverrides?.replyMode !== undefined) {
-        await onSave({ replyMode: patchOverrides.replyMode });
-        return;
-      }
-      if (patchOverrides?.conversationMode !== undefined) {
-        await onSave({ conversationMode: patchOverrides.conversationMode });
-        return;
-      }
-      const selected = selectedModel;
-      const nextName = (patchOverrides?.name !== undefined ? patchOverrides.name : name).trim();
-      const nextDescription = (
-        patchOverrides?.description !== undefined ? patchOverrides.description : description
-      ).trim();
-      const nextColor = patchOverrides?.color !== undefined ? patchOverrides.color : color;
-      const nextAvatarSet = patchOverrides?.avatarSet ?? avatarSet;
-      const nextNotify =
-        patchOverrides?.notifyOnFinish !== undefined
-          ? patchOverrides.notifyOnFinish
-          : notifyOnFinish;
-
-      if (nextName) setName(nextName);
-      setDescription(nextDescription);
-      const patch = {
-        ...(nextName && nextName !== savedNameRef.current.trim() ? { name: nextName } : {}),
-        // Keep untouched profile fields off the wire.
-        ...botProfilePatch(savedDescriptionRef.current, nextDescription),
-        // Unchanged color stays off the wire so a legacy named value cannot fail a name save.
-        ...(nextColor !== acceptedAutomatic.current.color ? { color: nextColor } : {}),
-        ...(patchOverrides?.avatarSet !== undefined ||
-        nextAvatarSet !== acceptedAutomatic.current.avatarSet
-          ? { avatarSet: nextAvatarSet }
-          : {}),
-        notifyOnFinish: nextNotify,
-        computerMode,
-        autoSpeak,
-        voiceId: voiceId || null,
-        // A model the Space locks is not the bot's to change.
-        ...(lockedModel
-          ? {}
-          : {
-              modelProvider: selected?.provider ?? null,
-              modelId: selected?.modelId ?? null,
-              modelCredentialId: selected?.credentialId ?? null,
-              ...(modelMetaReady &&
-              (thinkingOptions.length > 0 ||
-                (selected?.provider ?? null) !== bot.modelProvider ||
-                (selected?.modelId ?? null) !== bot.modelId ||
-                (selected?.credentialId ?? null) !== (bot.modelCredentialId ?? null))
-                ? {
-                    thinkingLevel: thinkingOptions.length
-                      ? ((thinkingLevel || null) as ThinkingLevel | null)
-                      : null,
-                  }
-                : {}),
-            }),
-      };
-      await onSave(patch);
-      acceptedAutomatic.current = {
-        color: nextColor,
-        avatarSet: nextAvatarSet,
-        notifyOnFinish: nextNotify,
-      };
-      if (nextName) savedNameRef.current = nextName;
-      savedDescriptionRef.current = nextDescription;
-      setSavedAdvanced(JSON.stringify([modelKey, thinkingLevel, computerMode, autoSpeak, voiceId]));
-    } catch (err) {
-      if (
-        patchOverrides?.color !== undefined &&
-        revisions?.color === automaticRevision.current.color
-      )
-        setColor(acceptedAutomatic.current.color);
-      if (
-        patchOverrides?.avatarSet !== undefined &&
-        revisions?.avatarSet === automaticRevision.current.avatarSet
-      )
-        setAvatarSet(acceptedAutomatic.current.avatarSet);
-      if (
-        patchOverrides?.notifyOnFinish !== undefined &&
-        revisions?.notifyOnFinish === automaticRevision.current.notifyOnFinish
-      )
-        setNotifyOnFinish(acceptedAutomatic.current.notifyOnFinish);
-      if (patchOverrides?.crossSpaceCommunication !== undefined)
-        setCrossSpaceCommunication(!patchOverrides.crossSpaceCommunication);
-      if (patchOverrides?.dailyCheckIns !== undefined)
-        setDailyCheckIns(!patchOverrides.dailyCheckIns);
-      if (patchOverrides?.fleetManagement !== undefined)
-        setFleetManagement(!patchOverrides.fleetManagement);
-      if (patchOverrides?.replyMode !== undefined)
-        setReplyMode(patchOverrides.replyMode === "messages" ? "chat" : "messages");
-      if (patchOverrides?.conversationMode !== undefined)
-        setConversationMode(patchOverrides.conversationMode === "private" ? "shared" : "private");
-      // A refused model, computer or voice change goes back to what the server still holds.
-      if (!patchOverrides) {
-        const saved = JSON.parse(savedAdvanced) as ReturnType<typeof advancedValues>;
-        setModelKey(saved[0]);
-        setThinkingLevel(saved[1]);
-        setComputerMode(saved[2]);
-        setAutoSpeak(saved[3]);
-        setVoiceId(saved[4]);
-      }
-      setError(errorText(err, t`Could not save`));
-    } finally {
-      pendingSavesRef.current -= 1;
+  const [open, setOpen] = useState<ReadonlySet<BotThing>>(new Set());
+  const [reveal, setReveal] = useState<{ thing: BotThing; block: "start" | "nearest" } | null>(
+    null,
+  );
+  const revealRef = useRef<HTMLDivElement>(null);
+  const setThingOpen = (thing: BotThing, next: boolean) =>
+    setOpen((current) => {
+      const things = new Set(current);
+      if (next) things.add(thing);
+      else things.delete(thing);
+      return things;
+    });
+  // A chat card or a shortcut asks for a row, also when it opens the panel itself.
+  const [handledRequest, setHandledRequest] = useState<typeof thingRequest>(null);
+  if (thingRequest && thingRequest !== handledRequest) {
+    setHandledRequest(thingRequest);
+    setThingOpen(thingRequest.thing, true);
+    setReveal({ thing: thingRequest.thing, block: "start" });
+  }
+  const [handledFocus, setHandledFocus] = useState(0);
+  if (focusModel !== handledFocus) {
+    setHandledFocus(focusModel);
+    if (focusModel) {
+      setThingOpen("model", true);
+      setReveal({ thing: "model", block: "start" });
     }
   }
-  executeSaveRef.current = executeSave;
-
-  function enqueueSave(patchOverrides?: {
-    name?: string;
-    description?: string;
-    color?: string;
-    avatarSet?: BotAvatarSet;
-    notifyOnFinish?: boolean;
-    fleetManagement?: boolean;
-    crossSpaceCommunication?: boolean;
-    dailyCheckIns?: boolean;
-    replyMode?: ReplyMode;
-    conversationMode?: ConversationMode;
-  }) {
-    // Serialize full-object auto-saves so an older in-flight request cannot
-    // finish after a newer one and clobber fields. Always call through a ref so
-    // queued work reads the latest field values, not a stale render closure.
-    pendingSavesRef.current += 1;
-    if (patchOverrides?.color !== undefined) automaticRevision.current.color += 1;
-    if (patchOverrides?.avatarSet !== undefined) automaticRevision.current.avatarSet += 1;
-    if (patchOverrides?.notifyOnFinish !== undefined) automaticRevision.current.notifyOnFinish += 1;
-    const revisions = { ...automaticRevision.current };
-
-    saveQueueRef.current = saveQueueRef.current
-      .catch(() => undefined)
-      .then(() => executeSaveRef.current(patchOverrides, revisions));
-    return saveQueueRef.current;
+  const computerNeedsYou = computer?.needsYou ?? false;
+  const [shownNeed, setShownNeed] = useState(false);
+  if (computerNeedsYou !== shownNeed) {
+    setShownNeed(computerNeedsYou);
+    if (computerNeedsYou) setThingOpen("computer", true);
   }
 
-  // The model, thinking level, computer and voice save as soon as one of them changes.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const scroller = root?.parentElement ?? null;
+  const [nameLeft, setNameLeft] = useState(false);
+  useEventListener(scroller, "scroll", () =>
+    setNameLeft((scroller?.scrollTop ?? 0) > NAME_LEAVES_AT),
+  );
+  // Coming back from a whole list lands where you left; the list starts at its top.
+  const leftAt = useRef(0);
+  const shownView = useRef(view);
+  useLayoutEffect(() => {
+    if (!scroller || shownView.current === view) return;
+    shownView.current = view;
+    scroller.scrollTop = view === "settings" ? leftAt.current : 0;
+  }, [view, scroller]);
+  // What fills this row arrives after it opens, and only then is there room to bring it to the top.
+  const filled = reveal?.thing !== "abilities" || abilities.query.data !== undefined;
   useEffect(() => {
-    if (advancedSnapshot !== savedAdvanced) void enqueueSave();
-  }, [advancedSnapshot]);
+    if (reveal && filled) revealRef.current?.scrollIntoView?.({ block: reveal.block });
+  }, [reveal, filled]);
+  useEffect(() => {
+    if (focusModel)
+      revealRef.current
+        ?.querySelector<HTMLElement>('[id$="-model"]')
+        ?.focus({ preventScroll: true });
+  }, [focusModel]);
 
-  const email = useQuery(queries.bots.emailAddress.queryOptions({ input: { botId: bot.id } })).data;
+  const row = (thing: BotThing): ThingState => ({
+    ref: reveal?.thing === thing ? revealRef : undefined,
+    open: open.has(thing),
+    onOpenChange: (next) => {
+      setThingOpen(thing, next);
+      if (next) setReveal({ thing, block: "nearest" });
+    },
+    "data-testid": `bot-thing-${thing}`,
+  });
+
   const canGenerateAvatar = useQuery(queries.botAvatars.generation.queryOptions()).data?.available;
   const askForPictures = () => {
     offerComposerText(
@@ -502,9 +168,8 @@ export function BotSettings({
     );
     onClose?.();
   };
-  const routineCount = routines?.routines.length ?? 0;
-
   const canEdit = bot.canEdit ?? true;
+  const listed = view === "settings";
   const headerButtons = (
     <>
       <BotActions
@@ -524,117 +189,72 @@ export function BotSettings({
       </Button>
     </>
   );
-  const canManageAccess = bot.canManageAccess ?? false;
-  const quick = useBotRows({
-    ids,
-    bot,
-    voices,
-    canEdit,
-    shortTexts,
-    now: {
-      notifyOnFinish,
-      replyMode,
-      autoSpeak,
-      voiceId,
-      dailyCheckIns,
-      computerMode,
-      conversationMode,
-      crossSpaceCommunication,
-      fleetManagement,
-    },
-    set: {
-      notifyOnFinish: (next) => {
-        setNotifyOnFinish(next);
-        void enqueueSave({ notifyOnFinish: next });
-      },
-      replyMode: (next) => {
-        setReplyMode(next);
-        void enqueueSave({ replyMode: next });
-      },
-      autoSpeak: setAutoSpeak,
-      dailyCheckIns: (next) => {
-        setDailyCheckIns(next);
-        void enqueueSave({ dailyCheckIns: next });
-      },
-      computerMode: setComputerMode,
-      conversationMode: setAskMode,
-      crossSpaceCommunication: (next) => {
-        setCrossSpaceCommunication(next);
-        void enqueueSave({ crossSpaceCommunication: next });
-      },
-      fleetManagement: (next) => {
-        setFleetManagement(next);
-        void enqueueSave({ fleetManagement: next });
-      },
-    },
-    onChooseVoice: () => openSetting("voice"),
-  });
-  const look = { ...bot, color, avatarSet };
   return (
     <div
-      ref={rootRef}
+      ref={setRoot}
       data-testid="bot-settings"
-      // Fills the panel past its bottom padding, so the settings sheet reaches the edge.
+      // Fills the panel past its bottom padding, so the list reaches the edge.
       className="-mb-[17px] flex min-h-[calc(100%+17px)] flex-col"
-      style={clayVars(color, bot.id)}
+      style={clayVars(now.color, bot.id)}
     >
-      {page || view === "routines" || view === "pages" ? (
+      {listed ? (
+        // Buttons only while the bot is in sight, so the bar takes no room of its own.
+        <div className="pointer-events-none sticky top-0 z-20 -mx-5 h-0">
+          <div
+            data-solid={nameLeft || undefined}
+            className="flex items-center justify-end gap-2 px-5 pt-3 pb-3 *:pointer-events-auto data-solid:pointer-events-auto data-solid:border-b data-solid:border-border data-solid:bg-popover md:pt-2 md:pb-2"
+          >
+            {nameLeft ? (
+              <span
+                aria-hidden="true"
+                dir="auto"
+                className="me-auto min-w-0 truncate text-body-lg font-medium"
+              >
+                {now.name}
+              </span>
+            ) : null}
+            {headerButtons}
+          </div>
+        </div>
+      ) : (
         <PanelHeader>
           <Button
             variant="floating"
             size="icon-lg"
             aria-label={t`Back`}
-            onClick={() => (page ? setOpenPage(null) : onViewChange?.("settings"))}
+            onClick={() => onViewChange?.("settings")}
           >
             <ChevronLeft className="size-4.5 rtl:rotate-180" strokeWidth={1.75} />
           </Button>
           <div className="text-body-lg font-medium text-foreground">
-            {page ? (
-              <BotSettingPageTitle page={page} botName={name} />
-            ) : view === "routines" ? (
-              <Trans>Routines</Trans>
-            ) : (
-              <Trans>Pages</Trans>
-            )}
+            {view === "routines" ? <Trans>Routines</Trans> : <Trans>Pages</Trans>}
           </div>
-          <div className="flex items-center gap-3">
-            {page ? <BotOnEdge bot={look} asleep={computerAsleep} /> : null}
-            {headerButtons}
-          </div>
+          <div className="flex items-center gap-3">{headerButtons}</div>
         </PanelHeader>
-      ) : (
-        // Buttons only, over the bot: the bar takes no room of its own.
-        <div className="sticky top-0 z-20 h-0">
-          <div className="flex justify-end gap-2 pt-3 md:pt-2">{headerButtons}</div>
-        </div>
       )}
       {view === "routines" && routines ? <RoutineList {...routines} /> : null}
       {view === "pages" ? <PagesList botId={bot.id} /> : null}
-      <div hidden={Boolean(page) || view === "routines" || view === "pages"}>
+      {/* Stays mounted, so drafts and open rows survive a visit elsewhere. */}
+      <div
+        hidden={!listed}
+        data-testid="bot-profile"
+        className="flex-1 flex-col [&:not([hidden])]:flex"
+      >
         <BotProfileHeader
-          bot={look}
-          tab={inSettings ? "options" : "settings"}
-          onTabChange={(next) => onViewChange?.(next)}
-          asleep={computerAsleep}
-          nameLength={name.length}
+          bot={{ ...bot, color: now.color, avatarSet: now.avatarSet }}
+          asleep={computer?.state === "asleep"}
+          nameLength={now.name.length}
           editLook={
             <AvatarStudioPopover
-              value={color}
-              name={name}
+              value={now.color}
+              name={now.name}
               identity={bot.id}
               status={bot.status}
               className="absolute inset-0 rounded-full"
               onGenerate={canGenerateAvatar ? askForPictures : undefined}
-              avatarSet={avatarSet}
+              avatarSet={now.avatarSet}
               disabled={!canEdit}
-              onChange={(newColor, nextAvatarSet) => {
-                setColor(newColor);
-                if (nextAvatarSet !== undefined) setAvatarSet(nextAvatarSet);
-                void enqueueSave({
-                  color: newColor,
-                  ...(nextAvatarSet !== undefined ? { avatarSet: nextAvatarSet } : {}),
-                });
-              }}
+              onChange={set.look}
             >
               <span className="block size-full" />
             </AvatarStudioPopover>
@@ -643,189 +263,77 @@ export function BotSettings({
             <InlineProfileField
               label={t`Name`}
               editLabel={t`Edit name`}
-              value={name}
+              value={now.name}
               maxLength={BOT_NAME_MAX_LENGTH}
-              className="-mx-2 text-start"
+              className="text-start"
               disabled={!canEdit}
-              onCommit={(value) => {
-                if (!value.trim()) return;
-                setName(value.trim());
-                void enqueueSave({ name: value });
-              }}
+              onCommit={set.name}
             />
           }
         />
-      </div>
-      {/* Stays mounted so drafts and the open sections survive a visit elsewhere. */}
-      <div
-        hidden={view !== "settings"}
-        data-testid="bot-profile"
-        className="relative z-1 pb-[17px] [&>*:not(:first-child)]:mt-6 [&>*:first-child]:mt-0"
-      >
-        {computer ? <div>{computer}</div> : null}
-        <ErrorBoundary fallback={<SectionLoadFailed />}>
-          <Suspense fallback={null}>
-            <ScratchpadSection botId={bot.id} conversationMode={bot.conversationMode} />
-          </Suspense>
-        </ErrorBoundary>
-        <MemorySuggestionsSection key={bot.id} botId={bot.id} />
-        {routines ? (
-          <PanelSection label={<Trans>Routines</Trans>}>
-            <Link
-              to={`/app/routines?bot=${bot.id}`}
-              data-testid="bot-routines-link"
-              className="flex items-center justify-between rounded-lg px-2 py-1.5 text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {routineCount > 0 ? (
-                <Plural value={routineCount} one="# routine" other="# routines" />
-              ) : (
-                <Trans>Make a routine</Trans>
-              )}
-              <ChevronRight
-                aria-hidden="true"
-                className="size-4 text-muted-foreground rtl:rotate-180"
-              />
-            </Link>
-          </PanelSection>
-        ) : null}
-        {onOpenFiles ? <BotFiles botId={bot.id} onOpen={onOpenFiles} /> : null}
-        <PagesList botId={bot.id} preview={{ onOpenAll: () => openView("pages") }} />
-      </div>
-      {/* Stays mounted so an instructions or description draft survives a step back. */}
-      <div
-        hidden={!inSettings}
-        data-testid="bot-settings-options"
-        className="relative z-1 -mx-5 flex-1 rounded-t-3xl bg-popover px-4 pt-4 pb-5 shadow-[inset_0_1px_0_var(--clay-lip)]"
-      >
-        <div hidden={page !== null} className="space-y-6">
-          <nav aria-label={t`How it thinks`} className="divide-y divide-border">
-            <InstructionsRow bot={bot} onOpen={() => openSetting("instructions")} />
-            <ModelRow
-              ids={ids}
-              containerRef={modelRef}
-              locked={lockedModelLabel}
-              choices={modelChoices}
-              connectProviders={connectableCliProviders}
-              onConnectProvider={onConnectProvider}
-              value={shownKey}
-              onModelChange={(key) => {
-                const picked = pickedModelKey(key);
-                if (picked === undefined) return;
-                setModelKey(picked);
-                setThinkingLevel("");
+        <div className="relative z-1 -mx-5 flex-1 rounded-t-3xl bg-popover pt-3 pb-5 shadow-[inset_0_1px_0_var(--clay-lip)]">
+          {/* In a wide panel the rows keep a readable length. */}
+          <div className="mx-auto max-w-150">
+            <ComputerThing
+              id={id}
+              row={row("computer")}
+              botId={bot.id}
+              computer={computer}
+              mode={now.computerMode}
+              onModeChange={set.computerMode}
+              canEdit={canEdit}
+              limited={bot.access === "selected"}
+            />
+            <WorkThing
+              id={id}
+              row={row("work")}
+              botId={bot.id}
+              conversationMode={bot.conversationMode}
+              routineCount={routines?.routines.length}
+              dailyCheckIns={now.dailyCheckIns}
+              onDailyCheckInsChange={set.dailyCheckIns}
+              canEdit={canEdit}
+              onOpenFiles={onOpenFiles}
+              onOpenPages={() => {
+                leftAt.current = scroller?.scrollTop ?? 0;
+                onViewChange?.("pages");
               }}
-              thinkingOptions={thinkingOptions}
-              thinkingLevel={(thinkingLevel || defaultThinkingLevel) as ThinkingLevel}
-              onThinkingLevelChange={(level) =>
-                setThinkingLevel(savedThinkingLevel(level as ThinkingLevel) ?? "")
-              }
-              disabled={!canEdit}
             />
-          </nav>
-          <BotSettingRows label={t`How it talks to you`} rows={quick.talk} />
-          <nav aria-label={t`Settings`} className="divide-y divide-border">
-            <SettingPageRow
-              page="abilities"
-              value={abilityApps(abilities.query.data)}
-              onOpen={openSetting}
+            <InstructionsThing row={row("instructions")} bot={bot} canEdit={canEdit} />
+            <ModelThing
+              id={id}
+              row={row("model")}
+              model={draft.model}
+              canEdit={canEdit}
+              onConnectProvider={onConnectProvider}
             />
-            <SettingPageRow
-              page="memory"
-              // Read only once the settings are open.
-              value={inSettings ? <MemorySize botId={bot.id} /> : null}
-              onOpen={openSetting}
+            <RepliesThing
+              id={id}
+              row={row("replies")}
+              botId={bot.id}
+              now={now}
+              set={set}
+              canEdit={canEdit}
             />
-            {canManageAccess ? (
-              <SettingPageRow
-                page="people"
-                value={bot.access === "selected" ? t`Selected people` : t`Everyone in Space`}
-                onOpen={openSetting}
-              />
-            ) : null}
-          </nav>
-          <BotSettingRows label={t`What it shares`} rows={quick.share} />
-          <nav aria-label={t`More settings`} className="divide-y divide-border">
-            <SettingPageRow
-              page="bots"
-              value={description.trim() || t`Not written`}
-              onOpen={openSetting}
+            <AbilitiesThing row={row("abilities")} botId={bot.id} abilities={abilities} />
+            <MemoryThing
+              row={row("memory")}
+              botId={bot.id}
+              privateChats={bot.conversationMode === "private"}
+              canEdit={canEdit}
             />
-            {email ? (
-              <SettingPageRow
-                page="email"
-                value={email.address ?? t`No address`}
-                onOpen={openSetting}
-              />
-            ) : null}
-            {/* Read only once the settings are open: listing versions reads object storage. */}
-            {inSettings ? (
-              <div className="divide-y divide-border px-1 empty:hidden">
-                {canEdit ? <ComputerAwake botId={bot.id} /> : null}
-                <ComputerHomeVersions botId={bot.id} />
-                <BrowserRoutingSetting key={bot.id} botId={bot.id} />
-              </div>
-            ) : null}
-          </nav>
-          {inSettings ? <MeetingSpeechSettings botId={bot.id} canEdit={canEdit} /> : null}
-        </div>
-        <div hidden={page !== "instructions"}>
-          <InstructionSettings key={bot.id} bot={bot} canEdit={canEdit} />
-        </div>
-        {page === "people" ? (
-          <BotAccessSection
-            botId={bot.id}
-            refreshKey={`${bot.computerMode ?? ""}:${bot.updatedAt}`}
-            privateChats={bot.conversationMode === "private"}
-            onUseOwnComputer={canEdit ? () => setComputerMode("dedicated") : undefined}
-          />
-        ) : null}
-        {page === "memory" ? (
-          <div className="[&>*:first-child]:mt-0">
-            <ErrorBoundary fallback={<SectionLoadFailed />}>
-              <Suspense fallback={null}>
-                <KnowledgeSection
-                  botId={bot.id}
-                  privateChats={bot.conversationMode === "private"}
-                  canEditBotMemory={canEdit}
-                  titled
-                />
-              </Suspense>
-            </ErrorBoundary>
+            <PeopleThing
+              id={id}
+              row={row("people")}
+              bot={bot}
+              name={now.name}
+              conversationMode={now.conversationMode}
+              onConversationModeChange={setAskMode}
+              onUseOwnComputer={canEdit ? () => set.computerMode("dedicated") : undefined}
+            />
+            <OtherBotsThing id={id} row={row("bots")} now={now} set={set} canEdit={canEdit} />
           </div>
-        ) : null}
-        {page === "abilities" ? (
-          <BotAbilitiesPage
-            botId={bot.id}
-            abilities={abilities.query.data}
-            staleKey={abilities.options.queryKey}
-          />
-        ) : null}
-        <div hidden={page !== "bots"}>
-          <DescriptionGroup
-            ids={ids}
-            description={description}
-            onDescriptionChange={setDescription}
-            onCommit={() => void enqueueSave()}
-            disabled={!canEdit}
-          />
         </div>
-        {page === "email" && email ? (
-          <div data-testid="bot-email">
-            <BotEmailAddressField
-              bot={{ id: bot.id, name }}
-              domain={email.domain}
-              address={email.address}
-            />
-          </div>
-        ) : null}
-        {page === "voice" && voices ? (
-          <VoiceList
-            voices={voices}
-            voiceId={voiceId}
-            disabled={!canEdit}
-            onVoiceIdChange={setVoiceId}
-          />
-        ) : null}
       </div>
       {askMode ? (
         <ConversationModeConfirm
@@ -833,8 +341,7 @@ export function BotSettings({
           onCancel={() => setAskMode(null)}
           onConfirm={() => {
             setAskMode(null);
-            setConversationMode(askMode);
-            void enqueueSave({ conversationMode: askMode });
+            set.conversationMode(askMode);
           }}
         />
       ) : null}
@@ -854,13 +361,4 @@ export function BotSettings({
       ) : null}
     </div>
   );
-}
-
-const NO_CREDENTIALS: never[] = [];
-const NO_CATALOG: ModelCatalogEntry[] = [];
-
-/** The apps the bot can use, for the row that opens what it can do. */
-function abilityApps(abilities: BotAbilities | undefined): string | null {
-  if (!abilities) return null;
-  return abilities.apps.map((app) => app.name).join(", ");
 }

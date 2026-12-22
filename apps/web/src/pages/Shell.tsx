@@ -24,7 +24,6 @@ import { createSpaceRpc, rpcForSpace, selectedSpaceId } from "../lib/query/rpc";
 import { SpaceRpcProvider } from "../lib/query/space-rpc";
 import { InboundOriginProvider } from "../lib/routines/inbound-url";
 import { useRailSpaceSwitch } from "./shell/app-rail";
-import type { BotSettingPage } from "./shell/bots/bot-settings-sheet";
 import type { CreateBotDialogInput } from "./shell/bots/create-bot-dialog";
 import { createBotInSpace } from "./shell/bots/create-bot-in-space";
 import { NewBotPrompt } from "./shell/bots/new-bot-prompt";
@@ -44,11 +43,10 @@ import { useTranscriptView } from "./shell/chat/use-transcript-view";
 import { ChatComposerArea } from "./shell/composer/chat-composer-area";
 import { useComposerActions } from "./shell/composer/use-composer-actions";
 import { useComposerMentions } from "./shell/composer/use-composer-mentions";
-import { ComputerPanel } from "./shell/computers/computer-panel";
+import { botComputer } from "./shell/computers/bot-computer";
 import { useComputerControls, useComputerState } from "./shell/computers/use-computer";
 import { HostComputerPrompt } from "./shell/host-computer-prompt";
 import { usePointAsk } from "./shell/point-ask/use-point-ask";
-import type { BotPanelView } from "./shell/right-panel-state";
 import { rightPanelStorageKey } from "./shell/right-panel-state";
 import { KeyboardShortcuts, ShellDialogs, useShellDialogs } from "./shell/shell-dialogs";
 import { AppOverlays, ComputerOverlay, SettingsOverlays } from "./shell/shell-overlays";
@@ -165,9 +163,6 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
   const botsSidebarDensity = botsSidebarDensityPreference.use();
   const rightPanel = useRightPanel({ searchParams, setSearchParams });
   const { panel, setPanel, modelFocusRequest, setModelFocusRequest } = rightPanel;
-  const [settingsPageRequest, setSettingsPageRequest] = useState<{
-    page: BotSettingPage;
-  } | null>(null);
   const [peerConversation, setPeerConversation] = usePreloadRecoveryState<{
     peerBotId: string;
     peerBotName: string;
@@ -362,7 +357,7 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     openSidebarSearch: () => search.setSearchOpen(true),
     openModel: () => {
       if (inGroup || !active) return false;
-      setPanel("options");
+      setPanel("settings");
       setModelFocusRequest(Date.now());
       return true;
     },
@@ -534,12 +529,12 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     stopRun,
     setSendError: composer.setSendError,
   });
-  function openChatSettings(kind: "bot" | "group", id: string, botView: BotPanelView = "settings") {
+  function openChatSettings(kind: "bot" | "group", id: string) {
     const destKey =
       userId && bootstrapMe?.spaceId
         ? rightPanelStorageKey(userId, bootstrapMe.spaceId, kind, id)
         : null;
-    rightPanel.openPanelInChat(destKey, kind === "bot" ? botView : "group-settings", () =>
+    rightPanel.openPanelInChat(destKey, kind === "bot" ? "settings" : "group-settings", () =>
       navigate(kind === "bot" ? `/app/${id}` : `/app/g/${id}`),
     );
   }
@@ -699,10 +694,9 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     onOpenAgentImport: openAgentImport,
     onOpenApprovalSettings: openApprovalSettings,
     onOpenBotPage: (botId, page) => {
-      const settingsPage = page === "abilities" ? "abilities" : "instructions";
-      if (active?.id === botId && !inGroup) setPanel("options");
-      else openChatSettings("bot", botId, "options");
-      setSettingsPageRequest({ page: settingsPage });
+      if (active?.id === botId && !inGroup) setPanel("settings");
+      else openChatSettings("bot", botId);
+      rightPanel.setThingRequest({ thing: page === "abilities" ? "abilities" : "instructions" });
     },
   };
   const shell = (
@@ -875,29 +869,28 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
         onCoversChat={setPanelCoversChat}
         onOverlays={setPanelOverlays}
         computerState={computerState}
-        computerPanel={
-          active ? (
-            <ComputerPanel
-              {...computerControls.panelProps(active)}
-              sandboxProvider={bootstrapMe?.sandboxProvider}
-              onRecovered={(sandboxProvider) => {
-                setBootstrapMe((prev) => (prev ? { ...prev, sandboxProvider } : prev));
-                computerControls.holdComputerRecovery();
-              }}
-              onOpenComputerSettings={
-                bootstrapMe?.computerSettingsEnabled === true
-                  ? () => openSettings("computer")
-                  : undefined
-              }
-            />
-          ) : null
+        computer={
+          active
+            ? botComputer({
+                ...computerControls.panelProps(active),
+                sandboxProvider: bootstrapMe?.sandboxProvider,
+                onRecovered: (sandboxProvider) => {
+                  setBootstrapMe((prev) => (prev ? { ...prev, sandboxProvider } : prev));
+                  computerControls.holdComputerRecovery();
+                },
+                onOpenComputerSettings:
+                  bootstrapMe?.computerSettingsEnabled === true
+                    ? () => openSettings("computer")
+                    : undefined,
+              })
+            : null
         }
         routineList={routineList}
         routineEditorProps={routineEditorProps}
         openBot={openBot}
         onConnectModelProvider={(provider) => openSettings("models", null, provider)}
         modelFocusRequest={modelFocusRequest}
-        settingsPageRequest={settingsPageRequest}
+        thingRequest={rightPanel.thingRequest}
         onClearBot={(bot) => dialogs.setClearTarget({ kind: "bot", chat: bot })}
       />
 

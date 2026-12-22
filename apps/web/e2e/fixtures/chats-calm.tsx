@@ -431,16 +431,15 @@ function Conversation() {
 }
 
 function Panel() {
-  const pageRequest = useMemo(
-    () => (view === "abilities" ? { page: "abilities" as const } : null),
+  const thingRequest = useMemo(
+    () => (view === "abilities" ? { thing: "abilities" as const } : null),
     [],
   );
   return (
     <aside className="rk-scroll w-[400px] shrink-0 overflow-y-auto border-s border-border bg-background px-5 pb-4">
       <BotSettings
         bot={juno}
-        view="options"
-        pageRequest={pageRequest}
+        thingRequest={thingRequest}
         onSave={resolved}
         onExport={resolved}
         onClear={noop}

@@ -7,7 +7,7 @@ import { useEffect, useId, useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { BotChoice } from "./bot-choice";
-import { ControlRow, SettingsCard, VALUE_SELECT } from "./bot-settings-sections";
+import { ControlRow, VALUE_SELECT } from "./bot-settings-sections";
 
 export function BotAccessSection({
   botId,
@@ -75,35 +75,33 @@ export function BotAccessSection({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-[18px] bg-background p-1">
-        <BotChoice<BotAccess>
-          id={`${id}-access`}
-          label={<span className="sr-only">{t`Who can use it`}</span>}
-          value={data.access}
-          disabled={save.pending}
-          options={[
-            { value: "space", label: t`Everyone in Space` },
-            { value: "selected", label: t`Selected people`, disabled: restrictDisabled },
-          ]}
-          onChange={(next) => {
-            if (next === data.access) return;
-            const access: BotAccess = next;
-            save.run({
-              botId,
-              access,
-              expectedUpdatedAt: data.updatedAt,
-              ...(access === "space"
-                ? { spaceRole: data.spaceRole }
-                : {
-                    members: data.members.map((member) => ({
-                      userId: member.userId,
-                      role: member.role,
-                    })),
-                  }),
-            });
-          }}
-        />
-      </div>
+      <BotChoice<BotAccess>
+        id={`${id}-access`}
+        label={t`Who can use it`}
+        value={data.access}
+        disabled={save.pending}
+        options={[
+          { value: "space", label: t`Everyone in Space` },
+          { value: "selected", label: t`Selected people`, disabled: restrictDisabled },
+        ]}
+        onChange={(next) => {
+          if (next === data.access) return;
+          const access: BotAccess = next;
+          save.run({
+            botId,
+            access,
+            expectedUpdatedAt: data.updatedAt,
+            ...(access === "space"
+              ? { spaceRole: data.spaceRole }
+              : {
+                  members: data.members.map((member) => ({
+                    userId: member.userId,
+                    role: member.role,
+                  })),
+                }),
+          });
+        }}
+      />
       {restrictDisabled ? (
         <p className="px-1 text-label text-muted-foreground">
           {data.canRestrictReason === "in_group_chat" ? (
@@ -122,7 +120,7 @@ export function BotAccessSection({
           ) : null}
         </p>
       ) : null}
-      <SettingsCard>
+      <div className="empty:hidden">
         {data.access === "space" && !privateChats ? (
           <ControlRow id={`${id}-space-role`} label={<Trans>Space members</Trans>}>
             <OptionSelect
@@ -145,13 +143,13 @@ export function BotAccessSection({
         ) : null}
 
         {data.access === "selected" ? (
-          <div className="space-y-1 py-2">
+          <div className="space-y-1 px-1">
             {data.owners.map((owner) => (
               <div
                 key={owner.userId}
                 className="flex min-h-9 items-center justify-between gap-2 text-body-sm"
               >
-                <span className="truncate text-foreground">{owner.name}</span>
+                <span className="min-w-0 text-foreground wrap-anywhere">{owner.name}</span>
                 <span className="shrink-0 text-label text-muted-foreground">
                   <Trans>Owner</Trans>
                 </span>
@@ -162,7 +160,7 @@ export function BotAccessSection({
                 key={member.userId}
                 className="flex min-h-9 items-center justify-between gap-2 text-body-sm"
               >
-                <span className="min-w-0 flex-1 truncate text-foreground">{member.name}</span>
+                <span className="min-w-0 flex-1 text-foreground wrap-anywhere">{member.name}</span>
                 <div className="flex shrink-0 items-center gap-1">
                   {privateChats ? (
                     <span className="px-1 text-label text-muted-foreground">
@@ -265,7 +263,7 @@ export function BotAccessSection({
             ) : null}
           </ControlRow>
         ) : null}
-      </SettingsCard>
+      </div>
     </div>
   );
 }

@@ -40,14 +40,17 @@ async function expectFocusBelowHeader(page: Page, close: Locator) {
   expect(count).toBeGreaterThan(3);
   for (let step = 0; step < count; step++) {
     await page.keyboard.press("Shift+Tab");
-    const gap = await close.evaluate((button) => {
-      const header = button.closest(".sticky")!;
-      const focused = document.activeElement as HTMLElement;
-      if (!button.closest(".rk-scroll")?.contains(focused) || header.contains(focused)) return 0;
-      return focused.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-    });
-    // Chromium rounds the scroll offset even when the focused control has a fractional position.
-    expect(gap).toBeGreaterThanOrEqual(-0.5);
+    // The bar over a bot's list leaves a frame after the scroll that brings its name back.
+    const covered = () =>
+      close.evaluate((button) => {
+        const header = button.closest(".sticky")!;
+        const focused = document.activeElement as HTMLElement;
+        if (!button.closest(".rk-scroll")?.contains(focused) || header.contains(focused)) return "";
+        const rect = focused.getBoundingClientRect();
+        const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1);
+        return header.contains(top) ? focused.outerHTML : "";
+      });
+    await expect.poll(covered).toBe("");
   }
 }
 
@@ -95,23 +98,12 @@ for (const shell of [false, true]) {
       name: "Review room",
       botIds: [botId, second.id],
     });
-    // More routines than the panel previews, so the panel offers the full list.
-    for (const name of ["Daily report", "Weekly digest", "Inbox sweep", "Monthly recap"]) {
-      await rpc(page, "routines/create", {
-        botId,
-        name,
-        prompt: "Prepare the report.",
-        crons: ["0 9 * * *"],
-        timezone: "UTC",
-        active: true,
-      });
-    }
     await page.reload();
 
     const pill = page.getByTestId("bot-settings-trigger");
     await pill.click();
     const panelClose = page.getByRole("button", { name: "Close panel" });
-    await expect(panelClose).toBeVisible();
+    await expect(page.getByTestId("bot-thing-bots")).toBeAttached();
 
     const centreY = (await box(pill)).centreY;
     await expectIconButtons(
@@ -133,13 +125,10 @@ for (const shell of [false, true]) {
     await scrollPanel(panelClose, "top");
 
     // The routines list and the routine editor keep the row where it is too.
-    await page
-      .getByTestId("bot-settings")
-      .getByRole("button", { name: /Routines/ })
-      .click();
+    await page.getByRole("button", { name: "Create a routine" }).click();
     const back = page.getByRole("button", { name: "Back" });
     await expectIconButtons([back, panelClose], centreY);
-    await page.getByRole("button", { name: /Daily report/ }).click();
+    await page.getByTestId("routine-create-button").click();
     const editorClose = page.getByRole("button", { name: "Close", exact: true });
     await expect(editorClose).toBeVisible();
     await expectIconButtons([page.getByRole("button", { name: "Back" }), editorClose], centreY);

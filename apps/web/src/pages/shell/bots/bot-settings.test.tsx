@@ -20,7 +20,11 @@ vi.mock("../../../lib/query/rpc", () => {
       status: vi.fn(async () => ({ state: "stopped" })),
       homeVersions: vi.fn(async () => []),
     },
-    memory: { list: vi.fn(async () => []) },
+    memory: {
+      list: vi.fn(async () => []),
+      suggestions: vi.fn(async () => ({ canReview: false, suggestions: [] })),
+    },
+    scratchpad: { list: vi.fn(async () => []) },
     botAvatars: { generation: vi.fn(async () => ({ available: false })) },
     voice: { voices: vi.fn(async () => []) },
     models: {
@@ -55,34 +59,18 @@ vi.mock("../../../lib/query/rpc", () => {
 });
 vi.mock("./bot-files", () => ({ BotFiles: () => null }));
 vi.mock("./bot-profile-header", () => ({
-  BotOnEdge: () => null,
-  BotProfileHeader: ({
-    name,
-    editLook,
-    onTabChange,
-  }: {
-    name: ReactNode;
-    editLook: ReactNode;
-    onTabChange: (tab: "settings" | "options") => void;
-  }) => (
+  BotProfileHeader: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
     <div data-testid="bot-profile-header">
       {editLook}
       {name}
-      <button
-        type="button"
-        data-testid="bot-settings-open"
-        onClick={() => onTabChange("options")}
-      />
-      <button
-        type="button"
-        data-testid="bot-profile-open"
-        onClick={() => onTabChange("settings")}
-      />
     </div>
   ),
 }));
 vi.mock("@rakazo/ui-web", async (importOriginal) => ({
   OptionSelect: (await importOriginal<typeof UiWeb>()).OptionSelect,
+  ThingRow: (await importOriginal<typeof UiWeb>()).ThingRow,
+  Skeleton: () => null,
+  ClayAvatar: () => null,
   clayVars: () => ({}),
   SectionHeading: ({ variant, ...props }: ComponentProps<"h3"> & { variant?: string }) => (
     <h3 data-variant={variant} {...props} />
@@ -145,8 +133,8 @@ vi.mock("./avatar-studio-popover", () => ({
 }));
 vi.mock("../../../components/pages/PagesList", () => ({ PagesList: () => null }));
 
-import type { BotPanelView } from "../right-panel-state";
 import { BotSettings } from "./bot-panel";
+import type { BotThing } from "./things/bot-things";
 
 const bot = {
   id: "bot-1",
@@ -167,6 +155,7 @@ const bot = {
   preview: "",
   status: "idle",
   computerMode: "dedicated",
+  replyMode: "chat",
   fleetManagement: true,
   updatedAt: "2026-09-01T00:00:00.000Z",
   createdAt: "2026-09-01T00:00:00.000Z",
@@ -187,6 +176,7 @@ let root: Root;
 let queryClient: QueryClient;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -199,6 +189,7 @@ afterEach(() => {
   });
   queryClient.clear();
   container.remove();
+  vi.unstubAllGlobals();
 });
 
 type SavePatch = {
@@ -214,27 +205,21 @@ function setField(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-async function toolOptions(picker: HTMLElement) {
-  await act(async () => picker.click());
-  return [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-}
-
-async function _submitToolName(picker: HTMLElement, label: string) {
-  const option = (await toolOptions(picker)).find((entry) => entry.textContent === label);
-  await act(async () => option?.click());
+/** Opens one row of the panel, unless it is open already. */
+async function openThing(thing: BotThing) {
+  const toggle = container.querySelector<HTMLButtonElement>(
+    `[data-testid="bot-thing-${thing}"] [aria-expanded]`,
+  )!;
+  if (toggle.getAttribute("aria-expanded") === "true") return;
+  await act(async () => toggle.click());
   await act(flush);
 }
 
-async function renderSettings(
-  onSave: (patch: SavePatch) => Promise<void>,
-  currentBot = bot,
-  view?: BotPanelView,
-) {
+async function renderSettings(onSave: (patch: SavePatch) => Promise<void>, currentBot = bot) {
   await act(async () => {
     root.render(
       <QueryClientProvider client={queryClient}>
         <BotSettings
-          view={view}
           focusModel={1}
           bot={currentBot}
           onSave={onSave}
@@ -249,13 +234,14 @@ async function renderSettings(
 
 it("changes meeting speech independently without overwriting the other audience", async () => {
   const { rpc } = await import("../../../lib/query/rpc");
-  vi.mocked(rpc.bots.get).mockResolvedValueOnce({
+  const read = vi.mocked(rpc.bots.get).mockResolvedValue({
     ...bot,
     meetingVoiceAvailable: true,
     speakInInternalMeetings: true,
     speakInExternalMeetings: false,
   });
-  await renderSettings(async () => undefined, bot, "options");
+  await renderSettings(async () => undefined, bot);
+  await openThing("replies");
   const external = container.querySelector<HTMLButtonElement>('[id$="-external-speech"]');
   expect(container.querySelector('[id$="-internal-speech"]')?.getAttribute("aria-checked")).toBe(
     "true",
@@ -263,6 +249,7 @@ it("changes meeting speech independently without overwriting the other audience"
   expect(external?.getAttribute("aria-checked")).toBe("false");
   await act(async () => external?.click());
   expect(updateSpeech).toHaveBeenCalledWith({ botId: bot.id, speakInExternalMeetings: true });
+  read.mockResolvedValue(bot);
 });
 
 describe("BotSettings everyday settings", () => {
@@ -274,6 +261,8 @@ describe("BotSettings everyday settings", () => {
       crossSpaceCommunication: false,
       fleetManagement: false,
     });
+    await openThing("work");
+    await openThing("bots");
     for (const [row, patch] of [
       ["-fleet-management", { fleetManagement: true }],
       ["-cross-space", { crossSpaceCommunication: true }],
@@ -291,15 +280,14 @@ describe("BotSettings everyday settings", () => {
   it("offers short texts as soon as the account turns that lab on", async () => {
     const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
     await renderSettings(onSave);
+    await openThing("replies");
     expect(container.querySelector('[id$="-brief-updates"]')).toBeNull();
     await act(async () => setLabs(["brief_updates"]));
-    const menu = container.querySelector<HTMLElement>('[id$="-brief-updates"]')!;
-    expect(menu.textContent).toBe("Full messages");
-    await act(async () => menu.click());
-    const short = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-      (option) => option.textContent === "Short texts",
+    const choice = container.querySelector<HTMLElement>('[id$="-brief-updates"]')!;
+    expect(choice.querySelector<HTMLInputElement>("input:checked")?.value).toBe("chat");
+    await act(async () =>
+      choice.querySelector<HTMLInputElement>('input[value="messages"]')!.click(),
     );
-    await act(async () => short!.click());
     await flush();
     expect(onSave).toHaveBeenLastCalledWith({ replyMode: "messages" });
     setLabs([]);
@@ -309,6 +297,7 @@ describe("BotSettings everyday settings", () => {
 it("omits projected identity values on unrelated saves but commits explicit inline edits", async () => {
   const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
   await renderSettings(onSave, { ...bot, name: "Бот" });
+  await openThing("replies");
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[id$="-notify-finish"]')!.click(),
   );

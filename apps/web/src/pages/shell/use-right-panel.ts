@@ -1,6 +1,7 @@
 import type { Routine } from "@rakazo/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SetURLSearchParams } from "react-router-dom";
+import type { BotThing } from "./bots/things/bot-things";
 import type { Panel, RightPanelState } from "./right-panel-state";
 import {
   readRightPanelState,
@@ -17,6 +18,12 @@ export function useRightPanel({
   setSearchParams: SetURLSearchParams;
 }) {
   const [modelFocusRequest, setModelFocusRequest] = useState(0);
+  const [thingRequest, setThingRequest] = useState<{ thing: BotThing } | null>(null);
+  // A request is for the panel it opened, so moving the panel on ends it.
+  const clearRequests = useCallback(() => {
+    setModelFocusRequest(0);
+    setThingRequest(null);
+  }, []);
   const [panel, setPanelState] = useState<Panel>(null);
   const [restoredPanelKey, setRestoredPanelKey] = useState<string | null>(null);
   const panelStorageKeyRef = useRef<string | null>(null);
@@ -31,7 +38,7 @@ export function useRightPanel({
     pendingPanelRestore.current = null;
     pendingExplicitPanel.current = panelStorageKeyRef.current === null;
     setRestoredPanelKey(panelStorageKeyRef.current);
-    setModelFocusRequest(0);
+    clearRequests();
     setPanelState(next);
     const currentSearch = panelSearch.current;
     if (currentSearch.searchParams.has("routine")) {
@@ -58,6 +65,9 @@ export function useRightPanel({
     openPanelInChat,
     modelFocusRequest,
     setModelFocusRequest,
+    thingRequest,
+    setThingRequest,
+    clearRequests,
     restoredPanelKey,
     setRestoredPanelKey,
     panelStorageKeyRef,
@@ -101,6 +111,7 @@ export function useRightPanelRestore({
   const {
     panel,
     setPanelState,
+    clearRequests,
     restoredPanelKey,
     setRestoredPanelKey,
     panelStorageKeyRef,
@@ -133,6 +144,7 @@ export function useRightPanelRestore({
         return;
       }
       explicitPanelTarget.current = null;
+      clearRequests();
       // Each chat opens with its own saved panel, closed unless the user left it open there.
       pendingPanelRestore.current = readRightPanelState(panelStorageKey);
     }

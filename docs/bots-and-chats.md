@@ -81,21 +81,22 @@ can answer later.
 
 ## Bot settings
 
-On web and desktop, click the bot's name at the top of the chat to open its settings. On mobile,
-tap the bot's name to open its profile, then tap **Edit** to open **Chat settings**.
+On web and desktop, click the bot's name at the top of the chat to open its panel. Each row says how
+one thing is now, and opens to change it. On mobile, tap the bot's name to open its profile, then
+tap **Edit** to open **Chat settings**.
 
 - **Name** and avatar: pick a shape and color, or upload an image.
 - **Notifications**: **When it finishes or needs input**.
 - **Open work**: the to-do list the bot keeps for itself. You can add, complete or remove items.
 - **Memory**: what the bot has written down. See [Memory](./memory.md).
 
-Under **Advanced**:
+The rest, which mobile keeps under **Advanced**:
 
 - **Model** and **Thinking**: override the [model](./models.md) for this bot.
-- **Computer**: **Team** or **Private**. See [The bot's computer](./computer.md).
+- **Computer**: shared with other bots or its own (**Team** or **Private** on mobile). See [The bot's computer](./computer.md).
 - **Voice**: **Read replies aloud** and the bot's voice.
-- **Permissions**: **Allow cross-space bot communication** (for bots linked to chat apps only) and
-  [**Manage other bots**](./fleet-management.md).
+- **Other bots**: **Talk to bots in other Spaces** and
+  [**Manage other bots**](./fleet-management.md), which mobile keeps under **Permissions**.
 - **Instructions**: the bot's standing instructions. You can also ask the bot in chat to change
   them, or its name, model, thinking, voice and read-aloud; instruction and setting changes
   show **Undo** in the chat. Memory scope stays in Settings, since shared memory changes what the bot can read.

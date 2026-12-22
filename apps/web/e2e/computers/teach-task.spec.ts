@@ -19,10 +19,10 @@ test("teach a task records interaction and saves a draft", async ({ page }, test
   await expect(sidePanel.getByTestId("teach-start-button")).toHaveCount(0);
   await expect(sidePanel.getByRole("button", { name: "Restore last save" })).toHaveCount(0);
   await expect(sidePanel.getByRole("button", { name: "Take control" })).toHaveCount(0);
-  await expect(sidePanel.getByTestId("computer-preview")).toBeVisible();
+  await expect(sidePanel.getByTestId("bot-thing-computer")).toBeVisible();
   await captureScreenshot(page, testInfo, "teach-sidepanel-simple");
 
-  const openButton = sidePanel.getByTestId("computer-preview-open");
+  const openButton = sidePanel.getByTestId("computer-open");
   await expect(openButton).toHaveText("Wake");
 
   await openButton.click();

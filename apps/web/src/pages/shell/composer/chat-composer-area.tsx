@@ -16,7 +16,7 @@ import { ComposerLean } from "../../../components/clay/first-chat";
 import { usePendingDecline } from "../../../lib/chat/pending-decline";
 import { forwardComposerOffers } from "../../../lib/composer/composer-draft";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
-import type { BotPanelView, Panel } from "../right-panel-state";
+import type { Panel } from "../right-panel-state";
 import type { SettingsSection } from "../shell-overlay-url";
 import { Composer } from "./composer";
 import type { useComposerActions } from "./use-composer-actions";
@@ -73,7 +73,7 @@ export function ChatComposerArea({
     spaceId?: string | null,
     provider?: string | null,
   ) => void;
-  openChatSettings: (kind: "bot" | "group", id: string, botView?: BotPanelView) => void;
+  openChatSettings: (kind: "bot" | "group", id: string) => void;
   startSideChat?: (question: string, clientNonce?: string) => Promise<boolean>;
   setPanel: (panel: Panel) => void;
   setModelFocusRequest: (request: number) => void;
@@ -105,10 +105,10 @@ export function ChatComposerArea({
     // A group's failed run belongs to one member; change that bot's model.
     const failedBotId = inGroup && composer.displayedRunError ? activeSnapshot?.run?.botId : null;
     if (active && !inGroup) {
-      setPanel("options");
+      setPanel("settings");
       setModelFocusRequest(Date.now());
     } else if (failedBotId) {
-      openChatSettings("bot", failedBotId, "options");
+      openChatSettings("bot", failedBotId);
       setModelFocusRequest(Date.now());
     } else openSettings("models");
   };

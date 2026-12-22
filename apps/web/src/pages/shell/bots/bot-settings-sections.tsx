@@ -1,47 +1,8 @@
-import { Trans, useLingui } from "@lingui/react/macro";
-import type { ComputerMode, ConversationMode, ThinkingLevel } from "@rakazo/contracts";
-import { BOT_COMPUTER_MODES, BOT_DESCRIPTION_MAX_LENGTH } from "@rakazo/contracts";
-import type { ChatModelChoice, ConnectableCliProvider } from "@rakazo/core";
-import { thinkingLevelLabel } from "@rakazo/i18n/thinking-level";
-import {
-  Field,
-  FieldLabel,
-  OptionSelect,
-  SectionHeading,
-  Switch,
-  Textarea,
-  Toggle,
-} from "@rakazo/ui-web";
-import type { ReactNode, RefObject } from "react";
+import { useLingui } from "@lingui/react/macro";
+import type { ConversationMode } from "@rakazo/contracts";
+import { Field, FieldLabel, SectionHeading, Switch } from "@rakazo/ui-web";
+import type { ReactNode } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
-import { ChatModelPicker } from "../chat/chat-model-picker";
-import { ROW_SELECT } from "./bot-setting-rows";
-
-export function ComputerModePicker({
-  value,
-  onChange,
-}: {
-  value: ComputerMode;
-  onChange: (value: ComputerMode) => void;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      {BOT_COMPUTER_MODES.map((mode) => (
-        <Toggle
-          key={mode}
-          variant="outline"
-          pressed={value === mode}
-          onPressedChange={(pressed) => {
-            if (pressed) onChange(mode);
-          }}
-          className="capitalize aria-pressed:border-foreground/40 aria-pressed:text-foreground"
-        >
-          {mode === "team" ? <Trans>Team</Trans> : <Trans>Private</Trans>}
-        </Toggle>
-      ))}
-    </div>
-  );
-}
 
 /** A panel section: its label, an optional control beside it, then its content. */
 export function PanelSection({
@@ -64,15 +25,6 @@ export function PanelSection({
   );
 }
 
-/** Rows of one card. */
-export function SettingsCard({ children }: { children: ReactNode }) {
-  return (
-    <div className="divide-y divide-border rounded-xl bg-muted/50 px-4 empty:hidden">
-      {children}
-    </div>
-  );
-}
-
 /** A menu that reads as the row's value until it is pointed at. */
 export const VALUE_SELECT =
   "-me-2 w-fit min-w-0 shrink-0 border-transparent text-muted-foreground hover:bg-accent hover:text-foreground dark:bg-transparent dark:hover:bg-accent";
@@ -90,7 +42,7 @@ export function ControlRow({
   children: ReactNode;
 }) {
   return (
-    <div className="py-2">
+    <div className="px-1 py-1.5">
       <Field orientation="horizontal" className="min-h-8 justify-between gap-3">
         <FieldLabel htmlFor={id} className="min-w-0 cursor-pointer font-normal text-foreground">
           {label}
@@ -134,77 +86,6 @@ export function SwitchRow({
   );
 }
 
-/** More levels than this do not fit beside each other in a narrow panel. */
-/** The model row and, when the model offers levels, a thinking row under it. */
-export function ModelRow({
-  ids,
-  containerRef,
-  locked,
-  choices,
-  connectProviders,
-  onConnectProvider,
-  value,
-  onModelChange,
-  thinkingOptions,
-  thinkingLevel,
-  onThinkingLevelChange,
-  disabled,
-}: {
-  ids: string;
-  containerRef: RefObject<HTMLDivElement | null>;
-  /** The model the Space runs every bot on, shown in place of the bot's own. */
-  locked?: string;
-  choices: readonly ChatModelChoice[];
-  connectProviders?: readonly ConnectableCliProvider[];
-  onConnectProvider?: (provider: string) => void;
-  value: string;
-  onModelChange: (key: string) => void;
-  thinkingOptions: ThinkingLevel[];
-  /** The level in use, the model's default while none is saved. */
-  thinkingLevel: ThinkingLevel;
-  onThinkingLevelChange: (level: string) => void;
-  disabled?: boolean;
-}) {
-  const levels = thinkingOptions.map((level) => ({
-    value: level,
-    label: thinkingLevelLabel(level),
-  }));
-  return (
-    <>
-      <div ref={containerRef} className="px-1">
-        <ChatModelPicker
-          id={`${ids}-model`}
-          choices={choices}
-          connectProviders={connectProviders}
-          onConnectProvider={onConnectProvider}
-          value={value}
-          onChange={onModelChange}
-          disabled={locked !== undefined || disabled}
-          selectedLabel={locked}
-        />
-      </div>
-      {!thinkingOptions.length || locked !== undefined ? null : (
-        <div className="flex min-h-11 items-center gap-2.5 px-1">
-          <FieldLabel
-            htmlFor={`${ids}-thinking`}
-            className="min-w-0 flex-1 text-body text-foreground"
-          >
-            <Trans>Thinking</Trans>
-          </FieldLabel>
-          <OptionSelect
-            id={`${ids}-thinking`}
-            className={ROW_SELECT}
-            value={thinkingLevel}
-            disabled={disabled}
-            onValueChange={onThinkingLevelChange}
-            options={levels}
-          />
-        </div>
-      )}
-    </>
-  );
-}
-
 /** Asked before everyone's next message goes to a different chat than their last one. */
 export function ConversationModeConfirm({
   next,
@@ -228,37 +109,6 @@ export function ConversationModeConfirm({
       }
       confirmLabel={next === "private" ? t`Make private` : t`Make shared`}
       onConfirm={onConfirm}
-    />
-  );
-}
-
-export function DescriptionGroup({
-  ids,
-  description,
-  onDescriptionChange,
-  onCommit,
-  disabled,
-}: {
-  ids: string;
-  description: string;
-  onDescriptionChange: (description: string) => void;
-  /** Saves the description when the field loses focus. */
-  onCommit: () => void;
-  disabled?: boolean;
-}) {
-  const { t } = useLingui();
-  return (
-    <Textarea
-      id={`${ids}-description`}
-      aria-label={t`How other bots see it`}
-      value={description}
-      maxLength={BOT_DESCRIPTION_MAX_LENGTH}
-      disabled={disabled}
-      onChange={(e) => onDescriptionChange(e.target.value)}
-      onBlur={onCommit}
-      placeholder={t`What this bot is for`}
-      rows={2}
-      className="min-h-16 max-h-96 resize-none field-sizing-content"
     />
   );
 }

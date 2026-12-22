@@ -6,12 +6,12 @@ import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react"
 import { memo, Suspense } from "react";
 import { ErrorBoundary, SectionLoadFailed } from "../../components/ErrorBoundary";
 import { forgetUnsavedDrafts } from "../../lib/composer/composer-draft";
-import { isComputerAsleep } from "../../lib/computers/computer-sandbox";
 import { lazyComponent } from "../../lib/platform/preload-recovery";
 import type { createSpaceRpc } from "../../lib/query/rpc";
 import type { RoutineEditor as RoutineEditorComponent } from "../routines/RoutineEditor";
 import type { RoutineList } from "../routines/RoutineList";
-import type { BotSettingPage } from "./bots/bot-settings-sheet";
+import type { BotThing } from "./bots/things/bot-things";
+import type { BotComputer } from "./computers/bot-computer";
 import type { useComputerState } from "./computers/use-computer";
 import { PanelHeader } from "./panel-header";
 import { ResizableSidePanel } from "./resizable-side-panel";
@@ -56,13 +56,13 @@ export const ShellSidePanel = memo(function ShellSidePanel({
   refreshBots,
   refreshGroupThread,
   computerState,
-  computerPanel,
+  computer,
   routineList,
   routineEditorProps,
   openBot,
   onConnectModelProvider,
   modelFocusRequest,
-  settingsPageRequest,
+  thingRequest,
   onClearBot,
   discardChatAttachments,
   onCoversChat,
@@ -83,13 +83,13 @@ export const ShellSidePanel = memo(function ShellSidePanel({
   refreshBots: (includeArchived?: boolean) => Promise<void>;
   refreshGroupThread: (groupId: string) => Promise<ThreadSnapshot>;
   computerState: Pick<ReturnType<typeof useComputerState>, "computer" | "computerOpen">;
-  computerPanel: ReactNode;
+  computer: BotComputer | null;
   routineList: Omit<ComponentProps<typeof RoutineList>, "preview">;
   routineEditorProps: ComponentProps<typeof RoutineEditorComponent> | null;
   openBot: (botId: string) => void;
   onConnectModelProvider?: (provider: string) => void;
   modelFocusRequest: number;
-  settingsPageRequest?: { page: BotSettingPage } | null;
+  thingRequest: { thing: BotThing } | null;
   onClearBot: (bot: Bot) => void;
   /** Drops a deleted chat's pending attachments with their previews. */
   discardChatAttachments: (threadKey: string) => void;
@@ -232,12 +232,11 @@ export const ShellSidePanel = memo(function ShellSidePanel({
                   onViewChange={setPanel}
                   onClose={() => setPanel(null)}
                   onConnectProvider={onConnectModelProvider}
-                  computer={computerPanel}
-                  computerAsleep={isComputerAsleep(computerState.computer)}
+                  computer={computer}
                   onOpenFiles={navigate}
                   routines={routineList}
                   focusModel={modelFocusRequest}
-                  pageRequest={settingsPageRequest}
+                  thingRequest={thingRequest}
                   onSave={async ({ computerMode, ...patch }) => {
                     if (computerMode !== undefined && computerMode !== active.computerMode) {
                       await rpc.bots.setComputer({

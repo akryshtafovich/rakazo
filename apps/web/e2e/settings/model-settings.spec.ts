@@ -12,7 +12,7 @@ import {
   manageModelConnection,
   modelConnectionDialog,
   modelConnectOption,
-  openBotSettings,
+  openBotThing,
   openModelConnection,
   openUserSettings,
   pickReopenedModel,
@@ -393,10 +393,9 @@ test("connects, lists, and uses an OpenAI-compatible endpoint", async ({ page },
       .poll(async () => (await rpc<ModelRoleSettings>(page, "models/role", role)).backups)
       .toMatchObject([{ modelId: SECOND_MODEL_ID, thinkingLevel: "low" }]);
     await page.getByRole("button", { name: "Close model settings" }).click();
-    await openBotSettings(page);
-    const settings = page.getByTestId("bot-settings");
+    const settings = await openBotThing(page, "model");
     // The bot follows the Space default, so its model row names and checks the endpoint's model.
-    const modelRow = settings.getByRole("button", { name: /^Model/ });
+    const modelRow = settings.getByRole("button", { name: /^Model/ }).nth(1);
     await expect(modelRow).toContainText(LOCAL_MODEL_ID);
     await modelRow.scrollIntoViewIfNeeded();
     await captureScreenshot(page, testInfo, "bot-settings-long-model-name");

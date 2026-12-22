@@ -19,7 +19,11 @@ vi.mock("../../../lib/query/rpc", () => {
       status: vi.fn(async () => ({ state: "stopped" })),
       homeVersions: vi.fn(async () => []),
     },
-    memory: { list: vi.fn(async () => []) },
+    memory: {
+      list: vi.fn(async () => []),
+      suggestions: vi.fn(async () => ({ canReview: false, suggestions: [] })),
+    },
+    scratchpad: { list: vi.fn(async () => []) },
     bots: {
       get: vi.fn(),
       update: vi.fn(),
@@ -83,29 +87,10 @@ vi.mock("../../../lib/query/rpc", () => {
 });
 vi.mock("./bot-files", () => ({ BotFiles: () => null }));
 vi.mock("./bot-profile-header", () => ({
-  BotOnEdge: () => null,
-  BotProfileHeader: ({
-    name,
-    editLook,
-    onTabChange,
-  }: {
-    name: ReactNode;
-    editLook: ReactNode;
-    onTabChange: (tab: "settings" | "options") => void;
-  }) => (
+  BotProfileHeader: ({ name, editLook }: { name: ReactNode; editLook: ReactNode }) => (
     <div data-testid="bot-profile-header">
       {editLook}
       {name}
-      <button
-        type="button"
-        data-testid="bot-settings-open"
-        onClick={() => onTabChange("options")}
-      />
-      <button
-        type="button"
-        data-testid="bot-profile-open"
-        onClick={() => onTabChange("settings")}
-      />
     </div>
   ),
 }));
@@ -133,6 +118,9 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
     Textarea: (props: ComponentProps<"textarea">) => <textarea {...props} />,
     toast: { success: vi.fn(), error: vi.fn() },
     OptionSelect,
+    ClayAvatar: () => null,
+    Skeleton: original.Skeleton,
+    ThingRow: original.ThingRow,
     AlertDialog: original.AlertDialog,
     AlertDialogAction: original.AlertDialogAction,
     AlertDialogCancel: original.AlertDialogCancel,
@@ -243,6 +231,7 @@ import { spaceQueries } from "../../../lib/query/query";
 import { rpc } from "../../../lib/query/rpc";
 import { BotSettings } from "./bot-panel";
 import { InstructionSettings } from "./instruction-settings";
+import type { BotThing } from "./things/bot-things";
 
 const longInstructions = "I".repeat(4_000);
 
@@ -294,22 +283,34 @@ const onSave = vi.fn(
 );
 const onExport = vi.fn(async () => undefined);
 
-async function render(description = "Billing", overrides: Partial<Bot> = {}, focusModel = 0) {
-  const draw = (view: "settings" | "options") =>
+async function render(
+  description = "Billing",
+  overrides: Partial<Bot> = {},
+  props: Partial<ComponentProps<typeof BotSettings>> = {},
+) {
+  await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
         <BotSettings
-          view={view}
-          onViewChange={(next) => draw(next as "settings" | "options")}
-          focusModel={focusModel}
           bot={bot(description, overrides)}
           onSave={onSave}
           onExport={onExport}
           onClear={() => undefined}
+          {...props}
         />
       </QueryClientProvider>,
-    );
-  await act(async () => draw(focusModel ? "options" : "settings"));
+    ),
+  );
+  await act(flush);
+}
+
+/** Opens one row of the panel, unless it is open already. */
+async function openThing(thing: BotThing) {
+  const toggle = container.querySelector<HTMLButtonElement>(
+    `[data-testid="bot-thing-${thing}"] [aria-expanded]`,
+  )!;
+  if (toggle.getAttribute("aria-expanded") === "true") return;
+  await act(async () => toggle.click());
   await act(flush);
 }
 
@@ -334,22 +335,14 @@ async function setDescription(value: string) {
 
 /** Flips Notifications, which saves the whole profile at once. */
 async function saveProfile() {
+  await openThing("replies");
   await act(async () => {
     container.querySelector<HTMLButtonElement>('button[id$="-notify-finish"]')!.click();
   });
 }
 
-async function openSettings() {
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('[data-testid="bot-settings-open"]')!.click(),
-  );
-}
-
-function settingsScreen() {
-  return container.querySelector<HTMLElement>('[data-testid="bot-settings-options"]')!;
-}
-
 async function openModelPicker() {
+  await openThing("model");
   await act(async () =>
     container.querySelector<HTMLButtonElement>('button[id$="-model"]')!.click(),
   );
@@ -372,10 +365,19 @@ function menuValue(suffix: string) {
   return container.querySelector(`[id$="${suffix}"]`)?.textContent;
 }
 
-async function openSettingPage(page: string) {
+/** Picks one of the values shown side by side. */
+async function choose(suffix: string, value: string) {
   await act(async () =>
-    container.querySelector<HTMLButtonElement>(`[data-testid="bot-setting-${page}"]`)!.click(),
+    container.querySelector<HTMLInputElement>(`[id$="${suffix}"] input[value="${value}"]`)!.click(),
   );
+}
+
+function chosen(suffix: string) {
+  return container.querySelector<HTMLInputElement>(`[id$="${suffix}"] input:checked`)?.value;
+}
+
+function said(thing: BotThing) {
+  return container.querySelector(`[data-testid="bot-thing-${thing}"] [aria-expanded]`)?.textContent;
 }
 
 beforeEach(() => {
@@ -397,65 +399,72 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("shows the profile, with the settings a step in and back", async () => {
-  await render("Billing");
+it("says how each thing is and reads the computer's versions only once its row opens", async () => {
+  vi.mocked(rpc.computer.homeVersions).mockClear();
+  await render("Billing", {
+    canManageAccess: true,
+    computerMode: "team",
+    fleetManagement: false,
+    crossSpaceCommunication: true,
+  });
   expect(container.querySelector('[data-testid="bot-profile-header"]')?.textContent).toContain(
     "Ada",
   );
-  expect(container.querySelector('input[aria-label="Name"]')).toBeNull();
-  expect(container.querySelector('[role="tab"]')).toBeNull();
-  expect(
-    [...container.querySelectorAll("button")].some((button) => button.textContent === "Save"),
-  ).toBe(false);
-  const settings = settingsScreen();
-  expect(settings.hidden).toBe(true);
-  await openSettings();
-  expect(settings.hidden).toBe(false);
-  expect(settings.querySelector('textarea[id$="-instructions"]')).not.toBeNull();
-  expect(
-    [...settings.querySelectorAll('[role="switch"][aria-labelledby]')].map(
-      (tile) => document.getElementById(tile.getAttribute("aria-labelledby")!)?.textContent,
-    ),
-  ).toEqual([
-    "Notifications",
-    "Read replies aloud",
-    "Daily check-in",
-    "Allow cross-space bot communication",
-    "Manage other bots",
-  ]);
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('[data-testid="bot-profile-open"]')!.click(),
-  );
-  expect(settings.hidden).toBe(true);
+  expect(said("computer")).toBe("ComputerShared with other bots");
+  expect(said("work")).toBe("WorkChecks in daily");
+  expect(said("replies")).toBe("RepliesNotifies you");
+  expect(said("abilities")).toBe("What it can doAsks before 1 of 1 action");
+  expect(said("memory")).toBe("MemoryEmpty");
+  expect(said("people")).toBe("PeopleEveryone in Space, one shared chat");
+  expect(said("bots")).toBe("Other botsTalks across Spaces");
+  expect(rpc.computer.homeVersions).not.toHaveBeenCalled();
+  await openThing("computer");
+  expect(rpc.computer.homeVersions).toHaveBeenCalled();
 });
 
-it("opens the page a chat card asks for when the panel opens with the request", async () => {
+it("leaves out People for someone who can neither see nor change anything there", async () => {
+  await render("Billing", { canEdit: false });
+  expect(container.querySelector('[data-testid="bot-thing-people"]')).toBeNull();
+  expect(container.querySelector('[data-testid="bot-thing-memory"]')).not.toBeNull();
+});
+
+it("keeps an unsaved description when its row closes and when another view was open", async () => {
+  await render();
+  await openThing("bots");
+  await setDescription("Half written");
   await act(async () =>
-    root.render(
-      <QueryClientProvider client={queryClient}>
-        <BotSettings
-          view="options"
-          pageRequest={{ page: "abilities" }}
-          bot={bot("Billing")}
-          onSave={onSave}
-          onExport={onExport}
-          onClear={() => undefined}
-        />
-      </QueryClientProvider>,
-    ),
+    container
+      .querySelector<HTMLButtonElement>('[data-testid="bot-thing-bots"] [aria-expanded]')!
+      .click(),
   );
-  await act(flush);
+  await render("Billing", {}, { view: "pages" });
+  await render();
+  await openThing("bots");
+  expect(descriptionField().value).toBe("Half written");
+});
+
+it("wakes the computer beside its row without opening it, and opens it when it fails", async () => {
+  const onOpen = vi.fn();
+  const computer = { state: "asleep", needsYou: false, onOpen, screen: "Screen" } as const;
+  await render("Billing", {}, { computer });
+  expect(said("computer")).toBe("ComputerAsleep, shared with other bots");
+  const wake = container.querySelector<HTMLButtonElement>('[data-testid="computer-open"]')!;
+  expect(wake.closest("[aria-expanded]")).toBeNull();
+  await act(async () => wake.click());
+  expect(onOpen).toHaveBeenCalledOnce();
+  expect(container.textContent).not.toContain("Screen");
+  await render("Billing", {}, { computer: { state: "failed", needsYou: true, screen: "Screen" } });
+  expect(container.textContent).toContain("Screen");
+});
+
+it("opens the row a chat card asks for when the panel opens with the request", async () => {
+  await render("Billing", {}, { thingRequest: { thing: "abilities" } });
   expect(container.querySelector('[role="radiogroup"][aria-label="Send email"]')).not.toBeNull();
 });
 
-it("opens what the bot can do on its own page and sets an action's level there", async () => {
+it("sets the level of what the bot can do", async () => {
   await render();
-  await openSettings();
-  await act(flush);
-  expect(container.querySelector('[data-testid="bot-setting-abilities"]')?.textContent).toContain(
-    "Gmail",
-  );
-  await openSettingPage("abilities");
+  await openThing("abilities");
   const group = container.querySelector<HTMLElement>(
     '[role="radiogroup"][aria-label="Send email"]',
   )!;
@@ -469,15 +478,11 @@ it("opens what the bot can do on its own page and sets an action's level there",
     level: "allow",
   });
   expect(allow.getAttribute("aria-checked")).toBe("true");
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click(),
-  );
-  expect(settingsScreen().hidden).toBe(false);
 });
 
 it("puts a switch back when its save is refused", async () => {
   await render();
-  await openSettings();
+  await openThing("replies");
   const toggle = () => container.querySelector<HTMLButtonElement>('button[id$="-notify-finish"]')!;
   onSave.mockRejectedValueOnce(new Error("offline"));
   await act(async () => toggle().click());
@@ -487,11 +492,11 @@ it("puts a switch back when its save is refused", async () => {
 
 it("says why the computer cannot be shared while only selected people can use the bot", async () => {
   await render("Billing", { access: "selected", computerMode: "dedicated" });
-  await openSettings();
-  expect(container.querySelector('[id$="-own-computer"]')?.hasAttribute("data-disabled")).toBe(
+  await openThing("computer");
+  expect(container.querySelector<HTMLFieldSetElement>('[id$="-own-computer"]')?.disabled).toBe(
     true,
   );
-  expect(menuValue("-own-computer")).toBe("Its own");
+  expect(chosen("-own-computer")).toBe("dedicated");
   expect(onSave).not.toHaveBeenCalled();
   expect(container.textContent).toContain("Stays its own while only selected people");
 });
@@ -505,8 +510,7 @@ it.each([
     setting: { deviceId: "device-example", hosts: ["www.example.com"] },
   });
   await render();
-  await openSettings();
-  await act(flush);
+  await openThing("computer");
   const route = [...container.querySelectorAll("button")].find(
     (button) => button.textContent === label,
   );
@@ -521,8 +525,8 @@ it.each([
 
 it("asks once before switching who sees the bot's chats", async () => {
   await render("Billing", { canChangeConversationMode: true });
-  await openSettings();
-  await pick("-conversations", "A private chat each");
+  await openThing("people");
+  await choose("-conversations", "private");
   expect(document.body.textContent).toContain("Make chats private?");
   expect(onSave).not.toHaveBeenCalled();
   const confirm = [...document.querySelectorAll("button")].find(
@@ -533,15 +537,10 @@ it("asks once before switching who sees the bot's chats", async () => {
 });
 
 describe("BotSettings model choices", () => {
-  it("says whether the bot has an email address and opens a page to get one", async () => {
+  it("offers the bot's email address, and the form to get one, among its people", async () => {
     vi.mocked(rpc.bots.emailAddress).mockResolvedValueOnce({ domain: "bots.test", address: null });
     await render();
-    await openSettings();
-    const row = () =>
-      container.querySelector<HTMLButtonElement>('[data-testid="bot-setting-email"]')!;
-    expect(row().textContent).toContain("No address");
-    expect(document.querySelector('[data-testid="bot-email"]')).toBeNull();
-    await act(async () => row().click());
+    await openThing("people");
     expect(document.querySelector<HTMLInputElement>('[data-testid="bot-email"] input')?.value).toBe(
       "ada",
     );
@@ -550,10 +549,11 @@ describe("BotSettings model choices", () => {
       domain: "bots.test",
       address: "scout@bots.test",
     });
-    queryClient.clear();
-    await render();
-    await openSettings();
-    expect(row().textContent).toContain("scout@bots.test");
+    await act(async () => queryClient.resetQueries());
+    await act(flush);
+    expect(document.querySelector('[data-testid="bot-email"]')?.textContent).toContain(
+      "scout@bots.test",
+    );
   });
 
   it.each([
@@ -692,6 +692,7 @@ describe("BotSettings model autosave", () => {
 
   it("saves a thinking change at once and puts back a refused one", async () => {
     await renderWithModels();
+    await openThing("model");
     await pick("-thinking", "High");
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ modelId: "beta", thinkingLevel: "high" });
@@ -725,12 +726,13 @@ describe("BotSettings model autosave", () => {
 
   it("saves Own computer at once and puts back a refused change", async () => {
     await render();
-    await pick("-own-computer", "Its own");
+    await openThing("computer");
+    await choose("-own-computer", "dedicated");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ computerMode: "dedicated" });
     onSave.mockRejectedValueOnce(new Error("offline"));
-    await pick("-own-computer", "Shared with other bots");
+    await choose("-own-computer", "team");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ computerMode: "team" });
-    expect(menuValue("-own-computer")).toBe("Its own");
+    expect(chosen("-own-computer")).toBe("dedicated");
   });
 });
 
@@ -744,6 +746,7 @@ describe("BotSettings bot management saves", () => {
 
   it("restores the toggle when the immediate save fails", async () => {
     await render("Billing", { fleetManagement: false });
+    await openThing("bots");
     onSave.mockRejectedValueOnce(new Error("offline"));
     const toggle = container.querySelector<HTMLButtonElement>('button[id$="-fleet-management"]');
     if (!toggle) throw new Error("Missing switch");
@@ -768,6 +771,7 @@ describe("BotSettings bot management saves", () => {
 
   it("saves only the bot management toggle, both ways", async () => {
     await render("Billing", { fleetManagement: false });
+    await openThing("bots");
     const toggle = container.querySelector<HTMLButtonElement>('button[id$="-fleet-management"]');
     if (!toggle) throw new Error("Missing switch");
     await act(async () => toggle.click());
@@ -789,6 +793,7 @@ describe("BotSettings description saves", () => {
 
   it("does not resend instructions when the bot prop stays on the old description", async () => {
     await render();
+    await openThing("bots");
     await setDescription("Invoices");
     await saveProfile();
     expect(onSave.mock.calls[0]?.[0]).toMatchObject({
@@ -806,9 +811,11 @@ describe("BotSettings description saves", () => {
 
   it("still saves a description edited back to the stale prop value", async () => {
     await render();
+    await openThing("bots");
     await setDescription("Invoices");
     await saveProfile();
     await render();
+    await openThing("bots");
     await setDescription("Billing");
     await saveProfile();
     expect(onSave.mock.calls[1]?.[0]).toMatchObject({
@@ -820,6 +827,7 @@ describe("BotSettings description saves", () => {
   it("keeps the previous description as the baseline when a save fails", async () => {
     onSave.mockRejectedValueOnce(new Error("offline"));
     await render();
+    await openThing("bots");
     await setDescription("Invoices");
     await saveProfile();
     await saveProfile();
@@ -833,6 +841,7 @@ describe("BotSettings description saves", () => {
 describe("BotSettings for someone who can only use the bot", () => {
   it("locks the picture and description like the other settings", async () => {
     await render("Billing", { canEdit: false });
+    await openThing("bots");
     const locked = (selector: string) =>
       container.querySelector<HTMLButtonElement | HTMLTextAreaElement>(selector)?.disabled;
     expect(locked('[aria-label="Avatar color"]')).toBe(true);
@@ -978,8 +987,7 @@ it("cancels an inline name edit", async () => {
 });
 
 it("focuses the model control for a model deep link", async () => {
-  await render("", {}, 1);
-  expect(settingsScreen().hidden).toBe(false);
+  await render("", {}, { focusModel: 1 });
   expect(document.activeElement?.id.endsWith("-model")).toBe(true);
 });
 
@@ -1041,6 +1049,7 @@ it.each(["color", "notifyOnFinish"])(
   "restores the last accepted %s after an automatic save fails",
   async (field) => {
     await render();
+    await openThing("replies");
     const control = () =>
       container.querySelector<HTMLButtonElement>(
         field === "color" ? '[aria-label="Avatar color"]' : 'button[id$="-notify-finish"]',
@@ -1120,20 +1129,15 @@ describe("BotSettings cached data", () => {
       .mockClear()
       .mockReturnValueOnce(new Promise(() => undefined));
     await render("Billing", { autoSpeak: true });
-    await openSettings();
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>('button[aria-label="Choose a voice"]')!.click(),
-    );
-    const voice = [...container.querySelectorAll("label")].find(
-      (label) => label.textContent === "Cached voice",
-    );
-    await act(async () => voice!.querySelector("input")!.click());
+    await openThing("replies");
+    await pick("-voice", "Cached voice");
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ voiceId: "cached-voice" });
     expect(rpc.voice.voices).toHaveBeenCalledTimes(1);
   });
 
   it("follows a newer bot in fields not edited and keeps the ones that were", async () => {
     await render("Billing", { computerMode: "team" });
+    await openThing("bots");
     await setDescription("Invoices");
     await render("Remote edit", {
       name: "Grace",

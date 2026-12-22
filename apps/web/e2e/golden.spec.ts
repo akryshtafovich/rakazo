@@ -8,7 +8,6 @@ import {
   chooseOption,
   completeOnboarding,
   openBotPanel,
-  openBotSettings,
   openConnectApps,
   openEmailSignIn,
   realSandboxTimeout,
@@ -86,8 +85,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   expect(mainBox).not.toBeNull();
   expect(panelBox).not.toBeNull();
   expect((mainBox?.x ?? 0) + (mainBox?.width ?? 0)).toBeLessThanOrEqual(panelBox?.x ?? 0);
-  await sidePanel.getByTestId("computer-preview").hover();
-  const openComputer = sidePanel.getByTestId("computer-preview-open");
+  const openComputer = sidePanel.getByTestId("computer-open");
   await expect(openComputer).toBeVisible({ timeout: 30_000 });
   await openComputer.click();
   await page
@@ -401,7 +399,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   await page.getByRole("button", { name: "Close integrations" }).click();
 
   await page.getByText("Chief").first().click();
-  await openBotSettings(page);
+  await openBotPanel(page);
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("bot-actions").click();
   await page.getByRole("menuitem", { name: "Export" }).click();

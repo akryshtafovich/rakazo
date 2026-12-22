@@ -6,7 +6,7 @@ import {
   captureScreenshot,
   completeOnboarding,
   createNamedBot,
-  openBotSettingPage,
+  openBotThing,
   openUserSettings,
   rpc,
   signup,
@@ -161,7 +161,7 @@ test("memory and skills are readable and editable in the app", async ({ page }, 
     documentId: seededDocs[0]!.id,
     content: "# Chief\n\nA remembered preference.\n",
   });
-  await openBotSettingPage(page, "memory");
+  await openBotThing(page, "memory");
   const settings = page.getByTestId("bot-settings");
   await expect(settings.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   const botMemory = settings.getByTestId("bot-knowledge-memory");
@@ -314,7 +314,7 @@ test("a new bot hides its untouched memory index", async ({ page }, testInfo) =>
   const memoryLoaded = page.waitForResponse(
     (response) => response.url().includes("/rpc/memory/list") && response.ok(),
   );
-  await openBotSettingPage(page, "memory");
+  await openBotThing(page, "memory");
   await memoryLoaded;
   await page.evaluate(
     () =>

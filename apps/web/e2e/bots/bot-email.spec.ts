@@ -3,8 +3,7 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
-  openBotSettingPage,
-  openBotSettings,
+  openBotThing,
   openUserSettings,
   rpc,
   signup,
@@ -17,7 +16,7 @@ test("a bot gets its email address from its settings and lists it in the Vault",
   await signup(page, `bot-email-${stamp}@rakazo.test`, "password12", "Bot Email");
   await completeOnboarding(page);
   const botId = activeBotId(page);
-  await openBotSettingPage(page, "email");
+  await openBotThing(page, "people");
   const header = page.getByTestId("bot-email");
   await header.getByRole("textbox", { name: "Email address" }).fill(`scout-${stamp}`);
   await header.getByRole("button", { name: "Claim" }).click();
@@ -61,17 +60,15 @@ test("a bot email claim stays in its shell's Space when another tab switches Spa
   await page.evaluate((id) => localStorage.setItem("rakazo:space-id", id), home.id);
   await page.goto(`/app/${scout.id}`);
   await expect(page.getByPlaceholder("Message Scout")).toBeVisible();
-  await openBotSettings(page);
+  await openBotThing(page, "people");
   const header = page.getByTestId("bot-email");
-  const getAddress = page.getByTestId("bot-setting-email");
-  await expect(getAddress).toBeVisible();
+  await expect(header).toBeVisible();
 
   const otherTab = await page.context().newPage();
   await otherTab.addInitScript((id) => localStorage.setItem("rakazo:space-id", id), other.id);
   await otherTab.goto(`/app/${otherBot.id}`);
   await expect(otherTab.getByPlaceholder("Message Other")).toBeVisible();
 
-  await getAddress.click();
   await header.getByRole("textbox", { name: "Email address" }).fill(`scout-${stamp}`);
   await header.getByRole("button", { name: "Claim" }).click();
   const address = `scout-${stamp}@bots.rakazo.test`;
