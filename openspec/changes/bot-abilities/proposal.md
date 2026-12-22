@@ -40,6 +40,7 @@ each Off, Ask or Allow.
 ## Capabilities
 
 ### New Capabilities
+
 - `bots/bot-abilities`: the abilities catalog, per-bot levels, who can set them, how they combine
   with account and Space rules, how a bot asks for more, and the approval answers that write them.
 
