@@ -1167,6 +1167,7 @@ describe("adapter refusals answered by type", () => {
           findFirst: vi.fn().mockResolvedValue({ id: "identity-1", userId: "user-1" }),
           update: vi.fn().mockRejectedValue(failure),
         },
+        messagingChannelMember: { updateMany: vi.fn() },
         bot: { findFirst: vi.fn().mockResolvedValue({ id: "bot-1" }) },
         // The bot, locked for the move, is the caller's own.
         $queryRaw: vi.fn().mockResolvedValue([{ userId: "user-1", conversationMode: "shared" }]),

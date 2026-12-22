@@ -150,6 +150,10 @@ export interface MessagingPlatform extends MessagingPlatformDescriptor {
    */
   departures?: (raw: unknown) => { addresses: string[]; botLeft: boolean } | undefined;
   channelName?: (raw: unknown) => string | null;
+  /** The sender's public @handle without the "@", for platforms whose author name may fall back. */
+  senderHandle?: (raw: unknown) => string | null;
+  /** Whether the sender's address stands for a chat or several people, not one person. */
+  sharedSender?: (raw: unknown) => boolean;
   /**
    * Looks up a group conversation's name when its raw payload carries none (Slack events name
    * only the channel id). `threadId` is the adapter's own.
@@ -638,6 +642,7 @@ export class ChatSdkMessagingSurface implements MessagingSurface {
     if (!isDirect && !platform.capabilities.groups) return null;
     if (!isDirect && platform.acceptsGroup?.(message.raw) === false) return null;
     const fromLabel = message.author.fullName || message.author.userName || null;
+    const fromHandle = platform.senderHandle?.(message.raw);
     const transport = platform.transport?.(message.raw) ?? null;
     const sentAt = platform.sentAt?.(message.raw) ?? null;
     const attachments = inboundAttachments(message);
@@ -657,6 +662,8 @@ export class ChatSdkMessagingSurface implements MessagingSurface {
       isDirect,
       from: message.author.userId,
       fromLabel: fromLabel === message.author.userId ? null : fromLabel,
+      ...(fromHandle ? { fromHandle } : {}),
+      ...(platform.sharedSender?.(message.raw) ? { fromShared: true } : {}),
       channelName: isDirect ? null : (platform.channelName?.(message.raw) ?? null),
       participants: isDirect ? [] : (platform.participants?.(message.raw) ?? []),
       ...(rosterAt ? { rosterAt } : {}),

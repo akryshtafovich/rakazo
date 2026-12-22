@@ -1,5 +1,9 @@
 import { createTelegramAdapter } from "@chat-adapter/telegram";
-import type { AdapterContext, MessagingInboundEvent } from "@rakazo/adapter-kit";
+import type {
+  AdapterContext,
+  MessagingInboundEvent,
+  MessagingInboundMessage,
+} from "@rakazo/adapter-kit";
 import { deferred } from "@rakazo/core/test-async";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatSdkMessagingSurface } from "../../../messaging/chat-sdk-surface.js";
@@ -758,6 +762,28 @@ describe("Telegram groups", () => {
       content: "hello group",
     });
     expect(inbound[1]?.type === "message" && inbound[1].mentionsBot).toBeUndefined();
+  });
+
+  it("reports a sender's handle, and marks an address several people write from", async () => {
+    const { surface, inbound } = createGroupSurface();
+    const senders = [
+      { ...sender, username: "grace_example" },
+      sender,
+      { id: 1087968824, is_bot: true, first_name: "Group", username: "GroupAnonymousBot" },
+    ];
+    for (const [index, from] of senders.entries()) {
+      await surface.handleWebhook(
+        "telegram",
+        webhook("home-secret", groupMessage({ message_id: 20 + index, from }, 120 + index)),
+      );
+    }
+    const received = inbound.map((event) => event as MessagingInboundMessage);
+    expect(received.map(({ fromHandle }) => fromHandle)).toEqual([
+      "grace_example",
+      undefined,
+      "GroupAnonymousBot",
+    ]);
+    expect(received.map(({ fromShared }) => fromShared)).toEqual([undefined, undefined, true]);
   });
 
   it("ignores group chats on every bot when groups are turned off, and still takes direct chats", async () => {

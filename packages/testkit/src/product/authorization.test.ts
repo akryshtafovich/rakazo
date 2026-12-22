@@ -1051,6 +1051,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["messaging/identities/unlink"],
       ["messaging/channels/list"],
       ["messaging/channels/respond"],
+      ["messaging/channels/setListening"],
       ["messaging/channels/leave"],
       ["messaging/connections/list"],
       ["messaging/connections/respond"],

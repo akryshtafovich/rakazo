@@ -3524,8 +3524,13 @@ model MessagingChannelMember {
   channelId  String
   channel    MessagingChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
   address    String
+  /// The name and @handle the chat app last reported, to tell people apart in settings.
+  displayName String?
+  handle     String?
   identityId String?
   status     String
+  /// Addresses of other people in the group this member's bot also acts for.
+  listensTo  String[]    @default([])
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
 

@@ -311,6 +311,11 @@ function telegramGroupHooks(adapter: { readonly botUserId?: string }) {
     channelName: (raw: unknown) =>
       stringField(asRecord(asRecord(raw)?.chat) ?? {}, "title") ?? null,
     acceptsGroup: (raw: unknown) => asRecord(asRecord(raw)?.chat)?.type !== "channel",
+    senderHandle: (raw: unknown) =>
+      stringField(asRecord(asRecord(raw)?.from) ?? {}, "username") ?? null,
+    // Every anonymous admin writes as one bot account, and a linked channel as itself.
+    sharedSender: (raw: unknown) =>
+      Boolean(asRecord(raw)?.sender_chat) || asRecord(asRecord(raw)?.from)?.is_bot === true,
     normalizeThreadId: telegramGroupThreadId,
     departures: (raw: unknown) => telegramDepartures(raw, adapter),
   };

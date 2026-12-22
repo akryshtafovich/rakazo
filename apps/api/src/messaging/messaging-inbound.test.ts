@@ -250,10 +250,16 @@ function createDeps(
         return null;
       }),
       findMany: vi.fn(
-        async ({ where }: { where: { status?: string; identityId?: { not: null } } }) =>
+        async ({
+          where,
+        }: {
+          where: { status?: string; identityId?: { not: null }; listensTo?: { has: string } };
+        }) =>
           members.filter(
             (m) =>
               (!where?.status || m.status === where.status) &&
+              (!where?.listensTo ||
+                ((m.listensTo as string[]) ?? []).includes(where.listensTo.has)) &&
               (!where?.identityId || m.identityId != null),
           ),
       ),
@@ -2982,7 +2988,9 @@ describe("createMessagingInboundHandler channel routing", () => {
       expect.objectContaining({ address: "777", identityId: null, status: "invited" }),
     ]);
     // A rosterless event says nothing about who left; no member may be swept.
-    expect(deps.prisma.messagingChannelMember.updateMany).not.toHaveBeenCalled();
+    expect(deps.prisma.messagingChannelMember.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: "left" } }),
+    );
   });
 
   it("leaves a paused Space's member off the roster so a roster after resume invites them", async () => {

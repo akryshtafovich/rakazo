@@ -292,6 +292,12 @@ export function messagingRoutes(ctx: RouterContext) {
                   userId: context.actor.userId,
                 };
                 if (!(await lockLinkableBot(tx, target))) throw new ORPCError("NOT_FOUND");
+                // Other people were let in to the bot linked until now, not to this one.
+                if (identity.botId !== bot.id)
+                  await tx.messagingChannelMember.updateMany({
+                    where: { identityId: identity.id },
+                    data: { listensTo: [] },
+                  });
                 return tx.messagingIdentity.update({
                   where: { id: identity.id },
                   // The identity must live in the bot's space: runs resolve
@@ -325,8 +331,8 @@ export function messagingRoutes(ctx: RouterContext) {
           if (identities.length === 0) return [];
           const memberships = await deps.prisma.messagingChannelMember.findMany({
             where: { identityId: { in: identities.map((identity) => identity.id) } },
-            include: { channel: { include: { members: ACTIVE_CHANNEL_MEMBERS } } },
-            orderBy: { updatedAt: "desc" },
+            include: { channel: { include: { members: CHANNEL_MEMBERS } } },
+            orderBy: { createdAt: "desc" },
           });
           return memberships.map((membership) => messagingChannelDto(membership));
         }),
@@ -338,7 +344,7 @@ export function messagingRoutes(ctx: RouterContext) {
                   id: input.membershipId,
                   identityId: { in: identities.map((identity) => identity.id) },
                 },
-                include: { channel: { include: { members: ACTIVE_CHANNEL_MEMBERS } } },
+                include: { channel: { include: { members: CHANNEL_MEMBERS } } },
               })
             : null;
           if (membership?.status !== "invited") {
@@ -355,7 +361,43 @@ export function messagingRoutes(ctx: RouterContext) {
           }
           const updated = await deps.prisma.messagingChannelMember.findUniqueOrThrow({
             where: { id: membership.id },
-            include: { channel: { include: { members: ACTIVE_CHANNEL_MEMBERS } } },
+            include: { channel: { include: { members: CHANNEL_MEMBERS } } },
+          });
+          return messagingChannelDto(updated);
+        }),
+        setListening: authed.messaging.channels.setListening.handler(async ({ context, input }) => {
+          const identities = await messagingIdentitiesFor(deps.prisma, context.actor.userId);
+          const updated = await deps.prisma.$transaction(async (tx) => {
+            const owned = {
+              id: input.membershipId,
+              identityId: { in: identities.map((identity) => identity.id) },
+              status: "approved",
+            };
+            // Locks the row, so two switches flipped at once both count.
+            const { count } = await tx.messagingChannelMember.updateMany({
+              where: owned,
+              data: { updatedAt: new Date() },
+            });
+            if (count === 0) throw new ORPCError("NOT_FOUND");
+            const membership = await tx.messagingChannelMember.findUniqueOrThrow({
+              where: { id: input.membershipId },
+            });
+            const person = await tx.messagingChannelMember.findFirst({
+              where: {
+                id: input.personId,
+                channelId: membership.channelId,
+                displayName: { not: null },
+                status: { in: ["invited", "declined"] },
+              },
+              select: { address: true },
+            });
+            if (!person) throw new ORPCError("NOT_FOUND");
+            const others = membership.listensTo.filter((address) => address !== person.address);
+            return tx.messagingChannelMember.update({
+              where: { id: membership.id },
+              data: { listensTo: input.listening ? [...others, person.address] : others },
+              include: { channel: { include: { members: CHANNEL_MEMBERS } } },
+            });
           });
           return messagingChannelDto(updated);
         }),
@@ -696,9 +738,10 @@ function deploymentWebhookUrl(origin: string | undefined, provider: string): str
   return new URL(path, origin).toString();
 }
 
-const ACTIVE_CHANNEL_MEMBERS = {
-  where: { status: { in: ["invited", "approved"] } },
-  select: { id: true },
+const CHANNEL_MEMBERS = {
+  where: { status: { in: ["invited", "approved", "declined"] } },
+  select: { id: true, address: true, displayName: true, handle: true, status: true },
+  orderBy: { createdAt: "asc" as const },
 };
 
 type MessagingIdentityRecord = {
@@ -784,7 +827,18 @@ function messagingChannelDto(membership: {
   // the caller's identity ids.
   identityId: string | null;
   status: string;
-  channel: { provider: string; name: string | null; members: Array<{ id: string }> };
+  listensTo: string[];
+  channel: {
+    provider: string;
+    name: string | null;
+    members: Array<{
+      id: string;
+      address: string;
+      displayName: string | null;
+      handle: string | null;
+      status: string;
+    }>;
+  };
 }) {
   return {
     id: membership.id,
@@ -793,7 +847,24 @@ function messagingChannelDto(membership: {
     provider: membership.channel.provider,
     name: membership.channel.name,
     status: membership.status as "invited" | "approved" | "declined" | "left",
-    memberCount: membership.channel.members.length,
+    memberCount: membership.channel.members.filter(({ status }) => status !== "declined").length,
+    // Someone who joined with their own bot is heard already.
+    ...(membership.status === "approved"
+      ? {
+          people: membership.channel.members.flatMap((member) =>
+            member.status !== "approved" && member.displayName
+              ? [
+                  {
+                    id: member.id,
+                    name: member.displayName,
+                    handle: member.handle,
+                    listening: membership.listensTo.includes(member.address),
+                  },
+                ]
+              : [],
+          ),
+        }
+      : {}),
   };
 }
 

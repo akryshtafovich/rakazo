@@ -83,6 +83,12 @@ export const MessagingChannelMembershipSchema = z.object({
   name: z.string().nullable(),
   status: z.enum(["invited", "approved", "declined", "left"]),
   memberCount: z.number().int().nonnegative(),
+  /** In a joined group, people without a bot there who have written, and who the bot listens to. */
+  people: z
+    .array(
+      z.object({ id: Id, name: z.string(), handle: z.string().nullable(), listening: z.boolean() }),
+    )
+    .optional(),
 });
 export type MessagingChannelMembership = z.infer<typeof MessagingChannelMembershipSchema>;
 

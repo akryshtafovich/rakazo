@@ -51,6 +51,7 @@ import { SpaceRpcProvider, useSpaceRpc } from "../../lib/query/space-rpc";
 import { useEventListener } from "../../lib/use-event-listener";
 import { ExternalConversationSettings } from "./ExternalConversationSettings";
 import { DeploymentMessagingSection } from "./messaging/DeploymentMessagingSection";
+import { JoinedGroup } from "./messaging/JoinedGroup";
 import { PersonalLinqDialog } from "./messaging/PersonalLinqDialog";
 
 const LINK_POLL_MS = 3_000;
@@ -876,25 +877,33 @@ export function MessagingSettingsPanel({
             <Trans>Conversations</Trans>
           </SectionHeading>
           <ul className="mt-3 space-y-3">
-            {joinedChannels.map((channel) => (
-              <Row
-                key={channel.id}
-                actions={
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      void act(() => rpc.messaging.channels.leave({ membershipId: channel.id }))
-                    }
-                  >
-                    <Trans>Leave</Trans>
-                  </Button>
-                }
-              >
-                {channel.name ?? t`Group`}
-                <Meta>{channelMeta(channel)}</Meta>
-              </Row>
-            ))}
+            {joinedChannels.map((channel) => {
+              const leave = () =>
+                void act(() => rpc.messaging.channels.leave({ membershipId: channel.id }));
+              return channel.people ? (
+                <li key={channel.id}>
+                  <JoinedGroup
+                    channel={channel}
+                    people={channel.people}
+                    detail={channelMeta(channel)}
+                    agent={agentByIdentity.get(channel.identityId) ?? t`Your bot`}
+                    onLeave={leave}
+                  />
+                </li>
+              ) : (
+                <Row
+                  key={channel.id}
+                  actions={
+                    <Button size="sm" variant="ghost" onClick={leave}>
+                      <Trans>Leave</Trans>
+                    </Button>
+                  }
+                >
+                  {channel.name ?? t`Group`}
+                  <Meta>{channelMeta(channel)}</Meta>
+                </Row>
+              );
+            })}
             {otherConnections.map((connection) => (
               <Row
                 key={connection.id}

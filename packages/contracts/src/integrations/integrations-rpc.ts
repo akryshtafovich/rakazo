@@ -413,6 +413,10 @@ export const integrationsRpc = {
       respond: oc
         .input(z.object({ membershipId: Id, accept: z.boolean() }))
         .output(MessagingChannelMembershipSchema),
+      /** Lets a person in the group start the caller's bot, or stops it. */
+      setListening: oc
+        .input(z.object({ membershipId: Id, personId: Id, listening: z.boolean() }))
+        .output(MessagingChannelMembershipSchema),
       leave: oc.input(z.object({ membershipId: Id })).output(z.object({ ok: z.literal(true) })),
     },
     connections: {

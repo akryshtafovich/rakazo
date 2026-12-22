@@ -10,7 +10,7 @@ import { parseAdminArgs } from "../cli/admin/commands.js";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
 
-type MembershipWhere = { id?: string; identityId?: { in: string[] } };
+type MembershipWhere = { id?: string; identityId?: string | { in: string[] } };
 
 const identity = {
   id: "mi-1",
@@ -56,7 +56,11 @@ function messagingDeps(
             id: "ch-1",
             provider: "sendblue",
             name: "Family",
-            members: [{ id: "cm-1" }, { id: "cm-2" }],
+            members: [
+              { id: "cm-1", status: "invited" },
+              { id: "cm-2", status: "approved" },
+              { id: "cm-3", status: "declined" },
+            ],
           },
         }
       : overrides.membership;
@@ -74,12 +78,14 @@ function messagingDeps(
   const membershipPool = (overrides.memberships ?? (membership ? [membership] : [])).map(
     (row) => ({ ...row }) as Record<string, unknown>,
   );
-  const ownedBy = (where: { identityId?: { in: string[] } } | undefined, row: unknown) =>
+  const ownedBy = (where: MembershipWhere | undefined, row: unknown) =>
     !where?.identityId ||
-    where.identityId.in.includes(String((row as { identityId?: string })?.identityId));
-  const visibleMemberships = (where: { identityId?: { in: string[] } } | undefined) =>
+    [where.identityId]
+      .flatMap((id) => (typeof id === "string" ? [id] : id.in))
+      .includes(String((row as { identityId?: string })?.identityId));
+  const visibleMemberships = (where: MembershipWhere | undefined) =>
     membershipPool.filter((row) => ownedBy(where, row));
-  const findMembership = (where: { id?: string; identityId?: { in: string[] } } | undefined) => {
+  const findMembership = (where: MembershipWhere | undefined) => {
     const pool = visibleMemberships(where);
     return where?.id ? (pool.find((row) => row.id === where.id) ?? null) : (pool[0] ?? null);
   };
@@ -737,7 +743,7 @@ describe("messaging.channels", () => {
           channel: expect.objectContaining({
             include: expect.objectContaining({
               members: expect.objectContaining({
-                where: { status: { in: ["invited", "approved"] } },
+                where: { status: { in: ["invited", "approved", "declined"] } },
               }),
             }),
           }),

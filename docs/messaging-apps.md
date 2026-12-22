@@ -95,13 +95,18 @@ bot or iMessage number to a group. The invite appears under **Requests** in
 **Settings → Messaging**; choose **Approve** or **Decline**. Approved groups are listed under
 **Conversations**, where you can **Leave** one at any time.
 
+Other people in the group need no Rakazo account to use your bot. Once someone has written in the
+group, open it under **Conversations** and turn them on: your bot then answers them in the group too.
+It works with your accounts and connections for them, so turn on only people you trust with those.
+Nobody is on until you choose, and nothing said in the group changes it.
+
 You can also answer an invite or a connection request by replying YES or NO to its message, within a
 day and before anything else arrives from the line.
 
 On Telegram and supported iMessage groups, linking is personal: each linked member gets
 their own invite under **Requests**, and messages from approved linked members reach each approved
-member's own bot. On Telegram, members who have not linked only trigger a one-time intro note in
-the group. Turn privacy mode off so the bot hears the whole group: in BotFather run `/setprivacy` and
+member's own bot. On Telegram, members who have not linked and whom no one turned on only trigger a
+one-time intro note in the group. Turn privacy mode off so the bot hears the whole group: in BotFather run `/setprivacy` and
 choose **Disable**, or make the bot a group admin. With privacy mode on it only sees messages that
 mention it. Telegram broadcast channels are not group chats; posts there never reach your bot.
 

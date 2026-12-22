@@ -15,7 +15,12 @@ const messaging = vi.hoisted(() => ({
     remove: vi.fn(),
     setBot: vi.fn(),
   },
-  channels: { list: vi.fn(async () => []), respond: vi.fn(), leave: vi.fn() },
+  channels: {
+    list: vi.fn(async () => []),
+    respond: vi.fn(),
+    leave: vi.fn(),
+    setListening: vi.fn(),
+  },
   connections: { list: vi.fn(async () => []), respond: vi.fn(), revoke: vi.fn() },
   identities: { unlink: vi.fn(), setBot: vi.fn() },
   personal: {
@@ -91,6 +96,24 @@ vi.mock("@rakazo/ui-web", () => {
       <label htmlFor={htmlFor}>{children}</label>
     ),
     Input: (props: ComponentProps<"input">) => <input {...props} />,
+    Label: ({ children, id }: ComponentProps<"label">) => <span id={id}>{children}</span>,
+    Switch: ({
+      checked,
+      onCheckedChange,
+      "aria-labelledby": labelledBy,
+    }: {
+      checked: boolean;
+      onCheckedChange: (checked: boolean) => void;
+      "aria-labelledby"?: string;
+    }) => (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={labelledBy}
+        onClick={() => onCheckedChange(!checked)}
+      />
+    ),
     OptionSelect: ({
       value,
       options,
@@ -141,6 +164,7 @@ vi.mock("@rakazo/ui-web", () => {
   };
 });
 
+import { toast } from "@rakazo/ui-web";
 import { MessagingSettingsPanel } from "./MessagingSettingsPanel";
 
 const identity = {
@@ -954,4 +978,72 @@ it("opens Slack installation in a fresh tab instead of reusing a named cross-ori
   expect(open).toHaveBeenCalledWith("about:blank", "_blank");
   expect(popup.opener).toBeNull();
   expect(popup.location.href).toBe("https://slack.example/oauth");
+});
+
+const person = (id: string, listening = false) => ({
+  id,
+  name: `Person ${id}`,
+  handle: id,
+  listening,
+});
+
+function group(people: ReturnType<typeof person>[]) {
+  return {
+    id: "cm-1",
+    channelId: "ch-1",
+    identityId: "mi-1",
+    provider: "telegram",
+    name: "Example group",
+    status: "approved",
+    memberCount: 3,
+    people,
+  };
+}
+
+const personSwitch = (id: string) =>
+  [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find((control) =>
+    document
+      .getElementById(control.getAttribute("aria-labelledby") ?? "")
+      ?.textContent?.includes(`@${id}`),
+  )!;
+const isOn = (id: string) => personSwitch(id).getAttribute("aria-checked") === "true";
+
+it("saves two people flipped in a row, whichever answer comes first", async () => {
+  messaging.status.mockResolvedValue(statusWith([identity]));
+  messaging.channels.list.mockResolvedValue([group([person("one"), person("two")])] as never);
+  const first = deferred<ReturnType<typeof group>>();
+  const second = deferred<ReturnType<typeof group>>();
+  messaging.channels.setListening
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  await renderOverlay();
+  await act(async () => {
+    personSwitch("one").click();
+    personSwitch("two").click();
+  });
+  expect(messaging.channels.setListening.mock.calls).toEqual([
+    [{ membershipId: "cm-1", personId: "one", listening: true }],
+    [{ membershipId: "cm-1", personId: "two", listening: true }],
+  ]);
+  expect([isOn("one"), isOn("two")]).toEqual([true, true]);
+
+  await act(async () => second.resolve(group([person("one", true), person("two", true)])));
+  // Answered before the second flip was stored, so it still reports that person off.
+  await act(async () => first.resolve(group([person("one", true), person("two")])));
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect([isOn("one"), isOn("two")]).toEqual([true, true]);
+});
+
+it("shows the stored choice and an error when a flip fails", async () => {
+  messaging.status.mockResolvedValue(statusWith([identity]));
+  messaging.channels.list.mockResolvedValue([group([person("one")])] as never);
+  const answer = deferred<ReturnType<typeof group>>();
+  messaging.channels.setListening.mockReturnValueOnce(answer.promise);
+  await renderOverlay();
+  await act(async () => personSwitch("one").click());
+  expect(isOn("one")).toBe(true);
+  await act(async () => answer.reject(new Error("offline")));
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(isOn("one")).toBe(false);
+  expect(toast.error).toHaveBeenCalledTimes(1);
 });

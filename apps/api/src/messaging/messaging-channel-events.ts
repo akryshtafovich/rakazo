@@ -13,7 +13,7 @@ import {
 } from "@rakazo/db";
 import { allowsDirectSignup, droppedWhileDeleting } from "./intake/direct-intake.js";
 import type { IdentityRow, MessagingInboundDeps } from "./messaging-inbound.js";
-import { wakeMessageRoutines } from "./messaging-routine-wakes.js";
+import { senderName, wakeMessageRoutines } from "./messaging-routine-wakes.js";
 
 /**
  * How far a roster's platform time may run ahead of the server's clock and still count
@@ -130,7 +130,8 @@ export async function handleChannelEvent(
         if (identity && member.identityId !== identity.id) {
           await tx.messagingChannelMember.update({
             where: { id: member.id },
-            data: { identityId: identity.id },
+            // The choice was made for the bot this address was linked to before.
+            data: { identityId: identity.id, listensTo: [] },
           });
           if (member.status === "invited") {
             if (await queueInvite(tx, channel, identity, invites)) invited.push(identity);
@@ -210,25 +211,36 @@ export async function handleChannelEvent(
     await deps.delivery.send([lane]);
   }
 
+  await rememberSender(deps.prisma, channel.id, event);
+
   // A service message (a pin, a join) carries nothing for a bot to read.
   if (!event.content.trim() && !event.mediaUrl && !event.attachments?.length) return;
 
-  // Only approved owners' bots participate.
   const senderMember = await deps.prisma.messagingChannelMember.findUnique({
     where: { channelId_address: { channelId: channel.id, address: event.from } },
   });
-  if (senderMember?.status !== "approved") return;
+  if (!senderMember) return;
+  const joined = senderMember.status === "approved";
+  if (!joined && event.fromShared) return;
+  const reportedName = senderName(event);
+
+  // Approved owners' bots hear each other's owners, and the people each owner picked.
+  const approved = await deps.prisma.messagingChannelMember.findMany({
+    where: {
+      channelId: channel.id,
+      status: "approved",
+      identityId: { not: null },
+      ...(joined ? {} : { listensTo: { has: event.from } }),
+    },
+  });
+  if (approved.length === 0) return;
 
   const senderIdentity = senderMember.identityId
     ? await deps.prisma.messagingIdentity.findUnique({ where: { id: senderMember.identityId } })
     : null;
   const fromLabel = senderIdentity
     ? await ownerFirstName(deps.prisma, senderIdentity.userId, event.from)
-    : event.from;
-
-  const approved = await deps.prisma.messagingChannelMember.findMany({
-    where: { channelId: channel.id, status: "approved", identityId: { not: null } },
-  });
+    : (reportedName ?? event.from);
   const block: MessageBlock = {
     kind: "channel_message",
     provider: event.provider,
@@ -330,6 +342,32 @@ async function announceInvite(
     });
     await deps.events.notify(thread.id, note.seq);
   }
+}
+
+/** Keeps the name and handle an owner tells this person by when picking whom their bot hears. */
+async function rememberSender(
+  prisma: PrismaClient,
+  channelId: string,
+  event: MessagingInboundMessage,
+): Promise<void> {
+  const name = senderName(event);
+  // Only a person can be picked: an anonymous admin's address belongs to every such admin.
+  if (!name || event.fromShared) return;
+  const handle = event.fromHandle ? sanitizeMessagingLabel(event.fromHandle) || null : null;
+  await prisma.messagingChannelMember.updateMany({
+    where: {
+      channelId,
+      address: event.from,
+      OR: [
+        { displayName: null },
+        { displayName: { not: name } },
+        handle
+          ? { OR: [{ handle: null }, { handle: { not: handle } }] }
+          : { handle: { not: null } },
+      ],
+    },
+    data: { displayName: name, handle },
+  });
 }
 
 async function ownerFirstName(

@@ -1,0 +1,5 @@
+- [x] Store a group member's name and handle, and whom an owner's bot listens to
+- [x] Start the owner's bot for a person turned on, and only then
+- [x] List people and change the choice over RPC, for the owner alone
+- [x] Switches in Messaging settings on the web
+- [x] Docs

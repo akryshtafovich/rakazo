@@ -93,6 +93,10 @@ export interface MessagingInboundMessage {
   from: string;
   /** Sender display name when the platform provides one. */
   fromLabel: string | null;
+  /** Sender's public @handle without the "@", when the platform has one. */
+  fromHandle?: string;
+  /** The address stands for a chat or several people (an anonymous admin), not one person. */
+  fromShared?: boolean;
   /** Group/channel display name; null for DMs or when unknown. */
   channelName: string | null;
   /** Group roster addresses when the platform reports them; often empty. */
