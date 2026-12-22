@@ -35,16 +35,17 @@ it.each([
   },
 );
 
+// Eyes are painted on the body, not cut out of it, so the page never shows through.
 it.each([
-  { style: "organic", avatarSet: "organic", color: "#FF5EB1", same: false },
-  { style: "shape", avatarSet: null, color: "#8B5CF6::shape_3", same: false },
-  // Dark eyes read on this body, on any page.
-  { style: "logo", avatarSet: "rakazo", color: "#14b8a6", same: true },
-])("draws the $style eyes for the page behind them", async ({ avatarSet, color, same }) => {
+  { style: "organic", avatarSet: "organic", color: "#FF5EB1" },
+  { style: "shape", avatarSet: null, color: "#8B5CF6::shape_3" },
+  { style: "logo", avatarSet: "rakazo", color: "#14b8a6" },
+])("draws the $style avatar alike on a light and a dark page", async ({ avatarSet, color }) => {
   const bot = { id: "agent-page", name: "Ada", color, avatarSet };
   const push = await notificationIdentity(bot);
   const watch = await notificationIdentity(bot, "dark");
-  expect(watch.avatar === push.avatar).toBe(same);
+  expect(watch.avatar).toBeDefined();
+  expect(watch.avatar).toBe(push.avatar);
   expect(await notificationIdentity(bot)).toEqual(push);
 });
 

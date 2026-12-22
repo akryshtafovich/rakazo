@@ -147,6 +147,10 @@ jobs:
           PATCH_DIR: ${{ runner.temp }}/translation-catalogs
         run: |
           set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::GH_DEPENDENCY_UPDATES_PAT is not set, so no catalog pull request is opened and new strings stay in English."
+            exit 0
+          fi
           pr="$(gh pr list --state open --head "$BRANCH" --json number,isCrossRepository \
             --jq '.[] | select(.isCrossRepository == false) | .number')"
           remote="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
