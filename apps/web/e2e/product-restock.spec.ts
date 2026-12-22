@@ -3,7 +3,7 @@ import {
   captureScreenshot,
   chooseOption,
   completeOnboarding,
-  openBotPanel,
+  newRoutine,
   signup,
 } from "./helpers/helpers";
 
@@ -42,8 +42,7 @@ test("a sold-out product card offers a restock notification", async ({ page }, t
 test("a routine can watch for a product variant to restock", async ({ page }, testInfo) => {
   await signup(page, `routine-restock-${Date.now()}@rakazo.test`, "password12", "Routine Restock");
   await completeOnboarding(page);
-  await openBotPanel(page);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
 
   const editor = page.getByTestId("side-panel");
   await editor.getByLabel("Name").fill("Trail tumbler restock");

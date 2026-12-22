@@ -4,7 +4,8 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
-  openBotPanel,
+  newRoutine,
+  openRoutine,
   rpc,
   signup,
 } from "../helpers/helpers";
@@ -25,8 +26,7 @@ test(
     await page.getByRole("option", { name: "한국어", exact: true }).click();
     await page.getByRole("button", { name: "계정 설정 닫기" }).click();
 
-    await openBotPanel(page);
-    await page.getByTestId("routine-create-button").click();
+    await newRoutine(page);
     await page.getByPlaceholder("이 루틴의 이름을 정하세요").fill("한국어 웹훅 확인");
     await page
       .getByPlaceholder("이 루틴이 실행될 때마다 무엇을 해야 하나요?")
@@ -53,9 +53,8 @@ test("routine test-run completes and survives reload", async ({ page }, testInfo
   await completeOnboarding(page);
   const botId = activeBotId(page);
 
-  await openBotPanel(page);
-  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
+  await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled();
   await page.getByLabel("Name").fill("Daily verification");
   await page
     .getByLabel("Instruction")
@@ -72,12 +71,6 @@ test("routine test-run completes and survives reload", async ({ page }, testInfo
   await page.getByRole("button", { name: "Save" }).click();
   await saved;
   await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  const routine = page.getByRole("button", { name: /Daily verification/ });
-  await expect(routine).toContainText("Weekdays at 9:00 AM");
-  await captureScreenshot(page, testInfo, "33-routine-scheduled");
-
-  await routine.click();
   const created = (await rpc<Routine[]>(page, "routines/list", { botId })).find(
     (item) => item.name === "Daily verification",
   );
@@ -102,11 +95,8 @@ test("routine test-run completes and survives reload", async ({ page }, testInfo
   await page.reload();
   await expect(reply).toBeVisible();
   await expect(reply).toContainText(/routine-run-now-ok/i);
-  await openBotPanel(page);
-  await expect(page.getByRole("button", { name: /Daily verification/ })).toContainText(
-    "Weekdays at 9:00 AM",
-  );
-  await page.getByRole("button", { name: /Daily verification/ }).click();
+  await openRoutine(page, created!.id);
+  await expect(page.getByLabel("How often")).toHaveText("Weekdays");
   const history = page.getByTestId("routine-run-history");
   await expect(history.getByTestId("routine-run-row")).toHaveCount(1);
   expect((await runs()).map((run) => run.status)).toEqual(["completed"]);
@@ -125,7 +115,7 @@ test("a routine run that failed to start shows the error in Details", async ({
   await signup(page, `routine-failed-${stamp}@rakazo.test`, "password12", "Routine");
   await completeOnboarding(page);
   const botId = activeBotId(page);
-  await rpc<Routine>(page, "routines/create", {
+  const routine = await rpc<Routine>(page, "routines/create", {
     botId,
     name: "Nightly check",
     prompt: "Check the site",
@@ -166,9 +156,7 @@ test("a routine run that failed to start shows the error in Details", async ({
   await page.setViewportSize({ width: 1280, height: 900 });
   // Details then opens without the slide transition, so the capture shows the whole error.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.reload();
-  await openBotPanel(page);
-  await page.getByRole("button", { name: /Nightly check/ }).click();
+  await openRoutine(page, routine.id);
   const history = page.getByTestId("routine-run-history");
   await history.getByText("Details", { exact: true }).click();
   await expect(history.locator("pre")).toHaveText(error);
@@ -180,7 +168,7 @@ test("run history links runs that replied and marks silent ones", async ({ page 
   await signup(page, `routine-states-${stamp}@rakazo.test`, "password12", "Routine");
   await completeOnboarding(page);
   const botId = activeBotId(page);
-  await rpc<Routine>(page, "routines/create", {
+  const routine = await rpc<Routine>(page, "routines/create", {
     botId,
     name: "Price watch",
     prompt: "Only message me when the price drops",
@@ -226,9 +214,7 @@ test("run history links runs that replied and marks silent ones", async ({ page 
     }),
   );
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.reload();
-  await openBotPanel(page);
-  await page.getByRole("button", { name: /Price watch/ }).click();
+  await openRoutine(page, routine.id);
   const history = page.getByTestId("routine-run-history");
   await expect(history.getByRole("heading", { name: "Run history" })).toBeVisible();
   const rows = history.getByTestId("routine-run-row");

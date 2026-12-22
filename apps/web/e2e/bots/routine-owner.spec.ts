@@ -4,7 +4,7 @@ import type { Routine } from "@rakazo/contracts";
 import {
   captureScreenshot,
   completeOnboarding,
-  openBotPanel,
+  openRoutine,
   rpc,
   signup,
 } from "../helpers/helpers";
@@ -54,10 +54,7 @@ test("another member's routine is read-only, can be turned on, and can be copied
   await member.evaluate((id) => localStorage.setItem("rakazo:space-id", id), home.id);
   await member.goto(`/app/${bot.id}`);
   await expect(member.getByPlaceholder("Message Family")).toBeVisible();
-  await openBotPanel(member);
-  const row = member.getByRole("button", { name: /Weekly groceries/ });
-  await expect(row.getByTestId("routine-owner")).toHaveText("Dana Owner");
-  await row.click();
+  await openRoutine(member, routine.id);
 
   await expect(member.getByTestId("routine-owner-note")).toHaveText(
     "Only Dana Owner can change this routine.",

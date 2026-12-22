@@ -3,7 +3,7 @@ import {
   captureScreenshot,
   chooseOption,
   completeOnboarding,
-  openBotPanel,
+  newRoutine,
   signup,
 } from "../helpers/helpers";
 
@@ -31,8 +31,7 @@ test("selects an MCP event in the routine editor", async ({ page }, testInfo) =>
       },
     }),
   );
-  await openBotPanel(page);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
   await page.getByLabel("Name").fill("Summarize completed builds");
   await page
     .getByRole("textbox", { name: "Instruction" })

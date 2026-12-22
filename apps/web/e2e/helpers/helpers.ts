@@ -180,6 +180,19 @@ export async function openBotPanel(page: Page) {
   }).toPass({ timeout: 20_000 });
 }
 
+/** Starts a bot's first routine beside its chat, from the getting-started checklist. */
+export async function newRoutine(page: Page) {
+  await page.getByTestId("onboarding-step-create_routine").click();
+  await page.getByTestId("side-panel").getByTestId("routine-create-button").click();
+  await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "routine");
+}
+
+/** Opens a routine's settings beside its bot's chat, by the link its canvas has. */
+export async function openRoutine(page: Page, routineId: string) {
+  await page.goto(`/app/${activeBotId(page)}?routine=${routineId}`);
+  await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "routine");
+}
+
 /** Opens one row of the bot's panel, and returns it. */
 export async function openBotThing(
   page: Page,

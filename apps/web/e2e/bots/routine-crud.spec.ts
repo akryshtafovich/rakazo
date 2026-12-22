@@ -6,7 +6,9 @@ import {
   captureScreenshot,
   chooseOption,
   completeOnboarding,
+  newRoutine,
   openBotPanel,
+  openRoutine,
   refocus,
   rpc,
   signup,
@@ -15,8 +17,7 @@ import {
 test("closing an edited new routine asks before discarding changes", async ({ page }, testInfo) => {
   await signup(page, `routine-discard-${Date.now()}@rakazo.test`, "password12", "Routine draft");
   await completeOnboarding(page);
-  await openBotPanel(page);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
 
   const editor = page.getByTestId("side-panel");
   const name = editor.getByLabel("Name");
@@ -41,25 +42,6 @@ async function addScheduleTrigger(page: Page, freq: string) {
   await page.getByRole("menuitem", { name: freq, exact: true }).click();
 }
 
-test("a routine row spells out several daily run times", async ({ page }, testInfo) => {
-  await signup(page, `routine-times-${Date.now()}@rakazo.test`, "password12", "Routine Times");
-  await completeOnboarding(page);
-  await rpc<Routine>(page, "routines/create", {
-    botId: activeBotId(page),
-    name: "Daily report",
-    prompt: "Prepare the report.",
-    crons: ["0 9,17 * * *"],
-    timezone: "UTC",
-    active: true,
-  });
-
-  await page.reload();
-  await openBotPanel(page);
-  const row = page.getByRole("button", { name: /Daily report/ });
-  await expect(row).toContainText("Every day at 9:00 AM and 5:00 PM");
-  await captureScreenshot(page, testInfo, "routine-multiple-daily-times");
-});
-
 test("a delayed schedule is visible only while the routine is active", async ({
   page,
 }, testInfo) => {
@@ -70,24 +52,22 @@ test("a delayed schedule is visible only while the routine is active", async ({
     botId,
     name: "Morning report",
     prompt: "Prepare the report.",
-    crons: ["0 8 * * *"],
+    // Far enough away that it never runs here.
+    crons: ["0 8 1 1 *"],
     timezone: "UTC",
-    active: false,
+    active: true,
   });
   let scheduleDelayed = true;
   await page.route("**/rpc/routines/list", async (route) => {
     const response = await route.fetch();
     const body = await response.json();
     body.json = body.json.map((item: Routine) =>
-      item.id === routine.id ? { ...item, active: true, scheduleDelayed } : item,
+      item.id === routine.id ? { ...item, scheduleDelayed } : item,
     );
     await route.fulfill({ response, json: body });
   });
-  await page.reload();
-  await openBotPanel(page);
-  // The page's first load lists the routine unrouted, so wait for the routed list to replace it.
-  await expect(page.getByRole("switch", { name: "Turn Morning report on or off" })).toBeChecked();
-  await page.getByRole("button", { name: /Morning report/ }).click();
+  await openRoutine(page, routine.id);
+  await expect(page.getByRole("switch", { name: "Active", exact: true })).toBeChecked();
   const delay = page.getByRole("status").filter({ hasText: "Schedule delayed" });
   await expect(delay).toBeVisible();
   await captureScreenshot(page, testInfo, "routine-schedule-delayed");
@@ -105,14 +85,13 @@ test("a delayed schedule is visible only while the routine is active", async ({
   await expect(delay).toHaveCount(0);
 });
 
-async function saveAndReturn(page: Page, procedure: "routines/create" | "routines/update") {
+async function save(page: Page, procedure: "routines/create" | "routines/update") {
   const saved = page.waitForResponse(
     (response) => response.url().includes(`/rpc/${procedure}`) && response.ok(),
   );
   await page.getByRole("button", { name: "Save", exact: true }).click();
   const response = await saved;
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
   return response.request().postDataJSON().json;
 }
 
@@ -135,23 +114,17 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
   });
   expect(created.nextRunAt).not.toBeNull();
   expect(localSchedule(created.nextRunAt!, created.timezone)).toMatchObject({ hour: 9, minute: 0 });
-  await page.reload();
-  await openBotPanel(page);
-
-  await page.getByRole("button", { name: /Tokyo check-in/ }).click();
+  await openRoutine(page, created.id);
   await page.getByLabel("Name").fill("Weekday check-in");
   await page.getByLabel("Instruction").fill("Send the revised update");
   await chooseOption(page.getByLabel("How often"), "Weekdays");
-  const patch = await saveAndReturn(page, "routines/update");
+  const patch = await save(page, "routines/update");
   for (const column of ["modelProvider", "modelId", "thinkingLevel"])
     expect(patch).not.toHaveProperty(column);
 
-  const updatedButton = page.getByRole("button", { name: /Weekday check-in/ });
-  await expect(updatedButton).toHaveCount(1);
-  await expect(updatedButton).toContainText("Weekdays at 9:00 AM");
-  await expect(page.getByRole("button", { name: /Tokyo check-in/ })).toHaveCount(0);
-
-  const [updated] = await rpc<Routine[]>(page, "routines/list", { botId });
+  const listed = await rpc<Routine[]>(page, "routines/list", { botId });
+  expect(listed).toHaveLength(1);
+  const [updated] = listed;
   expect(updated).toMatchObject({
     name: "Weekday check-in",
     prompt: "Send the revised update",
@@ -164,7 +137,6 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
   );
   await captureScreenshot(page, testInfo, "routine-weekday-schedule");
 
-  await updatedButton.click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "Delete Weekday check-in?" });
   await expect(dialog).toBeVisible();
@@ -178,11 +150,12 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
   );
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await removeResponse;
-  await expect(updatedButton).toHaveCount(0);
+  await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "settings");
   expect(await rpc<Routine[]>(page, "routines/list", { botId })).toEqual([]);
 
   // A routine runs on the bot's model until another is picked.
-  await page.getByTestId("routine-create-button").click();
+  await page.reload();
+  await newRoutine(page);
   await page.getByLabel("Name").fill("Model check");
   await page.getByLabel("Instruction").fill("Check the inbox");
   await addScheduleTrigger(page, "Every day");
@@ -194,7 +167,7 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
   await captureScreenshot(page, testInfo, "routine-model-picker");
 
   await page.keyboard.press("Escape");
-  expect(await saveAndReturn(page, "routines/create")).toMatchObject({
+  expect(await save(page, "routines/create")).toMatchObject({
     modelProvider: null,
     modelId: null,
     thinkingLevel: null,
@@ -213,7 +186,8 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
     thinkingLevel: "low",
     reasoning: true,
   });
-  await page.getByRole("button", { name: /Model check/ }).click();
+  const modelCheck = routines.find((routine) => routine.name === "Model check")!;
+  await openRoutine(page, modelCheck.id);
   await page.getByRole("button", { name: "Advanced", exact: true }).click();
   // The owner of the routine and its bot, with a computer paired, may let its runs use it.
   await page.getByRole("switch", { name: "Use my computer" }).click();
@@ -222,17 +196,16 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
   // The option reads "llama-3.3-70b (<connection name>)".
   await page.getByRole("option", { name: /^llama-3\.3-70b\b/ }).click();
   await page.keyboard.press("Escape");
-  expect(await saveAndReturn(page, "routines/update")).toMatchObject({
+  expect(await save(page, "routines/update")).toMatchObject({
     modelProvider: "openai-compatible",
     modelId: "llama-3.3-70b",
     thinkingLevel: null,
     useComputer: true,
   });
-  await expect(page.getByRole("button", { name: /Model check/ })).toContainText("llama-3.3-70b");
 
-  await page.getByRole("button", { name: /Model check/ }).click();
+  await openRoutine(page, modelCheck.id);
   await page.getByLabel("Name").fill("Renamed model check");
-  const renamePatch = await saveAndReturn(page, "routines/update");
+  const renamePatch = await save(page, "routines/update");
   for (const column of ["modelProvider", "modelId", "thinkingLevel"])
     expect(renamePatch).not.toHaveProperty(column);
 
@@ -241,7 +214,6 @@ test("routine editing updates in place, preserves timezone, deletion persists, a
   expect((await rpc<Routine[]>(page, "routines/list", { botId })).map((r) => r.name)).toEqual([
     "Renamed model check",
   ]);
-  await expect(updatedButton).toHaveCount(0);
 });
 
 test("a routine owner can change delivery and item tracking", async ({ page }, testInfo) => {
@@ -270,8 +242,7 @@ test("a routine owner can change delivery and item tracking", async ({ page }, t
     prompt: "Report new items from the feed.",
     crons: ["0 9 * * *"],
   });
-  await openBotPanel(page);
-  await page.getByRole("button", { name: /Morning digest/ }).click();
+  await openRoutine(page, routine.id);
   await page.getByRole("button", { name: "Advanced", exact: true }).click();
 
   const delivery = page.getByRole("switch", { name: "Also send replies to Telegram" });
@@ -287,7 +258,7 @@ test("a routine owner can change delivery and item tracking", async ({ page }, t
     await captureScreenshot(page, testInfo, `routine-remember-items-${theme}`);
   }
   await page.keyboard.press("Escape");
-  expect(await saveAndReturn(page, "routines/update")).toMatchObject({
+  expect(await save(page, "routines/update")).toMatchObject({
     routineId: routine.id,
     sendToMessagingApp: false,
     rememberItems: true,
@@ -299,15 +270,13 @@ test("a routine owner can change delivery and item tracking", async ({ page }, t
   });
 });
 
-test("a routine's end date shows in its row and the editor removes it", async ({
-  page,
-}, testInfo) => {
+test("the editor shows a routine's end date and removes it", async ({ page }, testInfo) => {
   await signup(page, `routine-end-${Date.now()}@rakazo.test`, "password12", "Routine End");
   await completeOnboarding(page);
   const botId = activeBotId(page);
   const endsAt = new Date(Date.now() + 7 * 86_400_000);
   endsAt.setUTCHours(23, 59, 59, 999);
-  await rpc<Routine>(page, "routines/create", {
+  const routine = await rpc<Routine>(page, "routines/create", {
     botId,
     name: "Deal check",
     prompt: "Check the deals",
@@ -317,19 +286,14 @@ test("a routine's end date shows in its row and the editor removes it", async ({
     notify: true,
     endsAt: endsAt.toISOString(),
   });
-  await page.reload();
-  await openBotPanel(page);
-
-  const row = page.getByRole("button", { name: /Deal check/ });
-  await expect(row).toContainText("until");
-  await row.click();
+  await openRoutine(page, routine.id);
   await expect(page.getByLabel("Ends", { exact: true })).toHaveValue(
     endsAt.toISOString().slice(0, 10),
   );
   await captureScreenshot(page, testInfo, "routine-end-date");
 
   await page.getByRole("button", { name: "Remove end date", exact: true }).click();
-  expect(await saveAndReturn(page, "routines/update")).toMatchObject({ endsAt: null });
+  expect(await save(page, "routines/update")).toMatchObject({ endsAt: null });
   const [saved] = await rpc<Routine[]>(page, "routines/list", { botId });
   expect(saved?.endsAt).toBeNull();
 });
@@ -341,9 +305,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   await signup(page, `routine-email-${stamp}@rakazo.test`, "password12", "Routine Email");
   await completeOnboarding(page);
   const botId = activeBotId(page);
-  await openBotPanel(page);
-
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
   await page.getByLabel("Name").fill("Inbox triage");
   await page.getByLabel("Instruction").fill("Summarize what I forward.");
   await page.getByRole("button", { name: "Add trigger" }).click();
@@ -364,14 +326,10 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   await page.getByRole("textbox", { name: "Only when it contains" }).fill("invoice, past due");
   await captureScreenshot(page, testInfo, "routine-email-trigger-condition");
 
-  expect(await saveAndReturn(page, "routines/create")).toMatchObject({
+  expect(await save(page, "routines/create")).toMatchObject({
     emailSenders: "domain",
     eventFilters: { email: { contains: ["invoice", "past due"] } },
   });
-  await expect(page.getByRole("button", { name: /Inbox triage/ })).toContainText(
-    'Email with "invoice" or "past due"',
-  );
-  await captureScreenshot(page, testInfo, "routine-email-trigger-condition-summary");
   const [saved] = await rpc<Routine[]>(page, "routines/list", { botId });
   expect(saved).toMatchObject({
     name: "Inbox triage",
@@ -389,9 +347,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
     routineId: saved.id,
     eventFilters: { email: { contains: ["invoice", "past due"], where: { subject: ["billing"] } } },
   });
-  await page.reload();
-  await openBotPanel(page);
-  await page.getByRole("button", { name: /Inbox triage/ }).click();
+  await openRoutine(page, saved.id);
   const removeCondition = page.getByRole("button", {
     name: 'Remove the condition subject has "billing"',
   });
@@ -401,7 +357,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await captureScreenshot(page, testInfo, "routine-email-field-condition-dark");
   await removeCondition.click();
-  expect(await saveAndReturn(page, "routines/update")).toMatchObject({
+  expect(await save(page, "routines/update")).toMatchObject({
     eventFilters: { email: { contains: ["invoice", "past due"] } },
   });
 });
@@ -414,16 +370,14 @@ test("a successful routine create is not reported as failed when refresh fails",
   await completeOnboarding(page);
   const botId = activeBotId(page);
 
-  await openBotPanel(page);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
   await page.getByLabel("Name").fill("Persisted routine");
   await page.getByLabel("Instruction").fill("Run once each morning");
   await addScheduleTrigger(page, "Every day");
 
-  await page.route(
-    "**/rpc/routines/list",
-    (route) => route.fulfill({ status: 500, body: "refresh failed" }),
-    { times: 1 },
+  // Every read fails: the first can be cancelled by the next and would take a single failure along.
+  await page.route("**/rpc/routines/list", (route) =>
+    route.fulfill({ status: 500, body: "refresh failed" }),
   );
   const createResponse = page.waitForResponse(
     (response) => response.url().includes("/rpc/routines/create") && response.ok(),
@@ -457,7 +411,7 @@ test("switching bots while a routine save is pending does not reopen stale state
     instructions: "",
     notifyOnFinish: false,
   });
-  await Promise.all([
+  const [firstRoutine] = await Promise.all([
     rpc<Routine>(page, "routines/create", {
       botId: firstBotId,
       name: "First routine",
@@ -476,11 +430,17 @@ test("switching bots while a routine save is pending does not reopen stale state
       active: true,
       notify: true,
     }),
+    rpc<Routine>(page, "routines/create", {
+      botId: secondBot.id,
+      name: "Third routine",
+      prompt: "Third prompt",
+      crons: ["0 9 * * *"],
+      timezone: "UTC",
+      active: true,
+      notify: true,
+    }),
   ]);
-  await page.reload();
-
-  await openBotPanel(page);
-  await page.getByRole("button", { name: /First routine/ }).click();
+  await openRoutine(page, firstRoutine.id);
   await page.getByLabel("Name").fill("First routine updated");
 
   let releaseUpdate!: () => void;
@@ -519,9 +479,9 @@ test("switching bots while a routine save is pending does not reopen stale state
   await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "closed");
   await expect(page.getByRole("alert")).toHaveCount(0);
 
+  // Two routines here and one there, so a list read for the other bot would show.
   await openBotPanel(page);
-  await expect(page.getByRole("button", { name: /Second routine/ })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /First routine/ })).toHaveCount(0);
+  await expect(page.getByTestId("bot-thing-work")).toContainText("2 routines");
 
   let releaseStaleList!: () => void;
   let sawStaleList!: () => void;
@@ -555,8 +515,7 @@ test("switching bots while a routine save is pending does not reopen stale state
   await staleListResponse;
   await page.unroute("**/rpc/routines/list");
 
-  await expect(page.getByRole("button", { name: /Second routine/ })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /First routine/ })).toHaveCount(0);
+  await expect(page.getByTestId("bot-thing-work")).toContainText("2 routines");
 });
 
 function localSchedule(iso: string, timezone: string) {
@@ -583,12 +542,9 @@ test("change-trigger screenshot walkthrough", { tag: "@nightly" }, async ({ page
   await completeOnboarding(page);
   const botId = activeBotId(page);
 
-  await openBotPanel(page);
-  await expect(page.getByTestId("routine-create-button")).toBeVisible();
+  await newRoutine(page);
   await expect(page.getByText(/Booting up .* computer/)).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await captureScreenshot(page, testInfo, "routine-watch-01-routines-list");
-  await page.getByTestId("routine-create-button").click();
   await page.getByLabel("Name").fill("Inbox watch");
   await page.getByLabel("Instruction").fill("Summarize what arrived");
   await addScheduleTrigger(page, "Every day");
@@ -615,7 +571,7 @@ test("change-trigger screenshot walkthrough", { tag: "@nightly" }, async ({ page
   await expect(card.getByRole("textbox", { name: "Files or folders, one per line" })).toBeEmpty();
   await captureScreenshot(page, testInfo, "routine-watch-04-empty-card");
   await kind.click();
-  await expect(page.getByRole("option")).toHaveCount(4);
+  await expect(page.getByRole("option")).toHaveCount(6);
   await captureScreenshot(page, testInfo, "routine-watch-05-kind-menu");
   await page.keyboard.press("Escape");
   await card
@@ -659,7 +615,7 @@ test("change-trigger screenshot walkthrough", { tag: "@nightly" }, async ({ page
   await page.keyboard.press("Escape");
   await captureScreenshot(page, testInfo, "routine-watch-trigger");
 
-  expect(await saveAndReturn(page, "routines/create")).toMatchObject({
+  expect(await save(page, "routines/create")).toMatchObject({
     crons: [],
     watch: {
       kind: "files",
@@ -668,23 +624,18 @@ test("change-trigger screenshot walkthrough", { tag: "@nightly" }, async ({ page
       loud: false,
     },
   });
-  await expect(page.getByRole("button", { name: /Inbox watch/ })).toContainText(
-    "When something changes",
-  );
   const routines = await rpc<Routine[]>(page, "routines/list", { botId });
   expect(routines.find((routine) => routine.name === "Inbox watch")?.watch).toMatchObject({
     kind: "files",
     paths: ["inbox/", "reports/latest.csv"],
   });
-  await captureScreenshot(page, testInfo, "routine-watch-10-saved-list");
 });
 
 test("an HTTPS change trigger saves and reopens", async ({ page }, testInfo) => {
   await signup(page, `http-watch-${Date.now()}@rakazo.test`, "password12", "Routine Watch");
   await completeOnboarding(page);
   const botId = activeBotId(page);
-  await openBotPanel(page);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
   await page.getByLabel("Name").fill("Status watch");
   await page.getByLabel("Instruction").fill("Report what changed.");
   // Keep this saved watch inactive: no real endpoint is contacted by the offline UI test.
@@ -714,7 +665,7 @@ test("an HTTPS change trigger saves and reopens", async ({ page }, testInfo) => 
   await expect(explanation).toBeVisible();
   await captureScreenshot(page, testInfo, "routine-http-watch-help");
   await page.keyboard.press("Escape");
-  expect(await saveAndReturn(page, "routines/create")).toMatchObject({
+  expect(await save(page, "routines/create")).toMatchObject({
     active: false,
     crons: [],
     watch: {
@@ -727,7 +678,7 @@ test("an HTTPS change trigger saves and reopens", async ({ page }, testInfo) => 
   });
   const [saved] = await rpc<Routine[]>(page, "routines/list", { botId });
   expect(saved?.watch).toMatchObject({ kind: "http", url: "https://example.com/status" });
-  await page.getByRole("button", { name: /Status watch/ }).click();
+  await openRoutine(page, saved!.id);
   await expect(card.getByRole("combobox", { name: "What to watch" })).toHaveText(
     "An HTTPS endpoint",
   );

@@ -7,6 +7,7 @@ import {
   captureScreenshot,
   chooseOption,
   completeOnboarding,
+  newRoutine,
   openBotPanel,
   openConnectApps,
   openEmailSignIn,
@@ -101,8 +102,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   });
   await captureScreenshot(page, testInfo, "09a-computer-takeover-skipped");
 
-  await openBotPanel(page);
-  await page.getByTestId("routine-create-button").click();
+  await newRoutine(page);
   await page.getByLabel("Name").fill("Monday briefing");
   await page
     .getByLabel("Instruction")
@@ -117,7 +117,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   await savedRoutine;
   await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page.getByText("Monday briefing", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("bot-thing-work")).toContainText("1 routine");
   await captureScreenshot(page, testInfo, "10-routine-created");
 
   let releaseCatalog!: () => void;

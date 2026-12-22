@@ -184,6 +184,7 @@ export function OnboardingChecklist({
             <li key={step.id}>
               <button
                 type="button"
+                data-testid={`onboarding-step-${step.id}`}
                 disabled={step.completed}
                 onClick={() => handleStepClick(step.id)}
                 className={cn(
