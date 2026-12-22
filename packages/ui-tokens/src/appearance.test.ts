@@ -285,3 +285,12 @@ describe.each([
     expect(contrastRatio(palette[text], palette[surface])).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+it.each([
+  ["light", webLightTokens],
+  ["dark", webDarkTokens],
+])("keeps a selected segment lighter than its track in the %s theme", (_theme, tokens) => {
+  const lightness = (hex: string) =>
+    [1, 3, 5].reduce((sum, at) => sum + Number.parseInt(hex.slice(at, at + 2), 16), 0);
+  expect(lightness(tokens.secondary)).toBeGreaterThan(lightness(tokens.muted));
+});
