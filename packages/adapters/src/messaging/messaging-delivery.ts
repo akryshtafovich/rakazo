@@ -413,26 +413,6 @@ export class MessagingDelivery extends MessagingOutboundQueue {
       .map((message) => ({ message, text: extractText(message.blocks, linkedPages, { pageLink }) }))
       .filter((entry) => entry.text);
     if (messages.length === 0) return undefined;
-    // One row per platform-sized part, like the DM path: the adapter truncates an oversized body
-    // instead of failing, which would drop the reply's tail.
-    const lane = { identityId: null, threadId: channel.threadId };
-    const outbound = platform?.outbound;
-    await this.recordReplies(
-      lane,
-      messages.map(({ message, text }) => ({
-        parts: splitOutboundBody(outbound, attributedReply(outbound, fromLabel, text)).map(
-          (part, index) => ({
-            idempotencyKey: index === 0 ? `msg:${message.id}` : `msg:${message.id}:${index + 1}`,
-            kind: "group",
-            threadId: channel.threadId,
-            body: part,
-            sourceMessageId: message.id,
-          }),
-        ),
-        files: [],
-      })),
-    );
-    const hop = nextBotMessageHop(channelBlock.hop);
     const peers = await prisma.messagingChannelMember.findMany({
       where: {
         channelId: channel.id,
@@ -441,6 +421,27 @@ export class MessagingDelivery extends MessagingOutboundQueue {
         NOT: { identityId: identity.id },
       },
     });
+    // Every member's bot posts from the same chat account, so a name matters only beside another's.
+    const post = (text: string) =>
+      peers.length > 0 ? attributedReply(outbound, fromLabel, text) : text;
+    // One row per platform-sized part, like the DM path: the adapter truncates an oversized body
+    // instead of failing, which would drop the reply's tail.
+    const lane = { identityId: null, threadId: channel.threadId };
+    const outbound = platform?.outbound;
+    await this.recordReplies(
+      lane,
+      messages.map(({ message, text }) => ({
+        parts: splitOutboundBody(outbound, post(text)).map((part, index) => ({
+          idempotencyKey: index === 0 ? `msg:${message.id}` : `msg:${message.id}:${index + 1}`,
+          kind: "group",
+          threadId: channel.threadId,
+          body: part,
+          sourceMessageId: message.id,
+        })),
+        files: [],
+      })),
+    );
+    const hop = nextBotMessageHop(channelBlock.hop);
     await this.fanOutToPeers({ identity, channel, channelBlock, fromLabel, hop, peers, messages });
     return lane;
   }

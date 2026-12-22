@@ -320,7 +320,7 @@ describeMessaging("messaging surface journeys", () => {
     expect(histories.get(continuation.id)).toContain("How is it going?");
   });
 
-  it("runs the channel loop: discovery, invite, intro, YES, fan-out, attributed post", async () => {
+  it("runs the channel loop: discovery, invite, intro, YES, fan-out, group post", async () => {
     const stranger = uniqueNumber();
     const groupId = `grp-${stamp}`;
     const threadId = groupThreadId(groupId);
@@ -407,8 +407,9 @@ describeMessaging("messaging surface journeys", () => {
       where: { threadId, kind: "group", status: "sent" },
     });
     expect(posts).toHaveLength(1);
-    // Messaging-provisioned users default to "<Provider> <last4>".
-    expect(posts[0]?.body).toMatch(/^Sendblue's agent: /);
+    // The only bot in the group needs no name beside its reply.
+    expect(posts[0]?.body).toBeTruthy();
+    expect(posts[0]?.body).not.toContain("'s agent");
     expect(await prisma.run.count({ where: { botId: identity.botId } })).toBeGreaterThan(
       runsBefore,
     );
